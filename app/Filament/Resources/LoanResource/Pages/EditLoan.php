@@ -5,6 +5,7 @@ namespace App\Filament\Resources\LoanResource\Pages;
 use App\Filament\Resources\LoanResource;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 
 class EditLoan extends EditRecord
@@ -26,7 +27,7 @@ class EditLoan extends EditRecord
                 ->color('danger')
                 ->modalHeading('¿Eliminar préstamo?')
                 ->modalSubmitActionLabel('Sí, eliminar')
-                ->visible(fn () => $this->record->isPending() || $this->record->isCancelled()),
+                ->visible(fn () => $this->record->deletionBlocker() === null),
         ];
     }
 
@@ -43,9 +44,9 @@ class EditLoan extends EditRecord
      *
      * @return string|null
      */
-    protected function getSavedNotification(): ?\Filament\Notifications\Notification
+    protected function getSavedNotification(): ?Notification
     {
-        return \Filament\Notifications\Notification::make()
+        return Notification::make()
             ->success()
             ->title('Préstamo actualizado');
     }

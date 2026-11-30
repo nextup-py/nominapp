@@ -226,6 +226,39 @@ class Loan extends Model implements Auditable
     // VERIFICADORES DE ESTADO
     // =========================================================================
 
+    /** Red de seguridad: un registro que ya tuvo efecto financiero no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Loan $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Solo se elimina un préstamo que nunca tuvo efecto: pendiente, rechazado, o cancelado sin cuotas
+     * descontadas ni lote bancario. Aprobado o pagado se cancela (no se borra).
+     */
+    public function deletionBlocker(): ?string
+    {
+        if (! in_array($this->status, ['pending', 'rejected', 'cancelled'], true)) {
+            return 'Solo se elimina un préstamo pendiente, rechazado o cancelado; uno aprobado se cancela.';
+        }
+
+        if ($this->disbursement_batch_id) {
+            return 'Está en un lote bancario: no se elimina.';
+        }
+
+        if ((int) $this->paid_installments_count > 0) {
+            return "Tiene {$this->paid_installments_count} cuota(s) ya descontada(s): se conserva como historial.";
+        }
+
+        return null;
+    }
+
     /** Verifica si el préstamo está pendiente de aprobación. */
     public function isPending(): bool
     {

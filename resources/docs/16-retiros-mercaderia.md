@@ -96,3 +96,7 @@ Los límites se configuran en **Ajustes → Nómina**, sección **Retiros de Mer
 | **Monto máximo por retiro** | Límite en Guaraníes por cada retiro individual |
 | **Máximo de cuotas** | Cantidad máxima de cuotas permitidas por retiro |
 | **Días hasta primera cuota** | Valor por defecto que se precarga al crear un retiro (se puede ajustar por retiro) |
+
+### Eliminar un retiro
+
+**Eliminar** solo está disponible para retiros **Pendientes**, **Rechazados** o **Cancelados** sin cuotas descontadas. Un retiro aprobado se cancela y uno pagado se conserva como historial.
