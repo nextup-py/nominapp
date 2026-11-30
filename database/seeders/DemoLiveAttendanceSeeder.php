@@ -46,8 +46,8 @@ class DemoLiveAttendanceSeeder extends Seeder
             $terminals = $this->markingTerminals();
             $missingEmployeeIds = [];
 
-            Employee::query()->where('status', 'active')->with('branch')->orderBy('id')->get()->each(function (Employee $employee) use ($now, $today, $terminals, &$result, &$missingEmployeeIds) {
-                $outcome = $this->seedEmployeeDay($employee, $now, $today, $terminals[$employee->branch_id] ?? null);
+            Employee::query()->where('status', 'active')->with('branch')->orderBy('id')->get()->each(function (Employee $employee, int $ordinal) use ($now, $today, $terminals, &$result, &$missingEmployeeIds) {
+                $outcome = $this->seedEmployeeDay($employee, $now, $today, $terminals[$employee->branch_id] ?? null, $ordinal);
 
                 $result['marked'] += $outcome === 'marked' ? 1 : 0;
 
@@ -92,9 +92,12 @@ class DemoLiveAttendanceSeeder extends Seeder
     /**
      * Marcaciones de un empleado hasta la hora actual según su perfil del día.
      *
+     * El perfil sale de la posición del empleado en la lista (no de su id), así el reparto no cambia
+     * según dónde arranque el autoincremental de la base.
+     *
      * @return string `marked`, `missing` (empezó su turno y no marcó) o `idle` (todavía no le toca o no tiene turno)
      */
-    private function seedEmployeeDay(Employee $employee, Carbon $now, Carbon $today, ?Terminal $terminal): string
+    private function seedEmployeeDay(Employee $employee, Carbon $now, Carbon $today, ?Terminal $terminal, int $ordinal): string
     {
         $shift = AttendanceCalculator::resolveShiftDataFor($employee, $today);
 
@@ -108,7 +111,7 @@ class DemoLiveAttendanceSeeder extends Seeder
             $out->addDay();
         }
 
-        $hash = abs(crc32($employee->id.'-'.$today->toDateString())) % 100;
+        $hash = abs(crc32($ordinal.'-'.$today->toDateString())) % 100;
         $profile = match (true) {
             $hash < 62 => 'on_time',
             $hash < 80 => 'late',
