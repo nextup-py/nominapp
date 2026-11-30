@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -35,6 +36,33 @@ class AguinaldoPeriod extends Model implements Auditable
     // =========================================================================
     // RELACIONES
     // =========================================================================
+
+    /** Red de seguridad: un período con aguinaldos pagados o en un lote bancario no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (AguinaldoPeriod $period): void {
+            if ($blocker = $period->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar el período (los aguinaldos se borran en cascada), o null. */
+    public function deletionBlocker(): ?string
+    {
+        $paid = $this->aguinaldos()->where('status', 'paid')->count();
+        $batched = $this->aguinaldos()->whereNotNull('disbursement_batch_id')->count();
+
+        if ($paid === 0 && $batched === 0) {
+            return null;
+        }
+
+        return 'No se puede eliminar: tiene '
+            .($paid > 0 ? "{$paid} aguinaldo(s) pagado(s)" : '')
+            .($paid > 0 && $batched > 0 ? ' y ' : '')
+            .($batched > 0 ? "{$batched} en un lote bancario" : '')
+            .'. Cerrar el período para conservarlo como registro.';
+    }
 
     public function company(): BelongsTo
     {
@@ -174,7 +202,7 @@ class AguinaldoPeriod extends Model implements Auditable
 
         return match ($key) {
             'status' => static::getStatusLabel($value),
-            'closed_at' => \Carbon\Carbon::parse($value)->format('d/m/Y H:i'),
+            'closed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             default => (string) $value,
         };
     }

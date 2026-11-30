@@ -145,6 +145,12 @@ Para filtrar por estado (Pendiente, Confirmado, etc.) usar el filtro **Estado** 
 
 ---
 
+## Eliminación
+
+Un lote bancario **no se elimina nunca**: es el registro del archivo enviado al banco. Mientras está pendiente se **cancela** (libera los registros incluidos) y queda en el listado como cancelado.
+
+---
+
 ## Relación con los módulos de origen
 
 Los adelantos, recibos, préstamos y aguinaldos incluidos en un lote muestran a qué lote pertenecen desde su propia vista de detalle. Al cancelar o rechazar un lote, el registro queda libre para asignarse a un nuevo lote.

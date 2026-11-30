@@ -73,7 +73,9 @@ Cada aguinaldo individual tiene método de pago (**Acreditación bancaria** o **
 
 **Reabrir** (disponible con el período Cerrado) lo vuelve a En Proceso para poder seguir gestionando pagos.
 
-**Eliminar** (En Proceso o Cerrado) borra el período completo junto con todos los aguinaldos e ítems generados — acción irreversible.
+**Eliminar** (En Proceso o Cerrado) borra el período completo junto con todos los aguinaldos e ítems generados — acción irreversible. **No se puede eliminar un período que tenga aguinaldos pagados o dentro de un lote bancario**: en ese caso se cierra para conservarlo como registro.
+
+A nivel de aguinaldo individual, **Eliminar** solo está disponible para los **pendientes sin lote bancario** (en el listado y dentro del período). Un aguinaldo pagado no se elimina; la eliminación masiva omite los pagados y los que están en un lote, y avisa cuántos omitió.
 
 **Exportar** (En Proceso o Cerrado): descarga a Excel todos los aguinaldos del período.
 

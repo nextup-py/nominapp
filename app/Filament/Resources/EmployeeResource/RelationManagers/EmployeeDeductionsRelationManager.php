@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\AssignmentDeletion;
 use App\Filament\Traits\HasVigenciaActions;
 use App\Models\EmployeeDeduction;
 use Filament\Forms\Components\Select;
@@ -170,6 +171,7 @@ class EmployeeDeductionsRelationManager extends RelationManager
                         ->successNotificationTitle('Asignación actualizada exitosamente'),
 
                     DeleteAction::make()
+                        ->visible(fn ($record) => AssignmentDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -184,10 +186,10 @@ class EmployeeDeductionsRelationManager extends RelationManager
                     $this->vigenciaDeactivateBulkAction(),
                     $this->vigenciaReactivateBulkAction(),
                     DeleteBulkAction::make()
+                        ->action(AssignmentDeletion::bulk())
                         ->label('Eliminar del historial')
                         ->modalHeading('Eliminar Asignaciones')
-                        ->modalDescription('¿Está seguro de que desea eliminar permanentemente estas asignaciones del historial?')
-                        ->successNotificationTitle('Asignaciones eliminadas del historial'),
+                        ->modalDescription('¿Está seguro de que desea eliminar permanentemente estas asignaciones del historial?'),
                 ]),
             ])
             ->defaultSort('start_date', 'desc')

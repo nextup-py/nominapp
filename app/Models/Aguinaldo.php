@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,6 +43,30 @@ class Aguinaldo extends Model implements Auditable
         'generated_at' => 'datetime',
         'paid_at' => 'datetime',
     ];
+
+    /** Red de seguridad: un aguinaldo pagado o dentro de un lote bancario no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Aguinaldo $aguinaldo): void {
+            if ($blocker = $aguinaldo->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar, o null si se puede (solo pendiente y sin lote). */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->isPaid()) {
+            return 'Ya está pagado: un aguinaldo pagado no se elimina.';
+        }
+
+        if ($this->disbursement_batch_id) {
+            return 'Está en un lote bancario: cancelar el lote antes de eliminarlo.';
+        }
+
+        return null;
+    }
 
     // =========================================================================
     // RELACIONES
@@ -251,7 +276,7 @@ class Aguinaldo extends Model implements Auditable
             'status' => static::getStatusLabel($value),
             'payment_method' => static::getPaymentMethodLabel($value),
             'disbursement_batch_id' => "Lote #{$value}",
-            'paid_at' => \Carbon\Carbon::parse($value)->format('d/m/Y H:i'),
+            'paid_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             default => (string) $value,
         };
     }

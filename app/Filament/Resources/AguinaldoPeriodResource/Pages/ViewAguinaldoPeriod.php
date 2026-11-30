@@ -316,6 +316,12 @@ class ViewAguinaldoPeriod extends ViewRecord
                 })
                 ->modalSubmitActionLabel('Sí, eliminar todo')
                 ->action(function () {
+                    if ($blocker = $this->record->deletionBlocker()) {
+                        Notification::make()->danger()->title('No se puede eliminar el período')->body($blocker)->send();
+
+                        return;
+                    }
+
                     $this->record->delete();
 
                     Notification::make()
