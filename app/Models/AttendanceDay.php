@@ -606,6 +606,41 @@ class AttendanceDay extends Model implements Auditable
         ];
     }
 
+    /** Red de seguridad: lo que ya alimentó una nómina o una decisión de RR.HH. no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (AttendanceDay $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Indica si el empleado tiene una nómina generada cuyo período incluye la fecha de la jornada. */
+    public function isCoveredByPayroll(): bool
+    {
+        return Payroll::query()
+            ->where('employee_id', $this->employee_id)
+            ->whereHas('period', fn ($query) => $query
+                ->whereDate('start_date', '<=', $this->date)
+                ->whereDate('end_date', '>=', $this->date))
+            ->exists();
+    }
+
+    /** Motivo por el que no se puede eliminar la jornada, o null si se puede. */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->isCoveredByPayroll()) {
+            return 'El empleado ya tiene una nómina generada que incluye esta fecha: la asistencia no se puede eliminar.';
+        }
+
+        if ($this->hasProtectedDecisions()) {
+            return 'Tiene decisiones de RR.HH. (aprobaciones, ajuste manual, doble turno o exclusión): revocarlas antes de eliminar.';
+        }
+
+        return null;
+    }
+
     /**
      * Indica si RR.HH. ya tomó decisiones sobre la jornada (aprobaciones, ajuste manual, doble turno aceptado
      * o exclusión del cálculo). Los procesos masivos que reescriben horas esperadas o marcaciones la respetan.

@@ -115,6 +115,24 @@ class AttendanceEvent extends Model
     /**
      * Relación con AttendanceDay
      */
+    /** Red de seguridad: lo que ya alimentó una nómina o una decisión de RR.HH. no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (AttendanceEvent $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar la marcación, o null si se puede (día sin nómina generada). */
+    public function deletionBlocker(): ?string
+    {
+        return $this->day?->isCoveredByPayroll()
+            ? 'El empleado ya tiene una nómina generada que incluye esta fecha: la marcación no se puede eliminar.'
+            : null;
+    }
+
     public function day(): BelongsTo
     {
         return $this->belongsTo(AttendanceDay::class, 'attendance_day_id');

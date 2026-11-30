@@ -84,3 +84,7 @@ Ir a **Reportes → Reporte de Asistencia**, pestaña **Ausencias** (comparte pa
 - Monto total de descuentos generados
 
 Desde ahí también se puede exportar el detalle y el resumen a Excel.
+
+## Eliminar una ausencia
+
+**Eliminar** (en la ficha, la edición y la acción masiva) solo funciona con ausencias **pendientes** o **justificadas** sin descuento. Una ausencia **injustificada**, o con descuento de sueldo generado, se conserva como historial: la eliminación masiva la omite e informa cuántas omitió.

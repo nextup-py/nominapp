@@ -383,6 +383,8 @@ Desde la sección **Marcaciones** del detalle del día, clic en el ícono de eli
 
 > ⚠️ Eliminar una marcación puede afectar el cálculo del día. Después de eliminar, usar el botón **Recalcular** para actualizar los totales.
 
+> Una marcación **no se puede eliminar si el empleado ya tiene una nómina generada que incluye esa fecha**: el sistema avisa y no hace nada. Una jornada tampoco se elimina con nómina generada ni con decisiones de RR.HH. (aprobaciones de extras o tardanza, ajuste manual, doble turno aceptado o exclusión del cálculo): primero hay que revocarlas.
+
 ---
 
 ## Revisión de fallos de marcación
