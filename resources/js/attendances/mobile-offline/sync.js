@@ -63,6 +63,18 @@ export async function heartbeat() {
         await setOwnEmployee(data.employee);
         await setMeta('face_threshold', data.config.face_threshold);
         await setMeta('face_min_confidence_gap', data.config.face_min_confidence_gap);
+        if (data.config.overtime_reasons && typeof data.config.overtime_reasons === 'object') {
+            await setMeta('overtime_reasons', data.config.overtime_reasons);
+        }
+        if (Number.isFinite(data.config.overtime_tolerance_minutes)) {
+            await setMeta('overtime_tolerance_minutes', data.config.overtime_tolerance_minutes);
+        }
+        if (typeof data.config.overtime_reason_required === 'boolean') {
+            await setMeta('overtime_reason_required', data.config.overtime_reason_required);
+        }
+        if (Number.isFinite(data.config.overtime_reason_timeout_seconds)) {
+            await setMeta('overtime_reason_timeout_seconds', data.config.overtime_reason_timeout_seconds);
+        }
         await setMeta('server_clock_offset_ms', new Date(data.server_time).getTime() - Date.now());
         await setMeta('last_heartbeat_at', Date.now());
 
@@ -94,6 +106,24 @@ export async function fetchStatus() {
     const data = await apiFetch('/status');
     if (!data.ok) throw new Error(data.message || 'No se pudo obtener el estado de marcación.');
     return data;
+}
+
+/**
+ * Pedidos de horas extra propios (recientes), motivos disponibles y si hoy ya tiene un pedido aprobado. Requiere red.
+ * @returns {Promise<{ok: boolean, requests: Array<object>, reasons: Object<string, string>, covered_today: boolean}>}
+ */
+export async function fetchOvertimeRequests() {
+    return apiFetch('/overtime-requests');
+}
+
+/**
+ * Crea un pedido de horas extra (o una regularización de las de hoy). Devuelve la respuesta del servidor, incluso
+ * ante un 422 con el mensaje de la regla que no se cumple.
+ * @param {{date_from: string, max_hours: number, reason: string, notes?: string, regularization?: boolean}} payload
+ * @returns {Promise<{ok: boolean, message?: string}>}
+ */
+export async function submitOvertimeRequest(payload) {
+    return apiFetch('/overtime-requests', { method: 'POST', body: JSON.stringify(payload) });
 }
 
 /**

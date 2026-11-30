@@ -2,10 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Filament\Pages\MyTeam;
 use App\Filament\Resources\AdvanceResource;
 use App\Filament\Resources\EmployeeLeaveResource;
 use App\Filament\Resources\LoanResource;
 use App\Filament\Resources\MerchandiseWithdrawalResource;
+use App\Filament\Resources\OvertimeRequestResource;
 use App\Notifications\Concerns\HonorsPreferences;
 use Filament\Notifications\Actions\Action as FilamentAction;
 use Filament\Notifications\Notification as FilamentNotification;
@@ -14,7 +16,7 @@ use Illuminate\Notifications\Notification;
 
 /**
  * Resumen diario de las solicitudes que esperan una decisión de quien las aprueba: adelantos, préstamos, retiros de
- * mercadería y permisos. Cada usuario recibe solo los tipos que puede aprobar (`approve_*`); no se repite mientras el
+ * mercadería, permisos y pedidos de horas extra. Cada usuario recibe solo los tipos que puede aprobar (`approve_*`); no se repite mientras el
  * aviso anterior siga sin leer.
  */
 class PendingApprovalsNotification extends Notification
@@ -34,6 +36,8 @@ class PendingApprovalsNotification extends Notification
             'loans' => ['préstamo', 'préstamos', 'approve_loan'],
             'merchandise_withdrawals' => ['retiro de mercadería', 'retiros de mercadería', 'approve_merchandise_withdrawal'],
             'employee_leaves' => ['permiso', 'permisos', 'approve_employee_leave'],
+            'overtime_requests' => ['pedido de horas extra', 'pedidos de horas extra', 'approve_overtime_request'],
+            'overtime_boss' => ['pedido de horas extra de tu equipo', 'pedidos de horas extra de tu equipo', 'view_team'],
         ];
     }
 
@@ -61,6 +65,8 @@ class PendingApprovalsNotification extends Notification
             'loans' => fn () => LoanResource::getUrl('index', ['activeTab' => 'pending']),
             'merchandise_withdrawals' => fn () => MerchandiseWithdrawalResource::getUrl('index', ['activeTab' => 'pending']),
             'employee_leaves' => fn () => EmployeeLeaveResource::getUrl('index', ['activeTab' => 'pending']),
+            'overtime_requests' => fn () => OvertimeRequestResource::getUrl('index', ['activeTab' => 'pending_hr']),
+            'overtime_boss' => fn () => MyTeam::getUrl(),
         ];
 
         foreach (self::types() as $key => [$singular, $plural]) {
