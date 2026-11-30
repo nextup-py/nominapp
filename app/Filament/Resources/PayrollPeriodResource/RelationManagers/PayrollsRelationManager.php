@@ -1156,7 +1156,25 @@ class PayrollsRelationManager extends RelationManager
                         ]),
 
                     DeleteBulkAction::make()
-                        ->visible(fn () => $this->getOwnerRecord()->status === 'draft'),
+                        ->visible(fn () => $this->getOwnerRecord()->status === 'draft')
+                        ->action(function (Collection $records) {
+                            $deleted = 0;
+                            foreach ($records as $record) {
+                                if ($record->status === 'draft' && ! $record->disbursement_batch_id) {
+                                    $record->delete();
+                                    $deleted++;
+                                }
+                            }
+                            $skipped = $records->count() - $deleted;
+
+                            Notification::make()
+                                ->{$deleted > 0 ? 'success' : 'warning'}()
+                                ->title($deleted > 0 ? "{$deleted} recibos eliminados" : 'No se eliminó ningún recibo')
+                                ->body($skipped > 0
+                                    ? "Se omitieron {$skipped} que no están en borrador o están en un lote bancario."
+                                    : null)
+                                ->send();
+                        }),
                 ]),
             ])
             ->emptyStateHeading('No hay recibos generados')

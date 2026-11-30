@@ -124,7 +124,7 @@ Desde la vista del recibo (la mayoría también como acción de fila en la tabla
 
 | Estado | Acciones disponibles |
 |--------|---------------------|
-| Borrador | Aprobar, Regenerar, Editar (método de pago y notas), Agregar ajuste HE (horas extra manuales), Eliminar |
+| Borrador | Aprobar, Regenerar, Editar (método de pago y notas), Agregar ajuste HE (horas extra manuales), Eliminar (solo si no está en un lote bancario; la eliminación masiva omite los recibos que no estén en borrador) |
 | Aprobado | Marcar Acreditado (transferencia), Marcar Pagado (efectivo), Desaprobar, Descargar PDF |
 | Acreditado | Marcar Pagado, Revertir a Aprobado (si no está en un lote bancario), Descargar PDF |
 | Pagado | Revertir Pago, Descargar PDF |

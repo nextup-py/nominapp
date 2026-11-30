@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\AssignmentDeletion;
 use App\Filament\Traits\HasVigenciaActions;
 use App\Models\EmployeePerception;
 use Filament\Forms\Components\Select;
@@ -135,6 +136,7 @@ class EmployeePerceptionsRelationManager extends RelationManager
                         ->successNotificationTitle('Asignación actualizada exitosamente'),
 
                     DeleteAction::make()
+                        ->visible(fn ($record) => AssignmentDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -149,10 +151,10 @@ class EmployeePerceptionsRelationManager extends RelationManager
                     $this->vigenciaDeactivateBulkAction(),
                     $this->vigenciaReactivateBulkAction(),
                     DeleteBulkAction::make()
+                        ->action(AssignmentDeletion::bulk())
                         ->label('Borrar del historial')
                         ->modalHeading('Borrar Asignaciones')
-                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?')
-                        ->successNotificationTitle('Asignaciones borradas del historial'),
+                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?'),
                 ]),
             ])
             ->defaultSort('start_date', 'desc')

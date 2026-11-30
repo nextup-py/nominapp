@@ -569,23 +569,20 @@ class PayrollResource extends Resource
                         ->action(function (Collection $records) {
                             $deleted = 0;
                             foreach ($records as $record) {
-                                if ($record->status === 'draft') {
+                                if ($record->status === 'draft' && ! $record->disbursement_batch_id) {
                                     $record->delete();
                                     $deleted++;
                                 }
                             }
+                            $skipped = $records->count() - $deleted;
 
-                            if ($deleted > 0) {
-                                Notification::make()
-                                    ->success()
-                                    ->title("{$deleted} recibos eliminados")
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->warning()
-                                    ->title('Solo se pueden eliminar recibos en borrador')
-                                    ->send();
-                            }
+                            Notification::make()
+                                ->{$deleted > 0 ? 'success' : 'warning'}()
+                                ->title($deleted > 0 ? "{$deleted} recibos eliminados" : 'No se eliminó ningún recibo')
+                                ->body($skipped > 0
+                                    ? "Se omitieron {$skipped} que no están en borrador o están en un lote bancario."
+                                    : null)
+                                ->send();
                         }),
                 ]),
             ])

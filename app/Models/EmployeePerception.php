@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsPayrollHistory;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
 
 class EmployeePerception extends Pivot
 {
+    use GuardsPayrollHistory;
+
     protected $table = 'employee_perceptions';
 
     public $incrementing = true;
@@ -22,9 +25,9 @@ class EmployeePerception extends Pivot
     ];
 
     protected $casts = [
-        'start_date'            => 'date',
-        'end_date'              => 'date',
-        'custom_amount'         => 'integer',
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'custom_amount' => 'integer',
         'deactivated_by_system' => 'boolean',
     ];
 
@@ -53,7 +56,7 @@ class EmployeePerception extends Pivot
     {
         return $query
             ->where('start_date', '<=', now())
-            ->where(fn($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()));
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()));
     }
 
     /**
@@ -79,7 +82,7 @@ class EmployeePerception extends Pivot
     {
         return $query
             ->where('start_date', '<=', $date)
-            ->where(fn($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $date));
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $date));
     }
 
     /**
@@ -89,7 +92,7 @@ class EmployeePerception extends Pivot
     {
         return $query
             ->where('start_date', '<=', $to)
-            ->where(fn($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from));
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from));
     }
 
     /**
@@ -126,7 +129,7 @@ class EmployeePerception extends Pivot
      */
     public function hasCustomAmount(): bool
     {
-        return !is_null($this->custom_amount);
+        return ! is_null($this->custom_amount);
     }
 
     /**
@@ -135,7 +138,7 @@ class EmployeePerception extends Pivot
     public function deactivate(?Carbon $endDate = null, bool $bySystem = false): bool
     {
         return $this->update([
-            'end_date'              => $endDate ?? now(),
+            'end_date' => $endDate ?? now(),
             'deactivated_by_system' => $bySystem,
         ]);
     }
@@ -147,7 +150,7 @@ class EmployeePerception extends Pivot
     {
         return $this->update([
             'start_date' => $startDate ?? now(),
-            'end_date'   => $endDate,
+            'end_date' => $endDate,
         ]);
     }
 }
