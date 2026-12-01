@@ -115,10 +115,12 @@ class ViewMerchandiseWithdrawal extends ViewRecord
                     Textarea::make('reason')
                         ->label('Motivo de cancelación')
                         ->placeholder('Ingrese el motivo...')
+                        ->required()
+                        ->maxLength(1000)
                         ->rows(3),
                 ])
                 ->action(function (array $data) {
-                    $result = $this->record->cancel($data['reason'] ?? null);
+                    $result = $this->record->cancel($data['reason'], auth()->id());
 
                     if ($result['success']) {
                         Notification::make()

@@ -37,9 +37,15 @@ class Loan extends Model implements Auditable
         'disbursement_batch_id',
         'bank_rejection_reason',
         'notes',
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
     ];
 
     protected $fillable = [
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
         'employee_id',
         'amount',
         'interest_rate',
@@ -57,6 +63,7 @@ class Loan extends Model implements Auditable
     ];
 
     protected $casts = [
+        'cancelled_at' => 'datetime',
         'amount' => 'decimal:2',
         'interest_rate' => 'decimal:2',
         'installment_amount' => 'decimal:2',
@@ -73,6 +80,12 @@ class Loan extends Model implements Auditable
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /** Usuario que canceló el registro. */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
     }
 
     /** Usuario que otorgó/activó el préstamo. */
@@ -510,10 +523,11 @@ class Loan extends Model implements Auditable
      *
      * Las cuotas ya pagadas se conservan; solo se cancelan las pendientes.
      *
-     * @param  string|null  $reason  Motivo de cancelación.
+     * @param  string|null  $reason  Motivo de cancelación (obligatorio).
+     * @param  int|null  $cancelledById  Usuario que cancela.
      * @return array{success: bool, message: string}
      */
-    public function cancel(?string $reason = null): array
+    public function cancel(?string $reason = null, ?int $cancelledById = null): array
     {
         if (! $this->isPending() && ! $this->isApproved()) {
             return [
@@ -522,18 +536,23 @@ class Loan extends Model implements Auditable
             ];
         }
 
-        DB::transaction(function () use ($reason) {
-            $this->installments()->where('status', 'pending')->update(['status' => 'cancelled']);
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            return [
+                'success' => false,
+                'message' => 'Indicar el motivo de la cancelación.',
+            ];
+        }
 
-            $notes = $this->notes;
-            if ($reason) {
-                $notes = $notes ? "{$notes}\n\nCancelación: {$reason}" : "Cancelación: {$reason}";
-            }
+        DB::transaction(function () use ($reason, $cancelledById) {
+            $this->installments()->where('status', 'pending')->update(['status' => 'cancelled']);
 
             $this->update([
                 'status' => 'cancelled',
                 'outstanding_balance' => 0,
-                'notes' => $notes,
+                'cancel_reason' => $reason,
+                'cancelled_by_id' => $cancelledById,
+                'cancelled_at' => now(),
             ]);
         });
 
@@ -809,6 +828,9 @@ class Loan extends Model implements Auditable
             'granted_by_id' => 'Aprobado por',
             'disbursement_batch_id' => 'Lote bancario',
             'bank_rejection_reason' => 'Motivo de rechazo',
+            'cancel_reason' => 'Motivo de cancelación',
+            'cancelled_by_id' => 'Cancelado por',
+            'cancelled_at' => 'Fecha de cancelación',
             'notes' => 'Notas',
         ];
 
@@ -839,6 +861,9 @@ class Loan extends Model implements Auditable
             'granted_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'disbursement_batch_id' => "Lote #{$value}",
             'notes' => Str::limit((string) $value, 120),
+            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancel_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };
     }

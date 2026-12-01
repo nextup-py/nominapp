@@ -53,7 +53,7 @@ Después de crear el retiro, ir a la pestaña de productos para cargar los ítem
 - **Editar** — disponible mientras el retiro sigue pendiente.
 
 **Desde Aprobado:**
-- **Cancelar** — cancela el retiro y anula las cuotas pendientes; pide un motivo. Solo disponible si ninguna cuota fue descontada aún en nómina.
+- **Cancelar** — cancela el retiro y anula las cuotas pendientes; **el motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Solo disponible si ninguna cuota fue descontada aún en nómina.
 - **Descargar PDF** — genera el documento del retiro con los productos y el plan de cuotas.
 
 > El retiro pasa a **Pagado** automáticamente al procesar en nómina la última cuota pendiente.
