@@ -6,6 +6,7 @@ use App\Http\Controllers\AguinaldoController;
 use App\Http\Controllers\AttendanceExportController;
 use App\Http\Controllers\AttendanceFaceMarkController;
 use App\Http\Controllers\AttendancePdfReportController;
+use App\Http\Controllers\CashPaymentSheetController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractReportController;
 use App\Http\Controllers\DocumentController;
@@ -145,6 +146,11 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Hoja de instalación de terminales (PDF, sin secretos)
+    Route::middleware('can:viewAny,App\\Models\\DisbursementBatch')->prefix('/planillas-efectivo/{sheet}')->group(function () {
+        Route::get('/planilla', [CashPaymentSheetController::class, 'sheet'])->name('cash-sheets.sheet');
+        Route::get('/constancias', [CashPaymentSheetController::class, 'receipts'])->name('cash-sheets.receipts');
+        Route::get('/firmada', [CashPaymentSheetController::class, 'signed'])->name('cash-sheets.signed');
+    });
     Route::get('/terminales/{terminal}/hoja-instalacion', [TerminalInstallSheetController::class, 'show'])->name('terminals.install-sheet');
 
     // Documentos del legajo (los privados no tienen URL pública)
