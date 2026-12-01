@@ -9,11 +9,28 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
+use OwenIt\Auditing\Contracts\Auditable;
 
-class Document extends Model
+class Document extends Model implements Auditable
 {
     /** @use HasFactory<DocumentFactory> */
     use HasFactory;
+
+    use \OwenIt\Auditing\Auditable;
+
+    /**
+     * Campos auditados: sirven para saber qué documento se subió, cambió o eliminó y quién lo hizo
+     * (el archivo físico se borra junto con el registro).
+     *
+     * @var array<int, string>
+     */
+    protected array $auditInclude = [
+        'employee_id',
+        'document_type_id',
+        'name',
+        'file_path',
+        'expires_at',
+    ];
 
     /** Disco privado de los documentos nuevos (no se sirven por URL pública: se descargan con permiso). */
     public const PRIVATE_DISK = 'local';

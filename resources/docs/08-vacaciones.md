@@ -74,7 +74,7 @@ Ir a **Reportes → Reporte de Vacaciones**.
 - **Aprobar** — confirma el período y descuenta los días del balance.
 - **Rechazar** — libera los días reservados.
 - **Editar** — disponible mientras la solicitud no esté aprobada (pendiente o rechazada).
-- **Eliminar** — disponible en los mismos casos que Editar (pendiente o rechazada); si la solicitud estaba pendiente, libera los días reservados antes de borrar.
+- **Eliminar** — solo con la solicitud **pendiente** o **rechazada**; si estaba pendiente, libera los días reservados antes de borrar. Una solicitud aprobada hay que **Desaprobarla** primero y una **pagada** se conserva siempre como rastro del pago. La eliminación masiva omite las que no se pueden borrar e informa cuántas omitió.
 
 **Desde Aprobado:**
 - **Desaprobar** — revierte a Pendiente (solo si el pago vacacional todavía no fue registrado). Si las vacaciones ya comenzaron o ya pasaron, el sistema muestra una advertencia antes de confirmar.

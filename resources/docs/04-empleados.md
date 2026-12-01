@@ -168,3 +168,9 @@ El filtro **Antigüedad desde el ingreso original** hace que **Fecha de ingreso*
 
 - **Exportar PDF** — con selector de columnas y orientación de página (Vertical/Horizontal)
 - **Exportar Excel** — con selector de columnas
+
+### Eliminar datos de la ficha
+
+- **Hijos:** no se elimina un hijo que se contó en la bonificación familiar de una nómina ya generada (no borrador); en ese caso se conserva como historial.
+- **Cuentas bancarias:** no se elimina una cuenta usada en una nómina; se desactiva.
+- **Documentos:** se pueden eliminar libremente (el archivo se borra), pero cada alta, cambio y eliminación queda en la auditoría con el usuario y la fecha.

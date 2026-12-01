@@ -55,6 +55,33 @@ class EmployeeLeave extends Model implements Auditable
     // ─── Relaciones ──────────────────────────────────────────────────────────
 
     /** Empleado al que pertenece la licencia. */
+    /** Red de seguridad: un registro que ya tuvo efecto no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (EmployeeLeave $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Solo pendiente o rechazada: una aprobada ya justificó ausencias y pudo generar descuentos
+     * (se anula con «Anular»), y una anulada queda como historial.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if (in_array($this->status, ['pending', 'rejected'], true)) {
+            return null;
+        }
+
+        return $this->status === 'cancelled'
+            ? 'Es una licencia anulada: se conserva como historial.'
+            : 'Es una licencia aprobada: usar «Anular» para revertir sus efectos.';
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);

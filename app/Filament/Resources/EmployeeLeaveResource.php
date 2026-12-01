@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\GuardedDeletion;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\EmployeeLeaveResource\Pages;
 use App\Filament\Resources\EmployeeLeaveResource\RelationManagers\AuditsRelationManager;
@@ -449,7 +450,8 @@ class EmployeeLeaveResource extends Resource
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(GuardedDeletion::bulk('licencias')),
                     ExportBulkAction::make()
                         ->exports([
                             ExcelExport::make()

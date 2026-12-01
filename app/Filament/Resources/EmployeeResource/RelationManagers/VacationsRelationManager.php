@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\GuardedDeletion;
 use App\Models\Vacation;
 use App\Services\VacationService;
 use Carbon\Carbon;
@@ -253,6 +254,7 @@ class VacationsRelationManager extends RelationManager
                         ->modalWidth('2xl'),
 
                     DeleteAction::make()
+                        ->visible(fn (Vacation $record) => GuardedDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -331,7 +333,7 @@ class VacationsRelationManager extends RelationManager
                     DeleteBulkAction::make()
                         ->modalHeading('Eliminar vacaciones')
                         ->modalDescription('¿Estás seguro de que deseas eliminar estas solicitudes? Esta acción no se puede deshacer.')
-                        ->before(fn ($records) => $records->each(fn ($record) => VacationService::releaseOnDelete($record))),
+                        ->action(GuardedDeletion::bulk('solicitudes de vacaciones', fn ($record) => VacationService::releaseOnDelete($record))),
                 ]),
             ])
             ->defaultSort('start_date', 'desc')
