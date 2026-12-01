@@ -29,6 +29,7 @@ class ViewAbsence extends ViewRecord
                 ->tooltip('Editar datos de la ausencia'),
 
             DeleteAction::make()
+                ->visible(fn () => $this->record->deletionBlocker() === null)
                 ->successRedirectUrl($this->getResource()::getUrl('index')),
         ];
     }

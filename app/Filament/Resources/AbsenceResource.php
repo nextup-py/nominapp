@@ -390,7 +390,23 @@ class AbsenceResource extends Resource
                         })
                         ->deselectRecordsAfterCompletion(),
 
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(function (Collection $records) {
+                            $deleted = 0;
+                            foreach ($records as $record) {
+                                if ($record->deletionBlocker() === null) {
+                                    $record->delete();
+                                    $deleted++;
+                                }
+                            }
+                            $skipped = $records->count() - $deleted;
+
+                            Notification::make()
+                                ->{$deleted > 0 ? 'success' : 'warning'}()
+                                ->title($deleted > 0 ? "{$deleted} ausencias eliminadas" : 'No se eliminó ninguna ausencia')
+                                ->body($skipped > 0 ? "Se omitieron {$skipped} injustificadas o con descuento de sueldo." : null)
+                                ->send();
+                        }),
                 ]),
             ]);
     }

@@ -232,6 +232,12 @@ class EventsRelationManager extends RelationManager
                     ->modalHeading('Eliminar Marcación')
                     ->modalDescription('¿Está seguro de que desea eliminar esta marcación? Esta acción no se puede deshacer.')
                     ->modalSubmitActionLabel('Sí, eliminar')
+                    ->before(function (DeleteAction $action, $record) {
+                        if ($blocker = $record->deletionBlocker()) {
+                            Notification::make()->warning()->title('No se puede eliminar la marcación')->body($blocker)->send();
+                            $action->halt();
+                        }
+                    })
                     ->successNotificationTitle('Marcación eliminada'),
             ])
             ->defaultSort('recorded_at', 'asc')

@@ -48,6 +48,30 @@ class Absence extends Model implements Auditable
     /**
      * Relación con el empleado
      */
+    /** Red de seguridad: lo que ya alimentó una nómina o una decisión de RR.HH. no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Absence $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar la ausencia, o null si se puede.
+     *
+     * Una ausencia injustificada o con deducción generada ya tuvo efecto en el sueldo y se conserva.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->status === 'unjustified' || $this->employee_deduction_id) {
+            return 'Es una ausencia injustificada con descuento de sueldo: se conserva como historial.';
+        }
+
+        return null;
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
