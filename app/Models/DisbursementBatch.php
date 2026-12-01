@@ -98,6 +98,29 @@ class DisbursementBatch extends Model implements Auditable
         return $this->hasMany(Aguinaldo::class);
     }
 
+    /** Rechazos del banco registrados al confirmar este lote. */
+    public function rejections(): HasMany
+    {
+        return $this->hasMany(BankRejection::class);
+    }
+
+    /**
+     * Deja constancia de un renglón rechazado por el banco para poder resolverlo después.
+     *
+     * @param  Model  $record  Adelanto, recibo, préstamo o aguinaldo rechazado.
+     */
+    private function recordRejection(Model $record, float|string $amount, ?string $reason): void
+    {
+        BankRejection::create([
+            'disbursement_batch_id' => $this->id,
+            'rejectable_type' => $record->getMorphClass(),
+            'rejectable_id' => $record->getKey(),
+            'employee_id' => $record->employee_id,
+            'amount' => $amount,
+            'reason' => $reason,
+        ]);
+    }
+
     /** Usuario que creó el lote. */
     public function createdBy(): BelongsTo
     {
@@ -325,6 +348,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'bank_rejection_reason' => $rejectionReasons[$advance->id] ?? 'otro',
                 ]);
+                $this->recordRejection($advance, $advance->amount, $advance->bank_rejection_reason);
             } else {
                 $advance->update([
                     'status' => 'disbursed',
@@ -364,6 +388,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'bank_rejection_reason' => $rejectionReasons[$payroll->id] ?? 'otro',
                 ]);
+                $this->recordRejection($payroll, $payroll->net_salary, $payroll->bank_rejection_reason);
             } else {
                 $payroll->update([
                     'status' => 'disbursed',
@@ -403,6 +428,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'status' => 'approved',
                 ]);
+                $this->recordRejection($loan, $loan->amount, null);
             } else {
                 $loan->disburse($confirmedById);
             }
@@ -434,6 +460,7 @@ class DisbursementBatch extends Model implements Auditable
         foreach ($aguinaldos as $aguinaldo) {
             if (in_array($aguinaldo->id, $rejectedIds)) {
                 $aguinaldo->update(['disbursement_batch_id' => null]);
+                $this->recordRejection($aguinaldo, $aguinaldo->aguinaldo_amount, null);
             } else {
                 $aguinaldo->markAsPaid();
             }

@@ -93,6 +93,19 @@ El lote pasa a **Confirmado**, **Parcialmente confirmado** o **Cancelado** (si s
 
 ---
 
+## Rechazos del banco
+
+Cada ítem marcado como rechazado al confirmar un lote queda registrado y aparece en **Nóminas → Rechazos del banco** (la insignia del menú cuenta los pendientes). La lista reúne los rechazos de todos los tipos de lote con el empleado, el monto, el motivo, el estado de su cuenta bancaria y el lote de origen. Préstamos y aguinaldos no guardan motivo: figuran como «Sin motivo informado».
+
+La columna **Cuenta bancaria** indica si la cuenta principal del empleado fue actualizada desde el rechazo («Actualizada desde el rechazo»), sigue igual («Sin cambios desde el rechazo») o falta («Sin cuenta principal activa»). Reintentar sin corregirla suele repetir el rechazo: el botón **Ver empleado** de cada fila abre la ficha para editarla.
+
+| Acción | Qué hace |
+|--------|----------|
+| **Reintentar en un lote nuevo** (selección múltiple) | Crea un lote pendiente solo con lo rechazado seleccionado, con la fecha de crédito elegida. Requiere el permiso para crear lotes. Los seleccionados deben ser del mismo tipo y empresa; quien no tiene cuenta principal activa se omite y sigue pendiente |
+| **Pagar en efectivo** (fila o selección) | Cambia el método de pago del registro a Efectivo y lo saca del circuito bancario; se paga por el circuito de efectivo de su módulo. Requiere el permiso para confirmar lotes |
+
+Un rechazo sale de la lista cuando se reintenta, se pasa a efectivo o su registro ya siguió otro camino (por ejemplo, se canceló o entró en otro lote).
+
 ## Pagos en efectivo: planilla de entrega
 
 Los pagos con método **Efectivo** (recibos de nómina, adelantos, préstamos y aguinaldos) tienen su propio circuito en **Nóminas → Pagos en efectivo**, equivalente al lote bancario pero con constancia firmada.
