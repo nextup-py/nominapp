@@ -8,13 +8,26 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
+use OwenIt\Auditing\Auditable;
 
 /**
  * Representa un hijo registrado a cargo de un empleado.
  * Usado para calcular la bonificación familiar (Arts. 253-262 CLT).
  */
-class EmployeeChild extends Model
+class EmployeeChild extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'first_name',
+        'last_name',
+        'birth_date',
+        'ci',
+        'birth_certificate_path',
+    ];
+
     use HasFactory;
 
     protected $fillable = [

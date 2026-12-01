@@ -8,9 +8,28 @@ use Database\Factories\AttendanceFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Auditable;
 
-class AttendanceEvent extends Model
+class AttendanceEvent extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'attendance_day_id',
+        'employee_id',
+        'employee_name',
+        'employee_ci',
+        'event_type',
+        'recorded_at',
+        'source',
+        'branch_id',
+        'terminal_id',
+    ];
+
+    /** @var array<int, string> Sin «created»: cada marcación ya es su propio registro y duplicaría el volumen. */
+    protected array $auditEvents = ['updated', 'deleted'];
+
     /** Segundos dentro de los cuales una marcación del mismo tipo se toma como repetición de la anterior. */
     public const REPEAT_WINDOW_SECONDS = 60;
 

@@ -10,6 +10,7 @@ use App\Models\EmployeeLeave;
 use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
+use App\Models\User;
 use App\Models\Vacation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use OwenIt\Auditing\Models\Audit;
@@ -145,4 +146,27 @@ it('registra en la auditoría quién eliminó un documento', function () {
     $document->delete();
 
     expect(Audit::query()->where('auditable_type', Document::class)->where('event', 'deleted')->exists())->toBeTrue();
+});
+
+it('registra en la auditoría quién eliminó un hijo, una cuenta y una vacación pendiente', function () {
+    config(['audit.console' => true]);
+    $employee = fileGuardEmployee();
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $child = EmployeeChild::create(['employee_id' => $employee->id, 'first_name' => 'Ana', 'last_name' => 'Test', 'birth_date' => now()->subYears(5)]);
+    $account = EmployeeBankAccount::create([
+        'employee_id' => $employee->id, 'bank' => 'Itaú', 'account_number' => '123456', 'account_type' => 'savings',
+        'holder_name' => 'Ficha Test', 'holder_ci' => '1', 'is_primary' => false, 'status' => 'active',
+    ]);
+
+    $child->delete();
+    $account->delete();
+
+    foreach ([EmployeeChild::class, EmployeeBankAccount::class] as $model) {
+        $audit = Audit::query()->where('auditable_type', $model)->where('event', 'deleted')->first();
+        expect($audit)->not->toBeNull()
+            ->and($audit->user_id)->toBe($user->id)
+            ->and($audit->old_values['employee_id'])->toBe($employee->id);
+    }
 });

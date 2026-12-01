@@ -11,9 +11,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Collection;
+use OwenIt\Auditing\Auditable;
 
-class Position extends Model
+class Position extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'name',
+        'department_id',
+        'parent_id',
+        'is_active',
+        'description',
+        'salary_min',
+        'salary_max',
+        'headcount',
+        'is_managerial',
+        'overtime_allowed',
+        'default_schedule_id',
+    ];
+
     protected $fillable = [
         'name',
         'department_id',

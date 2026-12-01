@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use OwenIt\Auditing\Auditable;
 
 /**
  * Planilla de entrega de pagos en efectivo: lista firmable de lo que se paga en mano (salarios, adelantos,
@@ -13,8 +14,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Ciclo de vida: `pending` → `paid` (entrega registrada con la planilla firmada) o `cancelled`.
  * Como los lotes bancarios, una planilla no se elimina: queda como registro.
  */
-class CashPaymentSheet extends Model
+class CashPaymentSheet extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'type',
+        'company_id',
+        'payroll_period_id',
+        'payment_date',
+        'status',
+        'signed_path',
+        'notes',
+        'paid_by_id',
+        'paid_at',
+    ];
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_PAID = 'paid';

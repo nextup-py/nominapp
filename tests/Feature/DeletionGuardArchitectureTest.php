@@ -1,5 +1,7 @@
 <?php
 
+use OwenIt\Auditing\Contracts\Auditable;
+
 /**
  * Protege la regla «no se borra lo que ya tuvo efecto»: los modelos de dinero,
  * asistencia y ficha conservan su guarda de borrado (hook `deleting`), y todo
@@ -63,4 +65,9 @@ it('lanza una excepción desde los hooks deleting', function (string $model) {
     }
 
     expect($source)->toMatch('/throw new \\\\?(DomainException|Exception)\b/');
+})->with('guarded models');
+
+it('deja auditable a todo modelo protegido para que el borrado quede registrado', function (string $model) {
+    expect(is_subclass_of("App\\Models\\{$model}", Auditable::class))
+        ->toBeTrue("{$model} no es Auditable: su borrado no deja rastro de quién lo hizo.");
 })->with('guarded models');
