@@ -6,9 +6,26 @@ use Database\Factories\VacationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Auditable;
 
-class Vacation extends Model
+class Vacation extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'vacation_balance_id',
+        'start_date',
+        'end_date',
+        'payment_method',
+        'status',
+        'business_days',
+        'payment_amount',
+        'payment_status',
+        'paid_at',
+    ];
+
     /** @use HasFactory<VacationFactory> */
     use HasFactory;
 

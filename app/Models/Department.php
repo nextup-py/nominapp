@@ -7,9 +7,22 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use OwenIt\Auditing\Auditable;
 
-class Department extends Model
+class Department extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'company_id',
+        'name',
+        'cost_center',
+        'description',
+        'is_active',
+        'manager_id',
+    ];
+
     /** Red de seguridad: ninguna ruta puede borrar un departamento con cargos o contratos asociados. */
     protected static function booted(): void
     {

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use OwenIt\Auditing\Auditable;
 
 /**
  * Cuenta bancaria de un empleado para acreditación de salarios.
@@ -13,8 +14,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Un empleado puede tener múltiples cuentas; solo una activa puede ser principal.
  * La cuenta principal se preselecciona al generar nóminas con payment_method = transferencia.
  */
-class EmployeeBankAccount extends Model
+class EmployeeBankAccount extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'bank',
+        'account_number',
+        'account_type',
+        'holder_name',
+        'holder_ci',
+        'is_primary',
+        'status',
+    ];
+
     use HasFactory;
 
     protected $fillable = [

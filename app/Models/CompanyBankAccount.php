@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Auditable;
 
 /**
  * Cuenta bancaria de una empresa.
@@ -12,8 +13,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Una empresa puede tener múltiples cuentas; solo una activa puede ser principal.
  * Comparte el catálogo de bancos y tipos de cuenta con EmployeeBankAccount.
  */
-class CompanyBankAccount extends Model
+class CompanyBankAccount extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'company_id',
+        'bank',
+        'bank_company_id',
+        'account_number',
+        'account_type',
+        'holder_name',
+        'holder_ci',
+        'is_primary',
+        'status',
+    ];
+
     use HasFactory;
 
     /** Red de seguridad: la cuenta principal no se elimina mientras haya otras activas que la reemplacen. */

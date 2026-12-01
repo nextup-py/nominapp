@@ -5,9 +5,22 @@ namespace App\Models;
 use App\Models\Concerns\GuardsPayrollHistory;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use OwenIt\Auditing\Auditable;
 
-class EmployeeDeduction extends Pivot
+class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'deduction_id',
+        'start_date',
+        'end_date',
+        'custom_amount',
+        'notes',
+    ];
+
     use GuardsPayrollHistory;
 
     protected $table = 'employee_deductions';
