@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Absence;
+use App\Models\AttendanceDay;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Contract;
@@ -218,4 +220,29 @@ it('solo considera a los empleados de la empresa del período', function () {
     pfAssignIps(pfEmployee($ctx));
 
     expect(pfChecks(pfPeriod($ctx['company'])))->toBe([]);
+});
+
+it('avisa de la asistencia sin resolver del período', function () {
+    $ctx = pfCompany();
+    $employee = pfEmployee($ctx);
+    $period = pfPeriod($ctx['company']);
+
+    $overtime = AttendanceDay::create(['employee_id' => $employee->id, 'date' => '2026-11-10', 'status' => 'present', 'is_calculated' => true, 'extra_hours' => 2, 'check_in_time' => '07:00', 'check_out_time' => '19:00']);
+    AttendanceDay::create(['employee_id' => $employee->id, 'date' => '2026-11-11', 'status' => 'present', 'is_calculated' => true, 'late_minutes' => 30, 'check_in_time' => '07:30', 'check_out_time' => '15:00']);
+    Absence::create(['employee_id' => $employee->id, 'attendance_day_id' => $overtime->id, 'status' => 'pending', 'reported_at' => now()]);
+    // Fuera del período: no cuenta.
+    AttendanceDay::create(['employee_id' => $employee->id, 'date' => '2026-10-10', 'status' => 'present', 'is_calculated' => true, 'extra_hours' => 3, 'check_in_time' => '07:00', 'check_out_time' => '19:00']);
+
+    $checks = pfChecks($period);
+
+    expect($checks)->toMatchArray(['pending_overtime' => 1, 'pending_tardiness' => 1, 'pending_absences' => 1]);
+});
+
+it('no cuenta la asistencia pendiente de empleados de otra empresa', function () {
+    $ctx = pfCompany();
+    pfEmployee($ctx);
+    $other = pfEmployee(pfCompany());
+    AttendanceDay::create(['employee_id' => $other->id, 'date' => '2026-11-10', 'status' => 'present', 'is_calculated' => true, 'extra_hours' => 2, 'check_in_time' => '07:00', 'check_out_time' => '19:00']);
+
+    expect(pfChecks(pfPeriod($ctx['company'])))->not->toHaveKey('pending_overtime');
 });

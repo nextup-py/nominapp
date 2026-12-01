@@ -59,6 +59,11 @@ Desde la vista de la planilla (clic en la planilla para abrirla):
 | Percepciones salariales o de tipo Otro que no aportan al IPS | Un plus fijo que no aporta queda fuera de la base del IPS; revisar el interruptor **Aporta a IPS** en **Percepciones**. |
 | Contratos con salario por debajo del mínimo legal | Informativo. |
 | Pago por débito bancario sin cuenta principal activa | Cargar la cuenta del empleado o cambiar el método de pago; el archivo del banco los incluiría sin cuenta. |
+| Jornadas del período sin salida registrada | Corregirlas en **Asistencias** (**Corregir marcaciones**); sin salida no hay horas calculadas. |
+| Jornadas con horas extra sin aprobar | Aprobarlas o descartarlas en **Asistencias**; solo las aprobadas se pagan. |
+| Jornadas con tardanza sin decidir | Aprobar el descuento o descartarla; mientras tanto no se descuenta. |
+| Ausencias del período sin revisar | Justificarlas o marcarlas injustificadas en **Ausencias**; las pendientes no se descuentan. |
+| Fallos de marcación del período sin resolver | Aprobarlos o descartarlos en **Fallos de marcación**. |
 
 Si algún empleado no pudo procesarse, el sistema lo informa con el motivo en una notificación aparte (no bloquea la generación del resto). También avisa si, tras generar, quedan empleados con contrato por vencer dentro de los próximos días configurados.
 
