@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -161,6 +162,34 @@ class MerchandiseWithdrawal extends Model implements Auditable
     // =========================================================================
     // VERIFICADORES DE ESTADO
     // =========================================================================
+
+    /** Red de seguridad: un registro que ya tuvo efecto financiero no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (MerchandiseWithdrawal $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Solo pendiente, rechazado o cancelado sin cuotas descontadas. Aprobado o pagado se cancela o se conserva.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if (! in_array($this->status, ['pending', 'rejected', 'cancelled'], true)) {
+            return 'Solo se elimina un retiro pendiente, rechazado o cancelado; uno aprobado se cancela y uno pagado se conserva.';
+        }
+
+        if ((int) $this->paid_installments_count > 0) {
+            return "Tiene {$this->paid_installments_count} cuota(s) ya descontada(s): se conserva como historial.";
+        }
+
+        return null;
+    }
 
     public function isPending(): bool
     {
@@ -460,9 +489,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
     /**
      * Filtra retiros aprobados (en curso de cobro).
      *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  Builder  $query
      */
-    public function scopeApproved($query): \Illuminate\Database\Eloquent\Builder
+    public function scopeApproved($query): Builder
     {
         return $query->where('status', 'approved');
     }
@@ -470,9 +499,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
     /**
      * Filtra retiros pendientes.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  Builder  $query
      */
-    public function scopePending($query): \Illuminate\Database\Eloquent\Builder
+    public function scopePending($query): Builder
     {
         return $query->where('status', 'pending');
     }

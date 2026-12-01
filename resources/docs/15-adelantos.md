@@ -127,3 +127,5 @@ Los límites se configuran en **Configuración → Configuración de Nómina**, 
 - La cantidad de adelantos activos del empleado (Pendientes + Aprobados + Entregados) no puede igualar o superar el límite configurado.
 - Para empleados mensuales: la suma de todos los adelantos activos más el monto del nuevo adelanto no puede superar el salario mensual bruto.
 - No se puede aprobar si la nómina del período actual ya fue generada para ese empleado.
+
+**Eliminación:** los adelantos no se eliminan desde el panel. Un adelanto solo podría borrarse estando Pendiente, Rechazado o Cancelado y sin lote bancario ni nómina asociados; uno Aprobado se cancela y uno Entregado o Pagado se conserva siempre como historial.

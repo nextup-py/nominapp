@@ -263,6 +263,35 @@ class Advance extends Model implements Auditable
     // VERIFICADORES DE ESTADO
     // =========================================================================
 
+    /** Red de seguridad: un registro que ya tuvo efecto financiero no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Advance $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Entregado o pagado nunca se elimina; en el resto, tampoco con lote bancario, descuento generado
+     * ni recibo asociado. Aprobado se cancela en vez de borrarse.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if (! in_array($this->status, ['pending', 'rejected', 'cancelled'], true)) {
+            return 'Solo se elimina un adelanto pendiente, rechazado o cancelado; uno aprobado se cancela y uno entregado o pagado se conserva.';
+        }
+
+        if ($this->disbursement_batch_id || $this->employee_deduction_id || $this->payroll_id) {
+            return 'Está asociado a un lote bancario o a una nómina: se conserva como historial.';
+        }
+
+        return null;
+    }
+
     public function isPending(): bool
     {
         return $this->status === 'pending';
