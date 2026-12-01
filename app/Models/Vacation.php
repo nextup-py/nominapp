@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\VacationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Vacation extends Model
 {
-    /** @use HasFactory<\Database\Factories\VacationFactory> */
+    /** @use HasFactory<VacationFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -44,6 +45,35 @@ class Vacation extends Model
     public function vacationBalance(): BelongsTo
     {
         return $this->belongsTo(VacationBalance::class);
+    }
+
+    /** Red de seguridad: un registro que ya tuvo efecto no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Vacation $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Solo pendiente o rechazada: una aprobada se vuelve a pendiente con «Desaprobar» y una pagada
+     * se conserva siempre (es el rastro del pago).
+     */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->isPaid()) {
+            return 'Las vacaciones ya están pagadas: se conservan como historial.';
+        }
+
+        if ($this->isApproved()) {
+            return 'Las vacaciones están aprobadas: usar «Desaprobar» antes de eliminarlas.';
+        }
+
+        return null;
     }
 
     public function isPending(): bool

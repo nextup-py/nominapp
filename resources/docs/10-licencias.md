@@ -161,3 +161,7 @@ Además del listado global, cada empleado tiene una pestaña **Licencias** en su
 3. Pestaña **Licencias**
 
 Desde ahí se puede registrar, editar, aprobar, rechazar y descargar documentos de los permisos del empleado sin salir de su perfil.
+
+## Eliminar una licencia
+
+**Eliminar** solo está disponible para licencias **Pendientes** o **Rechazadas**. Una licencia aprobada se **anula** (revierte las ausencias justificadas y los descuentos) y una anulada se conserva como historial. La eliminación masiva omite las que no se pueden borrar e informa cuántas omitió.

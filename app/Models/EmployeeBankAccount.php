@@ -75,6 +75,24 @@ class EmployeeBankAccount extends Model
     }
 
     /** Nóminas en las que se usó esta cuenta. */
+    /** Red de seguridad: un registro que ya tuvo efecto no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (EmployeeBankAccount $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar, o null si se puede (la cuenta nunca se usó en un recibo). */
+    public function deletionBlocker(): ?string
+    {
+        return $this->payrolls()->exists()
+            ? 'La cuenta se usó en una o más nóminas: se desactiva en vez de eliminarse.'
+            : null;
+    }
+
     public function payrolls(): HasMany
     {
         return $this->hasMany(Payroll::class, 'bank_account_id');

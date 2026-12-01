@@ -53,6 +53,7 @@ class EditVacation extends EditRecord
                 ->color('gray'),
 
             DeleteAction::make()
+                ->visible(fn () => $this->record->deletionBlocker() === null)
                 ->label('Eliminar')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
