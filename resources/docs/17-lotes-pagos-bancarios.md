@@ -93,6 +93,25 @@ El lote pasa a **Confirmado**, **Parcialmente confirmado** o **Cancelado** (si s
 
 ---
 
+## Pagos en efectivo: planilla de entrega
+
+Los pagos con método **Efectivo** (recibos de nómina, adelantos, préstamos y aguinaldos) tienen su propio circuito en **Nóminas → Pagos en efectivo**, equivalente al lote bancario pero con constancia firmada.
+
+1. **Generar planilla de entrega** (encabezado): elegir el tipo de pago, la empresa (si hay más de una), el período de nómina (solo en planilla de salarios) y la fecha de pago. El formulario muestra cuántos pagos en efectivo hay pendientes; entran todos los aprobados (o pendientes, en aguinaldo) con método Efectivo que no estén ya en otra planilla pendiente.
+2. **Planilla**: abre el PDF para imprimir con empleado, CI, concepto, monto y columna de firma.
+3. **Constancias**: abre un PDF con una constancia por empleado, con copia para el empleado y copia para la empresa.
+4. **Registrar entrega**: adjuntar la planilla firmada (PDF o foto) y, si alguien no cobró, marcarlo en **No cobraron**. Cada pago entregado hace la misma transición que su botón individual (recibos y adelantos pasan a **Acreditado**/**Entregado**, préstamos a **Desembolsado** y aguinaldos a **Pagado**); quien no cobró queda sin pagar y puede entrar en otra planilla.
+5. **Planilla firmada**: abre el adjunto como constancia. Queda guardado quién registró la entrega y cuándo.
+
+**Cancelar** una planilla pendiente libera sus pagos. Las planillas no se eliminan: quedan como registro.
+
+| Acción | Permiso |
+|--------|---------|
+| Ver la lista y los PDF | Ver lotes bancarios |
+| Generar planilla | Crear lotes bancarios |
+| Registrar entrega | Confirmar lotes bancarios |
+| Cancelar planilla | Cancelar lotes bancarios |
+
 ## Editar un lote
 
 Mientras el lote esté **Pendiente**, la acción **Editar** permite modificar la **fecha de acreditación** y las **notas** — no los ítems incluidos.
