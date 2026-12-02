@@ -210,6 +210,9 @@ class TerminalEvent extends Model
         if (($payload['storage_available'] ?? null) === false) {
             $parts[] = 'El navegador no conserva datos';
         }
+        if (! empty($payload['pending_events'])) {
+            $parts[] = 'Marcaciones sin enviar en el dispositivo: '.(int) $payload['pending_events'];
+        }
         if (! empty($payload['had_marker'])) {
             $parts[] = 'El navegador recordaba haber estado vinculado';
         }

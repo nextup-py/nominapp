@@ -50,6 +50,7 @@ class TerminalPairingRequest extends Model
         'replaces_active_device',
         'device_id',
         'same_device',
+        'pending_events',
         'expires_at',
         'approved_by_id',
         'approved_at',

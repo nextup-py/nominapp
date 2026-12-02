@@ -32,6 +32,7 @@ class TerminalPairingController extends Controller
             'context.had_marker' => ['nullable', 'boolean'],
             'context.storage_available' => ['nullable', 'boolean'],
             'context.storage_persisted' => ['nullable', 'boolean'],
+            'context.pending_events' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'context.storage_quota_mb' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ]);
 
