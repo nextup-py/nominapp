@@ -9,12 +9,14 @@ use App\Filament\Resources\AbsenceResource\RelationManagers\AuditsRelationManage
 use App\Models\Absence;
 use App\Models\AttendanceDay;
 use App\Models\EmployeeLeave;
+use App\Services\UnjustifiedAbsenceGuard;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
@@ -188,6 +190,39 @@ class AbsenceResource extends Resource
                     ->columns(2)
                     ->visible(fn (string $operation) => $operation === 'edit'),
             ]);
+    }
+
+    /**
+     * Texto del modal de «Marcar injustificadas» con lo que se descontaría (ver `UnjustifiedAbsenceGuard::preview()`).
+     *
+     * @param  array{eligible: \Illuminate\Support\Collection<int, Absence>, with_marks: int, already: int, people: int, amount: float, requires_confirmation: bool}  $preview
+     */
+    public static function unjustifiedPreviewText(array $preview): string
+    {
+        $count = $preview['eligible']->count();
+
+        if ($count === 0) {
+            return 'Ninguna de las ausencias seleccionadas se puede marcar: ya están injustificadas o el día tiene marcaciones.';
+        }
+
+        $text = sprintf(
+            'Se generará una deducción de sueldo por cada una de %d %s, de %d %s, por un total aproximado de Gs. %s.',
+            $count,
+            $count === 1 ? 'ausencia' : 'ausencias',
+            $preview['people'],
+            $preview['people'] === 1 ? 'persona' : 'personas',
+            number_format($preview['amount'], 0, ',', '.'),
+        );
+
+        if ($preview['already'] > 0) {
+            $text .= " Se omiten {$preview['already']} que ya estaban injustificadas.";
+        }
+
+        if ($preview['with_marks'] > 0) {
+            $text .= " Se omiten {$preview['with_marks']} cuyo día tiene marcaciones.";
+        }
+
+        return $text;
     }
 
     public static function table(Table $table): Table
@@ -365,8 +400,22 @@ class AbsenceResource extends Resource
                         ->tooltip('Marca como injustificadas y genera deducciones para las seleccionadas')
                         ->requiresConfirmation()
                         ->modalHeading('Marcar como Injustificadas')
-                        ->modalDescription('Se generará una deducción salarial para cada ausencia seleccionada que no esté ya marcada como injustificada.')
-                        ->form([
+                        ->modalDescription(fn (Collection $records): string => self::unjustifiedPreviewText(app(UnjustifiedAbsenceGuard::class)->preview($records)))
+                        ->modalSubmitActionLabel('Sí, marcar injustificadas')
+                        ->form(fn (Collection $records): array => [
+                            TextInput::make('confirm_count')
+                                ->label('Escribir la cantidad de ausencias para confirmar')
+                                ->helperText('Cada ausencia genera una deducción de sueldo.')
+                                ->numeric()
+                                ->required()
+                                ->visible(fn (): bool => app(UnjustifiedAbsenceGuard::class)->preview($records)['requires_confirmation'])
+                                ->rules([fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($records): void {
+                                    $expected = app(UnjustifiedAbsenceGuard::class)->preview($records)['eligible']->count();
+
+                                    if ((int) $value !== $expected) {
+                                        $fail("Para confirmar, escribir {$expected}.");
+                                    }
+                                }]),
                             Textarea::make('review_notes')
                                 ->label('Notas de revisión')
                                 ->placeholder('Motivo por el cual se marcan como injustificadas...')
@@ -374,18 +423,21 @@ class AbsenceResource extends Resource
                                 ->required(),
                         ])
                         ->action(function (Collection $records, array $data) {
+                            $preview = app(UnjustifiedAbsenceGuard::class)->preview($records);
                             $count = 0;
                             $refused = 0;
-                            foreach ($records as $record) {
-                                if (! $record->isUnjustified()) {
-                                    $result = $record->markAsUnjustified(Auth::id(), $data['review_notes']);
-                                    $result['success'] ? $count++ : $refused++;
-                                }
+                            foreach ($preview['eligible'] as $record) {
+                                $result = $record->markAsUnjustified(Auth::id(), $data['review_notes']);
+                                $result['success'] ? $count++ : $refused++;
                             }
+                            $notes = array_filter([
+                                $refused > 0 ? "{$refused} no se marcaron: corresponden a días de suspensión disciplinaria ya descontados." : null,
+                                $preview['with_marks'] > 0 ? "{$preview['with_marks']} se omitieron: el día tiene marcaciones, revisarlas antes de descontar." : null,
+                            ]);
                             Notification::make()
                                 ->success()
                                 ->title("{$count} ausencia(s) marcada(s) como injustificadas")
-                                ->body($refused > 0 ? "{$refused} no se marcaron: corresponden a días de suspensión disciplinaria ya descontados." : null)
+                                ->body($notes === [] ? null : implode(' ', $notes))
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),

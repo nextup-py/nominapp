@@ -5,6 +5,7 @@ namespace App\Filament\Actions;
 use App\Models\Absence;
 use App\Models\EmployeeLeave;
 use App\Services\AbsenceAttendanceRegistrar;
+use App\Services\UnjustifiedAbsenceGuard;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Hidden;
@@ -293,11 +294,18 @@ class AbsenceActions
                 $form->fill([
                     'deduction_preview' => $record->employee->getAbsenceDeductionAmount(),
                     'has_deduction' => $record->hasDeduction(),
+                    'has_marks' => app(UnjustifiedAbsenceGuard::class)->dayHasMarks($record),
                 ]);
             })
             ->form([
                 Hidden::make('deduction_preview'),
                 Hidden::make('has_deduction'),
+                Hidden::make('has_marks'),
+
+                Placeholder::make('marks_warning')
+                    ->label('Atención')
+                    ->content('Este día tiene marcaciones registradas. Revisarlas antes de descontar: una ausencia con marcaciones suele ser un error de carga, no una falta.')
+                    ->visible(fn (Get $get): bool => (bool) $get('has_marks')),
 
                 Placeholder::make('deduction_amount_info')
                     ->label('Deducción a generar')
