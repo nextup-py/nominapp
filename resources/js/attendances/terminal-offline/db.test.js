@@ -192,6 +192,16 @@ describe('cola de eventos (outbound_events)', () => {
         expect(typeof event.created_at).toBe('number');
     });
 
+    it('getPendingEvents devuelve la cola en orden cronológico aunque las claves (UUID) no lo estén', async () => {
+        const base = { employee_id: 1, event_type: 'check_in', date: '2026-01-01' };
+        await db.queueEvent({ ...base, client_event_id: 'a-tarde', recorded_at: '2026-01-01T17:00:00Z' });
+        await db.queueEvent({ ...base, client_event_id: 'b-temprano', recorded_at: '2026-01-01T06:00:00Z' });
+        await db.queueEvent({ ...base, client_event_id: 'c-medio', recorded_at: '2026-01-01T09:00:00Z' });
+        await db.queueEvent({ ...base, client_event_id: 'd-dia-anterior', recorded_at: '2025-12-31T23:00:00Z' });
+
+        expect((await db.getPendingEvents()).map((e) => e.client_event_id)).toEqual(['d-dia-anterior', 'b-temprano', 'c-medio', 'a-tarde']);
+    });
+
     it('getPendingEvents excluye los marcados conflict', async () => {
         await db.queueEvent({ client_event_id: 'e1', employee_id: 1, event_type: 'check_in', recorded_at: '2026-01-01T10:00:00Z', date: '2026-01-01' });
         await db.markQueuedEventConflict('e1', 'rechazado');
