@@ -86,6 +86,11 @@
             <button type="button" id="btnBatteryAlertDismiss" class="idle-sync-btn" aria-label="Entendido, recordar en unos minutos">Entendido</button>
         </div>
 
+        {{-- Cartel rojo de marcaciones guardadas que no se pueden enviar: en cualquier pantalla, no impide marcar (ver terminal/unsent-alert.js) --}}
+        <div id="unsentAlert" class="battery-alert is-critical hidden" role="alert" aria-live="assertive">
+            <span id="unsentAlertText"></span>
+        </div>
+
         <main id="main-content">
             <x-attendance.terminal-start-gate />
             <x-attendance.terminal-loading />
