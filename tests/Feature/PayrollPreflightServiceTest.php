@@ -2,6 +2,7 @@
 
 use App\Models\Absence;
 use App\Models\AttendanceDay;
+use App\Models\AttendanceEvent;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Contract;
@@ -245,4 +246,49 @@ it('no cuenta la asistencia pendiente de empleados de otra empresa', function ()
     AttendanceDay::create(['employee_id' => $other->id, 'date' => '2026-11-10', 'status' => 'present', 'is_calculated' => true, 'extra_hours' => 2, 'check_in_time' => '07:00', 'check_out_time' => '19:00']);
 
     expect(pfChecks(pfPeriod($ctx['company'])))->not->toHaveKey('pending_overtime');
+});
+
+it('avisa de ausencias pendientes en días con marcaciones', function () {
+    $ctx = pfCompany();
+    $employee = pfEmployee($ctx);
+    $period = pfPeriod($ctx['company']);
+
+    $withMarks = AttendanceDay::create(['employee_id' => $employee->id, 'date' => '2026-11-10', 'status' => 'absent', 'is_calculated' => true]);
+    $withoutMarks = AttendanceDay::create(['employee_id' => $employee->id, 'date' => '2026-11-11', 'status' => 'absent', 'is_calculated' => true]);
+    foreach ([$withMarks, $withoutMarks] as $day) {
+        Absence::updateOrCreate(['attendance_day_id' => $day->id], ['employee_id' => $employee->id, 'status' => 'pending', 'reported_at' => now()]);
+    }
+    // Sin observadores: al registrar una marcación el sistema recalcula el día y elimina la ausencia; esto cubre datos inconsistentes.
+    AttendanceEvent::withoutEvents(fn () => AttendanceEvent::create(['attendance_day_id' => $withMarks->id, 'employee_id' => $employee->id, 'event_type' => 'check_in', 'recorded_at' => '2026-11-10 07:00:00', 'source' => 'manual']));
+
+    expect(pfChecks($period))->toMatchArray(['pending_absences' => 2, 'absences_with_marks' => 1]);
+});
+
+it('avisa de empleados con muchas ausencias pendientes en el período', function () {
+    $ctx = pfCompany();
+    $many = pfEmployee($ctx);
+    $few = pfEmployee($ctx);
+    $period = pfPeriod($ctx['company']);
+
+    foreach (range(1, PayrollPreflightService::LONG_ABSENCE_RUN) as $day) {
+        $attendanceDay = AttendanceDay::create(['employee_id' => $many->id, 'date' => sprintf('2026-11-%02d', $day), 'status' => 'absent', 'is_calculated' => true]);
+        Absence::updateOrCreate(['attendance_day_id' => $attendanceDay->id], ['employee_id' => $many->id, 'status' => 'pending', 'reported_at' => now()]);
+    }
+    $oneDay = AttendanceDay::create(['employee_id' => $few->id, 'date' => '2026-11-20', 'status' => 'absent', 'is_calculated' => true]);
+    Absence::updateOrCreate(['attendance_day_id' => $oneDay->id], ['employee_id' => $few->id, 'status' => 'pending', 'reported_at' => now()]);
+
+    expect(pfChecks($period))->toMatchArray(['long_absence_runs' => 1]);
+});
+
+it('no avisa de rachas si las ausencias ya están resueltas', function () {
+    $ctx = pfCompany();
+    $employee = pfEmployee($ctx);
+    $period = pfPeriod($ctx['company']);
+
+    foreach (range(1, PayrollPreflightService::LONG_ABSENCE_RUN) as $day) {
+        $attendanceDay = AttendanceDay::create(['employee_id' => $employee->id, 'date' => sprintf('2026-11-%02d', $day), 'status' => 'absent', 'is_calculated' => true]);
+        Absence::updateOrCreate(['attendance_day_id' => $attendanceDay->id], ['employee_id' => $employee->id, 'status' => 'justified', 'reported_at' => now()]);
+    }
+
+    expect(pfChecks($period))->not->toHaveKey('long_absence_runs');
 });

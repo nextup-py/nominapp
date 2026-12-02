@@ -63,6 +63,8 @@ Desde la vista de la planilla (clic en la planilla para abrirla):
 | Jornadas con horas extra sin aprobar | Aprobarlas o descartarlas en **Asistencias**; solo las aprobadas se pagan. |
 | Jornadas con tardanza sin decidir | Aprobar el descuento o descartarla; mientras tanto no se descuenta. |
 | Ausencias del período sin revisar | Justificarlas o marcarlas injustificadas en **Ausencias**; las pendientes no se descuentan. |
+| Ausencias pendientes en días que tienen marcaciones | Son una inconsistencia, no una falta: revisar la jornada en **Asistencias** antes de descontar. |
+| Empleados con 5 o más ausencias pendientes en el período | Suele ser una licencia o vacaciones sin cargar: confirmar con el empleado o su jefe antes de marcarlas injustificadas. |
 | Fallos de marcación del período sin resolver | Aprobarlos o descartarlos en **Fallos de marcación**. |
 
 Si algún empleado no pudo procesarse, el sistema lo informa con el motivo en una notificación aparte (no bloquea la generación del resto). También avisa si, tras generar, quedan empleados con contrato por vencer dentro de los próximos días configurados.

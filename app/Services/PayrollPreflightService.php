@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class PayrollPreflightService
 {
+    /** Ausencias pendientes de una misma persona en el período desde las cuales se avisa (¿licencia sin cargar?). */
+    public const LONG_ABSENCE_RUN = 5;
+
     /** Tipos de percepción cuyo aporte al IPS suele ser esperable (un plus fijo por cargo o responsabilidad). */
     private const IPS_EXPECTED_PERCEPTION_TYPES = ['salary', 'other'];
 
@@ -39,6 +42,8 @@ class PayrollPreflightService
             ['key' => 'pending_overtime', 'label' => 'jornadas con horas extra sin aprobar (solo las aprobadas se pagan)', 'count' => $this->daysWith($period, AttendanceDay::PENDING_OVERTIME_SQL)],
             ['key' => 'pending_tardiness', 'label' => 'jornadas con tardanza sin decidir (no se descuenta hasta que RR.HH. la apruebe)', 'count' => $this->daysWith($period, AttendanceDay::PENDING_TARDINESS_SQL)],
             ['key' => 'pending_absences', 'label' => 'ausencias del período sin revisar (no se descuentan hasta resolverlas)', 'count' => $this->pendingAbsences($period)],
+            ['key' => 'absences_with_marks', 'label' => 'ausencias pendientes en días que tienen marcaciones (revisarlas antes de descontar)', 'count' => $this->pendingAbsencesWithMarks($period)],
+            ['key' => 'long_absence_runs', 'label' => 'empleados con '.self::LONG_ABSENCE_RUN.' o más ausencias pendientes en el período (¿licencia o vacaciones sin cargar?)', 'count' => $this->employeesWithManyPendingAbsences($period)],
             ['key' => 'pending_mark_failures', 'label' => 'fallos de marcación del período sin resolver', 'count' => $this->pendingMarkFailures($period)],
         ];
 
@@ -138,6 +143,29 @@ class PayrollPreflightService
         return Absence::query()
             ->where('absences.status', 'pending')
             ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->count();
+    }
+
+    /** Ausencias pendientes del período cuyo día tiene alguna marcación: una inconsistencia, no una falta. */
+    private function pendingAbsencesWithMarks(PayrollPeriod $period): int
+    {
+        return Absence::query()
+            ->where('absences.status', 'pending')
+            ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->whereExists(fn ($events) => $events->selectRaw('1')->from('attendance_events')->whereColumn('attendance_events.attendance_day_id', 'absences.attendance_day_id'))
+            ->count();
+    }
+
+    /** Empleados con muchas ausencias pendientes en el período: suele ser una licencia o vacaciones sin cargar. */
+    private function employeesWithManyPendingAbsences(PayrollPeriod $period): int
+    {
+        return Absence::query()
+            ->where('absences.status', 'pending')
+            ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->groupBy('absences.employee_id')
+            ->havingRaw('COUNT(*) >= ?', [self::LONG_ABSENCE_RUN])
+            ->select('absences.employee_id')
+            ->get()
             ->count();
     }
 
