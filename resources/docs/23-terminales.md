@@ -529,6 +529,8 @@ En el detalle del terminal aparece la sección **Recomendaciones** cuando el úl
 
 **Equipo que también se usa para otra cosa:** un celular de ventas, por ejemplo, puede ser terminal sin ser exclusivo. Lo que importa es que esté **enchufado**, con la **pantalla encendida** y con **esta app visible** cuando alguien tenga que marcar. Si queda desenchufado, el propio terminal lo indica en reposo, en el cartel **Cómo dejar el equipo** (**Este equipo no está enchufado…**), y nunca impide marcar. Con la **batería baja** (por debajo del porcentaje de **Configuración General**, el mismo que usa el panel) el aviso es más fuerte: un cartel bajo el encabezado, visible también mientras alguien se identifica, que dice **Batería baja (N%). Avise a la encargada para enchufar el equipo.** El botón **Entendido** lo oculta solo 5 minutos y vuelve a aparecer; con la batería en **10 % o menos** el cartel se vuelve rojo, dice que está por apagarse y no se puede ocultar. Tampoco impide marcar.
 
+**Marcaciones que no se pueden enviar:** si el terminal tiene marcaciones guardadas solo en el equipo y lleva más de 15 minutos sin lograr sincronizar (sin internet, vínculo perdido u otro equipo que se quedó con el terminal), aparece un cartel **rojo** bajo el encabezado, en cualquier pantalla: **N marcaciones están guardadas solo en este equipo y no se pudieron enviar**. Se puede seguir marcando, pero hay que avisar a soporte de inmediato y no apagar ni limpiar el equipo. El cartel no se puede ocultar y desaparece solo cuando las marcaciones se envían.
+
 ---
 
 ## Qué se ve en el dispositivo

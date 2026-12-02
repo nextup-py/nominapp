@@ -14,6 +14,7 @@ import { createCameraControl } from './terminal/camera-control.js';
 import { createInstallNotice } from './terminal/install-notice.js';
 import { createChargerNotice } from './terminal/charger-notice.js';
 import { createLowBatteryAlert } from './terminal/low-battery-alert.js';
+import { createUnsentAlert } from './terminal/unsent-alert.js';
 import { createDeviceChecklist } from './terminal/device-checklist.js';
 import { probeStorage, describeStorageNotice, hasLinkMarker } from './terminal/storage-probe.js';
 import { createPrivacyNotice } from './terminal/privacy-notice.js';
@@ -745,6 +746,16 @@ document.addEventListener('DOMContentLoaded', () => {
         },
     });
     lowBatteryAlert.start();
+
+    // Cartel rojo de marcaciones que no se pueden enviar: en cualquier pantalla, no impide marcar (ver terminal/unsent-alert.js)
+    createUnsentAlert({
+        countPending: countPendingEvents,
+        getLastSyncAt: () => getMeta('last_heartbeat_at'),
+        elements: {
+            banner: document.getElementById('unsentAlert'),
+            text: document.getElementById('unsentAlertText'),
+        },
+    }).start();
 
     createChargerNotice({
         readBattery,
