@@ -61,6 +61,7 @@ Requieren el permiso **Editar Terminal**. Detalle en el capítulo **Terminales d
 | **Terminal reconectado** | Un terminal que había avisado su desconexión volvió a reportar (desactivado por defecto) |
 | **Terminal sin vincular** | Un terminal perdió su acceso (obligatorio) |
 | **Terminal perdió el vínculo** | Un terminal que seguía vinculado en el servidor pidió vincularse de nuevo porque el navegador perdió su acceso guardado (datos borrados, ventana privada, otro perfil). Se avisa una vez cada 30 minutos por terminal |
+| **Terminal con marcaciones en conflicto** | Un terminal acumuló 5 o más marcaciones rechazadas por conflicto de sincronización en el día. Una vez por terminal y por día. Llega al instante: no se difiere al resumen |
 | **Dos equipos en el mismo terminal** | Dos equipos distintos pidieron vincularse al mismo terminal en 24 horas; se van a quitar el acceso uno al otro. Una vez por terminal cada 24 horas |
 | **Dispositivo reemplazado en un terminal** | Un dispositivo nuevo se vinculó a un terminal cuyo dispositivo anterior seguía en línea, que quedó sin acceso. No le llega a quien dejó listo el vínculo |
 | **Cola de marcaciones atascada** | Marcaciones pendientes que no se envían hace más del tiempo configurado |
