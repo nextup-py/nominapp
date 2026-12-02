@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -71,6 +72,7 @@ class TerminalEvent extends Model
             'link_lost' => 'El dispositivo perdió el vínculo',
             'device_replaced' => 'Dispositivo reemplazado',
             'multiple_devices' => 'Dos equipos usan el mismo terminal',
+            'sync_conflicts' => 'Marcaciones en conflicto',
             'health_offline_reminder' => 'Sigue sin conexión',
             'health_no_charger' => 'Sin cargador',
             'health_charger_ok' => 'Cargador conectado',
@@ -127,6 +129,7 @@ class TerminalEvent extends Model
             'link_lost' => 'danger',
             'device_replaced' => 'warning',
             'multiple_devices' => 'warning',
+            'sync_conflicts' => 'danger',
             'health_offline_reminder' => 'danger',
             'health_no_charger' => 'warning',
             'health_charger_ok' => 'success',
@@ -188,6 +191,9 @@ class TerminalEvent extends Model
         }
         if (! empty($payload['linked_elsewhere']['name'])) {
             $parts[] = 'El equipo ya es el terminal «'.$payload['linked_elsewhere']['name'].'»';
+        }
+        if (isset($payload['conflicts'])) {
+            $parts[] = $payload['conflicts'].' marcaciones rechazadas por conflicto'.(isset($payload['date']) ? ' el '.Carbon::parse($payload['date'])->format('d/m/Y') : '');
         }
         if (isset($payload['devices'])) {
             $parts[] = $payload['devices'].' equipos distintos en 24 horas';

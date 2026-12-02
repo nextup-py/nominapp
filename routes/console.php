@@ -284,6 +284,15 @@ Schedule::command('terminals:purge-stats')
     });
 
 /**
+ * Avisar de los terminales con muchas marcaciones rechazadas por conflicto de sincronización en el día
+ * Se ejecuta cada hora entre las 07:00 y las 21:00; un solo aviso por terminal y por día
+ */
+Schedule::command('terminals:notify-sync-conflicts')
+    ->hourly()
+    ->between('07:00', '21:00')
+    ->withoutOverlapping();
+
+/**
  * Avisar de los terminales con poca disponibilidad en la semana anterior
  * Se ejecuta los lunes a las 08:20 (mínimo en Configuración General; 0 = no avisar)
  */
