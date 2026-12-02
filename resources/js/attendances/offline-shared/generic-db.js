@@ -69,10 +69,21 @@ export async function queueEvent(db, event) {
     await db.put('outbound_events', { ...event, status: 'pending', attempts: 0, created_at: Date.now() });
 }
 
-/** @param {import('idb').IDBPDatabase} db @returns {Promise<Array<object>>} Eventos pendientes de sincronizar. */
+/**
+ * Eventos pendientes de sincronizar, **en orden cronológico** (`recorded_at`, y `created_at` si empatan).
+ * El almacén usa `client_event_id` (un UUID al azar) como clave, así que `getAll()` los devuelve en orden de
+ * clave, o sea mezclados. El envío los parte en lotes y el servidor solo ordena dentro de cada lote: con una
+ * cola grande, un descanso o una salida llegaba antes que su propia entrada y se rechazaba como conflicto
+ * (caso real Macro, dic. 2026: 131 de 330 marcaciones). Todo consumidor de la cola debe pasar por acá.
+ * @param {import('idb').IDBPDatabase} db
+ * @returns {Promise<Array<object>>}
+ */
 export async function getPendingEvents(db) {
     const all = await db.getAll('outbound_events');
-    return all.filter((event) => event.status === 'pending');
+
+    return all
+        .filter((event) => event.status === 'pending')
+        .sort((a, b) => String(a.recorded_at).localeCompare(String(b.recorded_at)) || (a.created_at ?? 0) - (b.created_at ?? 0));
 }
 
 /** @param {import('idb').IDBPDatabase} db @param {string} clientEventId */
