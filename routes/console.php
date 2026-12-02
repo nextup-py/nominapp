@@ -142,6 +142,11 @@ Schedule::command('contracts:notify-trial-ending')
     ->dailyAt('08:05')
     ->withoutOverlapping();
 
+Schedule::command('attendance:notify-silent-branches')
+    ->dailyAt('10:30')
+    ->days([1, 2, 3, 4, 5, 6])
+    ->withoutOverlapping();
+
 Schedule::command('attendance:notify-silent-employees')
     ->weeklyOn(1, '08:58')
     ->withoutOverlapping();
