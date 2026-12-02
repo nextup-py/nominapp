@@ -270,6 +270,28 @@ class AdvanceResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
+                InfolistSection::make('Cancelación')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelled_at')
+                                ->label('Fecha de Cancelación')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Cancelado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancel_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (cancelado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (Advance $record) => $record->status === 'cancelled'),
+
                 InfolistSection::make('Aprobación y Entrega')
                     ->schema([
                         Group::make([

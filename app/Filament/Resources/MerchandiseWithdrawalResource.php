@@ -205,6 +205,28 @@ class MerchandiseWithdrawalResource extends Resource
                     ])
                     ->visible(fn (MerchandiseWithdrawal $record) => $record->isApproved() || $record->isPaid()),
 
+                InfolistSection::make('Cancelación')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelled_at')
+                                ->label('Fecha de Cancelación')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Cancelado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancel_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (cancelado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (MerchandiseWithdrawal $record) => $record->status === 'cancelled'),
+
                 InfolistSection::make('Rechazo')
                     ->schema([
                         Group::make([

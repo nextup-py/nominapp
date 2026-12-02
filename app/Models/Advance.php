@@ -38,9 +38,15 @@ class Advance extends Model implements Auditable
         'disbursed_by_id',
         'bank_rejection_reason',
         'notes',
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
     ];
 
     protected $fillable = [
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
         'employee_id',
         'amount',
         'status',
@@ -58,6 +64,7 @@ class Advance extends Model implements Auditable
     ];
 
     protected $casts = [
+        'cancelled_at' => 'datetime',
         'amount' => 'decimal:2',
         'approved_at' => 'datetime',
         'disbursed_at' => 'datetime',
@@ -71,6 +78,12 @@ class Advance extends Model implements Auditable
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /** Usuario que canceló el registro. */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
     }
 
     /** Usuario que aprobó el adelanto. */
@@ -492,7 +505,7 @@ class Advance extends Model implements Auditable
      * @param  string|null  $reason  Motivo de la cancelación.
      * @return array{success: bool, message: string}
      */
-    public function cancel(?string $reason = null): array
+    public function cancel(?string $reason = null, ?int $cancelledById = null): array
     {
         if (! $this->isPending() && ! $this->isApproved()) {
             return [
@@ -501,14 +514,19 @@ class Advance extends Model implements Auditable
             ];
         }
 
-        $notes = $this->notes;
-        if ($reason) {
-            $notes = $notes ? "{$notes}\n\nCancelación: {$reason}" : "Cancelación: {$reason}";
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            return [
+                'success' => false,
+                'message' => 'Indicar el motivo de la cancelación.',
+            ];
         }
 
         $this->update([
             'status' => 'cancelled',
-            'notes' => $notes,
+            'cancel_reason' => $reason,
+            'cancelled_by_id' => $cancelledById,
+            'cancelled_at' => now(),
         ]);
 
         return [
@@ -787,6 +805,9 @@ class Advance extends Model implements Auditable
             'disbursed_at' => 'Fecha de entrega',
             'disbursed_by_id' => 'Entregado por',
             'bank_rejection_reason' => 'Motivo de rechazo',
+            'cancel_reason' => 'Motivo de cancelación',
+            'cancelled_by_id' => 'Cancelado por',
+            'cancelled_at' => 'Fecha de cancelación',
             'notes' => 'Notas',
         ];
 
@@ -817,6 +838,9 @@ class Advance extends Model implements Auditable
             'approved_by_id', 'disbursed_by_id' => User::find($value)?->name ?? "ID {$value}",
             'approved_at', 'disbursed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'notes' => Str::limit((string) $value, 120),
+            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancel_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };
     }

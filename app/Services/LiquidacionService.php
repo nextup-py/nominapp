@@ -660,6 +660,8 @@ class LiquidacionService
             ]);
             $loan->update([
                 'status' => 'cancelled',
+                'cancel_reason' => 'Cancelado por liquidación. Saldo deducido de la liquidación.',
+                'cancelled_at' => now(),
                 'notes' => ($loan->notes ? $loan->notes."\n\n" : '')
                     .'Cancelado por liquidación. Saldo deducido de la liquidación.',
             ]);

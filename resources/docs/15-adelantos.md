@@ -41,7 +41,7 @@ Entregado → Aprobado (revertir, solo si aún no fue descontado en nómina)
 **Desde Pendiente:**
 - **Aprobar** — pide confirmar el **método de pago** (precargado con el valor del adelanto) y habilita la entrega al empleado.
 - **Rechazar** — rechaza el adelanto; se puede registrar un motivo.
-- **Cancelar** — cancela el adelanto.
+- **Cancelar** — cancela el adelanto. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial).
 
 **Desde Aprobado:**
 - **Marcar Entregado** — registra fecha y hora de entrega. El **comprobante** (PDF/imagen) es obligatorio si el método de pago es transferencia, y opcional si es efectivo.

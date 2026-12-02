@@ -337,14 +337,14 @@ it('cancela un adelanto pendiente', function () {
 
     $advance->refresh();
     expect($advance->status)->toBe('cancelled')
-        ->and($advance->notes)->toContain('Solicitud del empleado');
+        ->and($advance->cancel_reason)->toBe('Solicitud del empleado');
 });
 
 it('cancela un adelanto aprobado aún no procesado en nómina', function () {
     $employee = makeAdvEmployee();
     $advance = makeAdvance($employee, status: 'approved');
 
-    $result = $advance->cancel();
+    $result = $advance->cancel('Error de carga');
 
     expect($result['success'])->toBeTrue();
     expect($advance->fresh()->status)->toBe('cancelled');
