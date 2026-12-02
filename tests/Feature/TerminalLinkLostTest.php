@@ -1,9 +1,11 @@
 <?php
 
+use App\Filament\Actions\TerminalPairingActions;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Terminal;
 use App\Models\TerminalEvent;
+use App\Models\TerminalPairingRequest;
 use App\Models\User;
 use App\Notifications\TerminalLinkLostNotification;
 use App\Support\NotificationCatalog;
@@ -126,4 +128,28 @@ it('el aviso está en el catálogo de «Mis notificaciones» y va por correo cua
     expect($entry['permission'])->toBe('update_terminal')
         ->and($entry['category'])->toBe('terminal_health')
         ->and($entry['mandatory'])->toBeFalse();
+});
+
+it('guarda las marcaciones sin enviar que informa el equipo y las muestra en la bitácora y al aprobar', function () {
+    $terminal = lostLinkTerminal(['last_heartbeat_at' => now()->subMinutes(10)]);
+
+    $this->postJson('/api/v1/terminal-pairing', [
+        'terminal_code' => $terminal->code,
+        'context' => ['reason' => 'revoked', 'pending_events' => 14],
+    ])->assertCreated();
+
+    $request = TerminalPairingRequest::sole();
+
+    expect($request->pending_events)->toBe(14)
+        ->and(TerminalEvent::where('type', 'link_lost')->sole()->detail)->toContain('Marcaciones sin enviar en el dispositivo: 14')
+        ->and(TerminalEvent::where('type', 'pairing_requested')->sole()->payload['pending_events'])->toBe(14)
+        ->and((string) TerminalPairingActions::describe($request->load('terminal.branch')))->toContain('14 marcación(es) guardada(s) sin enviar');
+});
+
+it('no muestra el aviso de pendientes cuando el equipo no informa ninguna', function () {
+    $terminal = lostLinkTerminal();
+
+    $this->postJson('/api/v1/terminal-pairing', ['terminal_code' => $terminal->code, 'context' => ['pending_events' => 0]])->assertCreated();
+
+    expect((string) TerminalPairingActions::describe(TerminalPairingRequest::sole()->load('terminal.branch')))->not->toContain('sin enviar');
 });

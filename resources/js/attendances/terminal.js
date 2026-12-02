@@ -310,7 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (canPair && !pairingAutoStarted) {
             pairingAutoStarted = true;
-            Promise.all([pairingFlow.getClientHintModel(), getStorageProbe(), getDeviceId({ getMeta, setMeta })]).then(([deviceModelHint, probe, deviceId]) => {
+            Promise.all([pairingFlow.getClientHintModel(), getStorageProbe(), getDeviceId({ getMeta, setMeta }), countPendingEvents().catch(() => 0)]).then(([deviceModelHint, probe, deviceId, pendingEvents]) => {
                 const context = {
                     reason,
                     device_id: deviceId,
@@ -318,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     storage_available: probe.available,
                     storage_persisted: probe.persisted,
                     storage_quota_mb: probe.quota_mb,
+                    pending_events: pendingEvents,
                 };
                 pairingFlow.startPairing(pairingUi, { terminalCode: terminalData.code, deviceModelHint, context });
             });
