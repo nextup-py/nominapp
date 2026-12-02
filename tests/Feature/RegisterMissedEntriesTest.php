@@ -7,7 +7,10 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
+use App\Models\Schedule;
+use App\Models\ScheduleDay;
 use App\Models\User;
+use App\Services\ScheduleAssignmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -100,4 +103,44 @@ it('rechaza formatos y motivos inválidos sin tocar nada', function () {
         ->and(Artisan::call('attendance:register-entries', ['--entry' => ["{$employee->id}=06:30"], '--reason' => 'inventado']))->toBe(1)
         ->and(Artisan::call('attendance:register-entries'))->toBe(1)
         ->and($day->events()->count())->toBe(0);
+});
+
+/** Asigna a la persona un horario fijo de lunes a viernes de 07:30 a 17:30 (10 h esperadas). */
+function assignWeekdaySchedule(Employee $employee): void
+{
+    $schedule = Schedule::create(['name' => 'Horario RE '.$employee->id, 'shift_type' => 'diurno', 'description' => null]);
+
+    foreach ([1, 2, 3, 4, 5] as $dow) {
+        ScheduleDay::create(['schedule_id' => $schedule->id, 'day_of_week' => $dow, 'is_active' => true, 'start_time' => '07:30', 'end_time' => '17:30']);
+    }
+
+    ScheduleAssignmentService::assign($employee, $schedule, Carbon::parse('2025-01-01'));
+}
+
+it('lee el horario vigente de una jornada ya calculada como ausente, y así calcula las horas extra', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-17 20:00:00', config('app.timezone')));
+    [$employee, $day] = absentEmployee();
+    assignWeekdaySchedule($employee);
+    // Estado real de producción: el día se calculó como ausente, sin horas esperadas, antes de cargar las marcaciones.
+    $day->update(['is_calculated' => true, 'expected_hours' => null]);
+
+    Artisan::call('attendance:register-entries', ['--entry' => ["{$employee->id}=07:30"], '--exit' => ["{$employee->id}=18:30"]]);
+
+    $day = $day->fresh();
+
+    expect((float) $day->expected_hours)->toBe(10.0)
+        ->and((float) $day->total_hours)->toBe(11.0)
+        ->and((float) $day->extra_hours)->toBe(1.0)
+        ->and($day->status)->toBe('present');
+});
+
+it('no relee el horario si RR.HH. ya decidió algo sobre la jornada', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-17 20:00:00', config('app.timezone')));
+    [$employee, $day] = absentEmployee();
+    assignWeekdaySchedule($employee);
+    $day->update(['is_calculated' => true, 'expected_hours' => null, 'manual_adjustment' => true]);
+
+    Artisan::call('attendance:register-entries', ['--entry' => ["{$employee->id}=07:30"], '--exit' => ["{$employee->id}=18:30"]]);
+
+    expect($day->fresh()->expected_hours)->toBeNull();
 });
