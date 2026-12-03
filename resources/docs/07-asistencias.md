@@ -448,6 +448,18 @@ Cuando el conflicto ya no aplica — por ejemplo, la marcación real se cargó m
 
 > Descartar es una acción irreversible — no tiene "deshacer". Usarla solo cuando el fallo ya no requiere ninguna acción.
 
+### Descarte automático del ruido
+
+Todos los días a las 05:45 el sistema descarta solo los fallos de **conflicto de secuencia** con más de 24 horas que ya no piden ninguna acción, porque la marcación real de la persona quedó registrada:
+
+| Motivo | Ejemplo |
+|--------|---------|
+| Empleado inactivo | Marcación de alguien que ya no trabaja |
+| La marcación ya estaba registrada | Doble toque de **Salida**, o una salida que RR.HH. ya cargó a mano |
+| Otra marcación del mismo momento ya quedó registrada | Tocó **Entrada** al irse y la **Salida** quedó un minuto después |
+
+Un fallo de **salida sin entrada** con el día vacío **no** se descarta: necesita que RR.HH. decida la hora de entrada. El fallo descartado queda en el listado con estado **Descartado** y una nota que dice el motivo; no se borra ni se toca ninguna marcación. Soporte puede simular o correr el descarte a mano con `attendance:dismiss-noise-failures --dry-run`.
+
 ### Filtros disponibles
 
 **Modo** (Terminal / Móvil / Desconocido), **Tipo de fallo**, **Sucursal**, **Estado de revisión** (Pendiente / Aprobado / Descartado) y **Período** (rango de fechas).

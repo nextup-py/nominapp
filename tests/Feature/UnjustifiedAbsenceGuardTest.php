@@ -16,6 +16,7 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\UnjustifiedAbsenceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -47,6 +48,8 @@ function guardAbsence(?Employee $employee = null, string $date = '2026-11-10', s
 }
 
 beforeEach(function () {
+    // El listado de ausencias abre en «Por revisar» (últimos 30 días): sin reloj fijo el test dependería de la fecha de hoy.
+    Carbon::setTestNow(Carbon::parse('2026-11-12 09:00:00', config('app.timezone')));
     $this->admin = tap(User::factory()->create(), fn (User $u) => $u->assignRole(Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web'])));
 });
 
@@ -122,3 +125,5 @@ it('con pocas ausencias no pide la cantidad', function () {
 
     expect($one->fresh()->status)->toBe('unjustified');
 });
+
+afterEach(fn () => Carbon::setTestNow());
