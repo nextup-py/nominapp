@@ -151,6 +151,10 @@ Schedule::command('attendance:notify-silent-employees')
     ->weeklyOn(1, '08:58')
     ->withoutOverlapping();
 
+Schedule::command('attendance:notify-marking-habits')
+    ->weeklyOn(1, '09:02')
+    ->withoutOverlapping();
+
 Schedule::command('attendance:notify-no-schedule')
     ->dailyAt('08:55')
     ->withoutOverlapping();
