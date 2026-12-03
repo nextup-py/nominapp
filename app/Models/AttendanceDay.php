@@ -23,6 +23,7 @@ class AttendanceDay extends Model implements Auditable
         'overtime_approved',
         'overtime_unauthorized',
         'overtime_request_id',
+        'special_day_id',
         'overtime_reason',
         'second_shift_regular',
         'excluded_from_calculation',
@@ -38,6 +39,7 @@ class AttendanceDay extends Model implements Auditable
 
     protected $fillable = [
         'employee_id',
+        'special_day_id',
         'date',
         'status',
         'total_hours',
@@ -115,6 +117,12 @@ class AttendanceDay extends Model implements Auditable
     public function overtimeRequest(): BelongsTo
     {
         return $this->belongsTo(OvertimeRequest::class);
+    }
+
+    /** Día especial (temporal, lluvia) que justificó la llegada tarde de esta jornada. */
+    public function specialDay(): BelongsTo
+    {
+        return $this->belongsTo(SpecialDay::class);
     }
 
     public function events(): HasMany

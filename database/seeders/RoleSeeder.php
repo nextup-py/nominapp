@@ -19,7 +19,7 @@ class RoleSeeder extends Seeder
                 'employee', 'contract', 'contract_template', 'department', 'position',
                 'attendance_day', 'attendance_event', 'attendance_mark_failure',
                 'employee_leave', 'warning', 'vacation', 'schedule', 'shift_template',
-                'rotation_pattern', 'holiday', 'face_enrollment', 'employee_device',
+                'rotation_pattern', 'holiday', 'special_day', 'face_enrollment', 'employee_device',
                 'terminal', 'branch', 'absence', 'document', 'document_type', 'overtime_request',
             ]),
             [

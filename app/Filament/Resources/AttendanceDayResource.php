@@ -292,6 +292,7 @@ class AttendanceDayResource extends Resource
                     ->suffix(' min')
                     ->default(0)
                     ->color(fn ($state) => $state > 0 ? 'danger' : 'gray')
+                    ->description(fn (AttendanceDay $record): ?string => $record->special_day_id ? 'Día especial: '.$record->specialDay?->reason : null)
                     ->toggleable(),
 
                 TextColumn::make('total_hours')
@@ -1243,6 +1244,12 @@ class AttendanceDayResource extends Resource
                             ->color(fn ($state) => $state > 0 ? 'danger' : 'success')
                             ->formatStateUsing(fn ($state) => $state > 0 ? "{$state} min tarde" : 'A tiempo')
                             ->icon(fn ($state) => $state > 0 ? 'heroicon-o-exclamation-circle' : 'heroicon-o-check-circle'),
+
+                        TextEntry::make('special_day_reason')
+                            ->label('Día especial')
+                            ->state(fn ($record): ?string => $record->specialDay ? $record->specialDay->reason.' — la llegada tarde no cuenta' : null)
+                            ->icon('heroicon-o-cloud')
+                            ->visible(fn ($record): bool => (bool) $record->special_day_id),
 
                         TextEntry::make('expected_check_out')
                             ->label('Salida Esperada')
