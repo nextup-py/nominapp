@@ -304,6 +304,17 @@ Schedule::command('terminals:evaluate-availability')
     });
 
 /**
+ * Descartar los fallos de marcación que son ruido evidente (marcación ya registrada, doble toque, empleado inactivo)
+ * Se ejecuta todos los días a las 05:45 sobre fallos de más de 24 horas
+ */
+Schedule::command('attendance:dismiss-noise-failures --force')
+    ->dailyAt('05:45')
+    ->withoutOverlapping()
+    ->onFailure(function () {
+        Log::error('Falló el descarte automático de fallos de marcación');
+    });
+
+/**
  * Latido del programador: cada minuto deja la hora de su última corrida para «Salud del sistema».
  */
 Schedule::call(fn () => Cache::forever(SystemHealthService::SCHEDULER_KEY, now()))
