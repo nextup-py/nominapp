@@ -23,7 +23,7 @@ class PermissionSeeder extends Seeder
         'face_enrollment', 'holiday', 'liquidacion', 'loan',
         'merchandise_withdrawal', 'overtime_request', 'payroll', 'payroll_period',
         'perception', 'position', 'rotation_pattern', 'schedule',
-        'shift_template', 'terminal', 'user', 'vacation', 'warning',
+        'shift_template', 'special_day', 'terminal', 'user', 'vacation', 'warning',
     ];
 
     public const ABILITIES = ['view_any', 'view', 'create', 'update', 'delete'];
@@ -59,6 +59,7 @@ class PermissionSeeder extends Seeder
         'employee_leave' => 'Permiso/Licencia',
         'face_enrollment' => 'Enrolamiento Facial',
         'holiday' => 'Feriado',
+        'special_day' => 'Día Especial',
         'liquidacion' => 'Liquidación',
         'loan' => 'Préstamo',
         'merchandise_withdrawal' => 'Retiro de Mercadería',
@@ -80,7 +81,7 @@ class PermissionSeeder extends Seeder
 
     public const GROUPS = [
         'Organización' => ['company', 'branch', 'department', 'position', 'contract_template', 'document_type'],
-        'Empleados' => ['employee', 'contract', 'document', 'employee_device', 'face_enrollment', 'vacation', 'warning', 'employee_leave', 'holiday'],
+        'Empleados' => ['employee', 'contract', 'document', 'employee_device', 'face_enrollment', 'vacation', 'warning', 'employee_leave', 'holiday', 'special_day'],
         'Asistencia' => ['attendance_day', 'attendance_event', 'attendance_mark_failure', 'overtime_request', 'terminal', 'schedule', 'shift_template', 'rotation_pattern', 'team'],
         'Nómina y Créditos' => ['payroll', 'payroll_period', 'period', 'deduction', 'perception', 'loan', 'advance', 'merchandise_withdrawal', 'liquidacion', 'aguinaldo', 'aguinaldo_period', 'disbursement_batch', 'absence'],
         'Configuración' => ['user', 'system_health'],

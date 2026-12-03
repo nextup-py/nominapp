@@ -155,6 +155,12 @@ Schedule::command('attendance:notify-marking-habits')
     ->weeklyOn(1, '09:02')
     ->withoutOverlapping();
 
+Schedule::command('attendance:notify-mass-lateness')
+    ->hourlyAt(15)
+    ->between('08:00', '12:00')
+    ->days([1, 2, 3, 4, 5, 6])
+    ->withoutOverlapping();
+
 Schedule::command('attendance:notify-no-schedule')
     ->dailyAt('08:55')
     ->withoutOverlapping();

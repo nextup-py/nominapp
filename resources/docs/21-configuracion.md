@@ -291,6 +291,24 @@ Si el año en curso (o, desde noviembre, el siguiente) tiene menos de 3 feriados
 
 ---
 
+## Días especiales (temporal, lluvia)
+
+Acceder desde **Catálogos → Días especiales**. Sirve para que las **llegadas tarde de un día** (temporal, lluvia fuerte, ruta cortada) **no cuenten como atraso**.
+
+1. Clic en **Nuevo día especial**.
+2. Elegir la **fecha** y escribir el **motivo** (por ejemplo, *Temporal*).
+3. En **Sucursales**, elegir las que alcanza el día o dejarlo vacío para **toda la empresa**.
+4. Guardar.
+
+Al guardar, las jornadas **ya calculadas** de esa fecha se recalculan y la tardanza queda en 0 (la hora real de entrada se conserva). Se omiten las jornadas con decisiones de RR.HH. (por ejemplo, una tardanza ya aprobada para descuento) y las de períodos con nómina generada; la notificación indica cuántas se omitieron. En la jornada y en el listado de **Asistencias** se ve el motivo en la columna **Tardanza** (*Día especial: Temporal*).
+
+- Solo cambia la **llegada tarde**: la salida anticipada y las horas extra se calculan igual.
+- Al **eliminar** un día especial, las llegadas tarde de esa fecha vuelven a contar al recalcular.
+- El aviso **Llegadas tarde masivas** (ver **Notificaciones**) avisa por la campanita cuando varias personas de una sucursal llegan tarde un día sin día especial cargado, para decidir a tiempo si fue un temporal.
+- Para cargar días especiales se necesita el permiso de **Día Especial** (RR.HH. lo trae).
+
+---
+
 ## Visor de Logs
 
 Acceder desde **Sistema → Visor de Logs**.

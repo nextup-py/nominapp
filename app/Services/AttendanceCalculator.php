@@ -85,6 +85,9 @@ class AttendanceCalculator
         // Verificar si el día es feriado o domingo
         self::checkHolidayAndWeekend($day);
 
+        // Día especial (temporal, lluvia): la llegada tarde de ese día no cuenta
+        $day->special_day_id = SpecialDayService::forEmployee($day->employee, $day->date)?->id;
+
         // Verificar si el día es descanso planificado según rotación o horario fijo
         $isScheduledDayOff = self::isScheduledDayOff($day);
 
@@ -292,6 +295,10 @@ class AttendanceCalculator
 
         // Calcular minutos de llegada tarde (basado en expected_check_in guardada)
         $day->late_minutes = self::calculateLateMinutes($expectedIn, $checkIn);
+
+        if ($day->special_day_id && $day->late_minutes !== null) {
+            $day->late_minutes = 0;
+        }
 
         // Calcular minutos de salida anticipada (basado en expected_check_out guardada)
         $day->early_leave_minutes = self::calculateEarlyLeaveMinutes($expectedOut, $checkOut);
