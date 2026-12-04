@@ -2,16 +2,100 @@
 
 namespace App\Models;
 
+use App\Settings\GeneralSettings;
 use Carbon\CarbonInterface;
 use Database\Factories\AttendanceFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Auditable;
 
-class AttendanceEvent extends Model
+class AttendanceEvent extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'attendance_day_id',
+        'employee_id',
+        'employee_name',
+        'employee_ci',
+        'event_type',
+        'recorded_at',
+        'source',
+        'branch_id',
+        'terminal_id',
+    ];
+
+    /** @var array<int, string> Sin «created»: cada marcación ya es su propio registro y duplicaría el volumen. */
+    protected array $auditEvents = ['updated', 'deleted'];
+
     /** Segundos dentro de los cuales una marcación del mismo tipo se toma como repetición de la anterior. */
     public const REPEAT_WINDOW_SECONDS = 60;
+
+    /**
+     * Motivos de fábrica de las horas extra. El catálogo vigente vive en `GeneralSettings::$attendance_overtime_reasons`
+     * (editable en «Horas extra»); esta lista solo siembra la migración y sirve de respaldo si el catálogo no existe.
+     *
+     * @var array<string, string>
+     */
+    public const DEFAULT_OVERTIME_REASONS = [
+        'cash_close' => 'Cierre de caja',
+        'cover_coworker' => 'Cubrir a un compañero',
+        'boss_request' => 'Pedido del jefe',
+        'pending_work' => 'Trabajo pendiente',
+        'other' => 'Otro',
+    ];
+
+    /**
+     * Catálogo completo (activos e inactivos) normalizado: clave → ['label', 'active'].
+     *
+     * @return array<string, array{label: string, active: bool}>
+     */
+    public static function overtimeReasonCatalog(): array
+    {
+        try {
+            $stored = app(GeneralSettings::class)->attendance_overtime_reasons;
+        } catch (\Throwable) {
+            $stored = null;
+        }
+
+        if (! is_array($stored)) {
+            return array_map(fn (string $label): array => ['label' => $label, 'active' => true], self::DEFAULT_OVERTIME_REASONS);
+        }
+
+        $catalog = [];
+        foreach ($stored as $item) {
+            $key = is_array($item) ? ($item['key'] ?? null) : null;
+            $label = is_array($item) ? trim((string) ($item['label'] ?? '')) : '';
+            if (is_string($key) && $key !== '' && $label !== '') {
+                $catalog[$key] = ['label' => $label, 'active' => (bool) ($item['active'] ?? true)];
+            }
+        }
+
+        return $catalog;
+    }
+
+    /** @return array<string, string> Clave → etiqueta de los motivos activos (los que se ofrecen al marcar). */
+    public static function getOvertimeReasonOptions(): array
+    {
+        return array_map(
+            fn (array $reason): string => $reason['label'],
+            array_filter(self::overtimeReasonCatalog(), fn (array $reason): bool => $reason['active'])
+        );
+    }
+
+    /** Devuelve la clave del motivo si existe en el catálogo (aunque esté desactivado: una marcación encolada antes puede traerlo) y, si no, null: un motivo inválido nunca descarta la marcación. */
+    public static function sanitizeOvertimeReason(mixed $reason): ?string
+    {
+        return is_string($reason) && array_key_exists($reason, self::overtimeReasonCatalog()) ? $reason : null;
+    }
+
+    /** Etiqueta del motivo (también si se desactivó), o «Sin motivo» cuando no se eligió ninguno. */
+    public static function overtimeReasonLabel(?string $reason): string
+    {
+        return $reason === null || $reason === '' ? 'Sin motivo' : (self::overtimeReasonCatalog()[$reason]['label'] ?? $reason);
+    }
 
     /** @use HasFactory<AttendanceFactory> */
     use HasFactory;
@@ -36,6 +120,7 @@ class AttendanceEvent extends Model
         'location_review',
         'location_reviewed_by_id',
         'location_reviewed_at',
+        'overtime_reason',
     ];
 
     protected $casts = [
@@ -49,6 +134,24 @@ class AttendanceEvent extends Model
     /**
      * Relación con AttendanceDay
      */
+    /** Red de seguridad: lo que ya alimentó una nómina o una decisión de RR.HH. no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (AttendanceEvent $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar la marcación, o null si se puede (día sin nómina generada). */
+    public function deletionBlocker(): ?string
+    {
+        return $this->day?->isCoveredByPayroll()
+            ? 'El empleado ya tiene una nómina generada que incluye esta fecha: la marcación no se puede eliminar.'
+            : null;
+    }
+
     public function day(): BelongsTo
     {
         return $this->belongsTo(AttendanceDay::class, 'attendance_day_id');

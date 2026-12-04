@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\AttendanceEventResource\Pages;
 use App\Models\AttendanceEvent;
 use App\Services\AttendanceEventCorrectionService;
@@ -36,6 +37,8 @@ use Illuminate\Database\Eloquent\Model;
 /** Recurso Filament para gestionar marcaciones de asistencia. */
 class AttendanceEventResource extends Resource
 {
+    use UsesNavigationLayout;
+
     protected static ?string $model = AttendanceEvent::class;
 
     protected static ?string $navigationLabel = 'Marcaciones';
@@ -49,6 +52,9 @@ class AttendanceEventResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-hand-raised';
 
     protected static ?string $navigationGroup = 'Asistencias';
+
+    /** Fuera del menú (se corrige desde la jornada); sigue en la búsqueda global: ver `PanelGlobalSearchProvider::HIDDEN_SEARCHABLE`. */
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 5;
 
@@ -365,6 +371,12 @@ class AttendanceEventResource extends Resource
                         ->modalHeading('¿Eliminar marcación?')
                         ->modalDescription('¿Está seguro de que desea eliminar esta marcación? Esta acción no se puede deshacer.')
                         ->modalSubmitActionLabel('Sí, eliminar')
+                        ->before(function (DeleteAction $action, $record) {
+                            if ($blocker = $record->deletionBlocker()) {
+                                Notification::make()->warning()->title('No se puede eliminar la marcación')->body($blocker)->send();
+                                $action->halt();
+                            }
+                        })
                         ->successNotificationTitle('Marcación eliminada'),
                 ]),
             ])

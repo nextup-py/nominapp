@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\EmployeeDeviceResource\Pages;
 use App\Filament\Traits\HasModuleAccess;
 use App\Models\EmployeeDevice;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Builder;
 class EmployeeDeviceResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'biometric_attendance_enabled';
 
@@ -51,7 +53,7 @@ class EmployeeDeviceResource extends Resource
 
     protected static ?string $navigationGroup = 'Terminales y dispositivos';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     /**
      * Formulario de edición — solo los campos anotables a mano. Vinculación,

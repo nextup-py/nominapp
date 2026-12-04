@@ -4,7 +4,9 @@ namespace App\Filament\Resources;
 
 use App\Filament\Actions\MobileMarkingFields;
 use App\Filament\Actions\OrgUnitStatusAction;
+use App\Filament\Actions\OvertimeAllowedFields;
 use App\Filament\Actions\PositionMergeAction;
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\PositionResource\Pages;
 use App\Filament\Resources\PositionResource\RelationManagers;
 use App\Models\Company;
@@ -32,10 +34,13 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class PositionResource extends Resource
 {
+    use UsesNavigationLayout;
+
     protected static ?string $model = Position::class;
 
     protected static ?string $navigationGroup = 'Organización';
@@ -219,23 +224,12 @@ class PositionResource extends Resource
                         MobileMarkingFields::select('Rige para quien no tenga el suyo. «Heredar» usa la sucursal, la empresa o el valor general. Ej.: «Sí» para Supervisores.')
                             ->columnSpanFull(),
 
-                        Select::make('overtime_allowed')
-                            ->label('Horas extra')
-                            ->options([
-                                'inherit' => 'Heredar (se permiten)',
-                                'yes' => 'Sí, permitidas',
-                                'no' => 'No, no autorizadas',
-                            ])
-                            ->default('inherit')
-                            ->native(false)
-                            ->selectablePlaceholder(false)
-                            ->formatStateUsing(fn ($state): string => MobileMarkingFields::toOption($state))
-                            ->dehydrateStateUsing(fn ($state): ?bool => MobileMarkingFields::fromOption($state))
-                            ->helperText('Por ahora solo se registra: todavía no cambia el cálculo de horas extra.'),
+                        OvertimeAllowedFields::select('Rige para quien no tenga el suyo. «Heredar» usa la sucursal, la empresa o el valor general. Las horas extra de quien no está autorizado se registran igual, pero quedan marcadas.'),
+                        OvertimeAllowedFields::requestSelect('Con «Sí», las horas extra sin un pedido previo aprobado quedan como no autorizadas. «Heredar» usa el siguiente nivel o Horas extra en Configuración.'),
 
                         Select::make('default_schedule_id')
                             ->label('Horario sugerido')
-                            ->relationship('defaultSchedule', 'name')
+                            ->relationship('defaultSchedule', 'name', modifyQueryUsing: fn (Builder $query, ?Position $record) => $query->assignable($record?->default_schedule_id))
                             ->searchable()
                             ->preload()
                             ->native(false)
@@ -459,6 +453,7 @@ class PositionResource extends Resource
             ->label('Eliminar')
             ->icon('heroicon-o-trash')
             ->color('danger')
+            ->visible(fn (Position $record): bool => $record->deletionBlockers() === [])
             ->modalHeading('¿Eliminar cargo?')
             ->modalDescription(fn (Position $record): string => ($summary = $record->deletionBlockersSummary()) !== ''
                 ? "El cargo \"{$record->name}\" tiene {$summary} y no se puede eliminar. Moverlos a otro cargo con Fusionar primero."

@@ -68,7 +68,11 @@ El descuento se aplica automáticamente en la siguiente nómina del empleado.
 Desde el listado, seleccionando varias ausencias con el checkbox, están disponibles:
 
 - **Justificar seleccionadas** — justifica en bloque (requiere que cada una tenga cómo justificarse).
-- **Marcar injustificadas** — marca en bloque y genera las deducciones correspondientes.
+- **Marcar injustificadas** — marca en bloque y genera una deducción de sueldo por cada ausencia. Antes de confirmar, el cuadro muestra **cuántas ausencias, de cuántas personas y por cuánto en total** se descontaría. Quedan afuera las que ya estaban injustificadas y las de **días que tienen marcaciones** (suele ser un error de carga, no una falta). Desde 5 ausencias hay que **escribir la cantidad** para confirmar.
+
+> Usar esta acción solo cuando se revisó cada caso: confirmar primero si la persona tenía licencia, vacaciones o un problema para marcar. Para un lote grande, mejor resolver por persona (**Resolver** en cada fila).
+
+También el botón individual **Marcar Injustificada** avisa si el día tiene marcaciones registradas.
 
 El listado también tiene pestañas para filtrar rápido: **Todas**, **Por revisar (últimos 30 días)**, **Todas las pendientes**, **Justificadas**, **Injustificadas**.
 
@@ -84,3 +88,7 @@ Ir a **Reportes → Reporte de Asistencia**, pestaña **Ausencias** (comparte pa
 - Monto total de descuentos generados
 
 Desde ahí también se puede exportar el detalle y el resumen a Excel.
+
+## Eliminar una ausencia
+
+**Eliminar** (en la ficha, la edición y la acción masiva) solo funciona con ausencias **pendientes** o **justificadas** sin descuento. Una ausencia **injustificada**, o con descuento de sueldo generado, se conserva como historial: la eliminación masiva la omite e informa cuántas omitió.

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -32,9 +33,15 @@ class MerchandiseWithdrawal extends Model implements Auditable
         'rejected_at',
         'rejected_by_id',
         'notes',
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
     ];
 
     protected $fillable = [
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
         'employee_id',
         'total_amount',
         'installments_count',
@@ -51,6 +58,7 @@ class MerchandiseWithdrawal extends Model implements Auditable
     protected function casts(): array
     {
         return [
+            'cancelled_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'installment_amount' => 'decimal:2',
             'outstanding_balance' => 'decimal:2',
@@ -67,6 +75,12 @@ class MerchandiseWithdrawal extends Model implements Auditable
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /** Usuario que canceló el registro. */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
     }
 
     /** Usuario que aprobó el retiro. */
@@ -161,6 +175,34 @@ class MerchandiseWithdrawal extends Model implements Auditable
     // =========================================================================
     // VERIFICADORES DE ESTADO
     // =========================================================================
+
+    /** Red de seguridad: un registro que ya tuvo efecto financiero no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (MerchandiseWithdrawal $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Solo pendiente, rechazado o cancelado sin cuotas descontadas. Aprobado o pagado se cancela o se conserva.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if (! in_array($this->status, ['pending', 'rejected', 'cancelled'], true)) {
+            return 'Solo se elimina un retiro pendiente, rechazado o cancelado; uno aprobado se cancela y uno pagado se conserva.';
+        }
+
+        if ((int) $this->paid_installments_count > 0) {
+            return "Tiene {$this->paid_installments_count} cuota(s) ya descontada(s): se conserva como historial.";
+        }
+
+        return null;
+    }
 
     public function isPending(): bool
     {
@@ -322,10 +364,11 @@ class MerchandiseWithdrawal extends Model implements Auditable
     /**
      * Cancela un retiro aprobado. Solo posible si ninguna cuota fue pagada en nómina.
      *
-     * @param  string|null  $reason  Motivo de cancelación.
+     * @param  string|null  $reason  Motivo de cancelación (obligatorio).
+     * @param  int|null  $cancelledById  Usuario que cancela.
      * @return array{success: bool, message: string}
      */
-    public function cancel(?string $reason = null): array
+    public function cancel(?string $reason = null, ?int $cancelledById = null): array
     {
         if (! $this->isApproved()) {
             return [
@@ -342,18 +385,23 @@ class MerchandiseWithdrawal extends Model implements Auditable
             ];
         }
 
-        DB::transaction(function () use ($reason) {
-            $this->installments()->where('status', 'pending')->update(['status' => 'cancelled']);
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            return [
+                'success' => false,
+                'message' => 'Indicar el motivo de la cancelación.',
+            ];
+        }
 
-            $notes = $this->notes;
-            if ($reason) {
-                $notes = $notes ? "{$notes}\n\nCancelación: {$reason}" : "Cancelación: {$reason}";
-            }
+        DB::transaction(function () use ($reason, $cancelledById) {
+            $this->installments()->where('status', 'pending')->update(['status' => 'cancelled']);
 
             $this->update([
                 'status' => 'cancelled',
                 'outstanding_balance' => 0,
-                'notes' => $notes,
+                'cancel_reason' => $reason,
+                'cancelled_by_id' => $cancelledById,
+                'cancelled_at' => now(),
             ]);
         });
 
@@ -460,9 +508,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
     /**
      * Filtra retiros aprobados (en curso de cobro).
      *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  Builder  $query
      */
-    public function scopeApproved($query): \Illuminate\Database\Eloquent\Builder
+    public function scopeApproved($query): Builder
     {
         return $query->where('status', 'approved');
     }
@@ -470,9 +518,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
     /**
      * Filtra retiros pendientes.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  Builder  $query
      */
-    public function scopePending($query): \Illuminate\Database\Eloquent\Builder
+    public function scopePending($query): Builder
     {
         return $query->where('status', 'pending');
     }
@@ -504,6 +552,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'approved_at' => 'Fecha de aprobación',
             'rejected_at' => 'Fecha de rechazo',
             'rejected_by_id' => 'Rechazado por',
+            'cancel_reason' => 'Motivo de cancelación',
+            'cancelled_by_id' => 'Cancelado por',
+            'cancelled_at' => 'Fecha de cancelación',
             'notes' => 'Notas',
         ];
 
@@ -530,6 +581,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'approved_by_id', 'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
             'approved_at', 'rejected_at' => Carbon::parse($value)->format('d/m/Y'),
             'notes' => Str::limit((string) $value, 120),
+            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancel_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\AdvanceResource\Pages;
 use App\Filament\Traits\HasModuleAccess;
 use App\Models\Advance;
@@ -46,6 +47,7 @@ use Livewire\Component;
 class AdvanceResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'advances_enabled';
 
@@ -267,6 +269,28 @@ class AdvanceResource extends Resource
                             ->placeholder('Sin notas')
                             ->columnSpanFull(),
                     ]),
+
+                InfolistSection::make('Cancelación')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelled_at')
+                                ->label('Fecha de Cancelación')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Cancelado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancel_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (cancelado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (Advance $record) => $record->status === 'cancelled'),
 
                 InfolistSection::make('Aprobación y Entrega')
                     ->schema([

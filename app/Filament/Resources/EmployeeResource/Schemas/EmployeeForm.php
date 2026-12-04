@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\EmployeeResource\Schemas;
 
 use App\Filament\Actions\MobileMarkingFields;
+use App\Filament\Actions\OvertimeAllowedFields;
 use App\Filament\Actions\ReportingLineActions;
 use App\Models\Branch;
 use App\Models\Company;
@@ -81,6 +82,9 @@ final class EmployeeForm
                         self::status(),
 
                         MobileMarkingFields::select('«Heredar» usa el valor de la sucursal, la empresa o Configuración General.'),
+
+                        OvertimeAllowedFields::select('«Heredar» usa el valor del cargo, la sucursal, la empresa o Configuración General.'),
+                        OvertimeAllowedFields::requestSelect('Con «Sí», las horas extra sin un pedido previo aprobado quedan como no autorizadas. «Heredar» usa el siguiente nivel o Horas extra en Configuración.'),
                     ]),
 
                 Section::make('Lugar de trabajo propio (opcional)')
@@ -464,7 +468,7 @@ final class EmployeeForm
     {
         return Select::make('initial_schedule_id')
             ->label('Horario Inicial')
-            ->options(fn () => Schedule::orderBy('name')->pluck('name', 'id'))
+            ->options(fn () => Schedule::query()->active()->orderBy('name')->pluck('name', 'id'))
             ->searchable()
             ->native(false)
             ->nullable()

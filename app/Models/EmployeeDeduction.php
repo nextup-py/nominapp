@@ -2,11 +2,27 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsPayrollHistory;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use OwenIt\Auditing\Auditable;
 
-class EmployeeDeduction extends Pivot
+class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'deduction_id',
+        'start_date',
+        'end_date',
+        'custom_amount',
+        'notes',
+    ];
+
+    use GuardsPayrollHistory;
+
     protected $table = 'employee_deductions';
 
     public $incrementing = true;
@@ -22,9 +38,9 @@ class EmployeeDeduction extends Pivot
     ];
 
     protected $casts = [
-        'start_date'            => 'date',
-        'end_date'              => 'date',
-        'custom_amount'         => 'decimal:2',
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'custom_amount' => 'decimal:2',
         'deactivated_by_system' => 'boolean',
     ];
 
@@ -61,7 +77,7 @@ class EmployeeDeduction extends Pivot
     {
         return $query
             ->where('start_date', '<=', now())
-            ->where(fn($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()));
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()));
     }
 
     /**
@@ -87,7 +103,7 @@ class EmployeeDeduction extends Pivot
     {
         return $query
             ->where('start_date', '<=', $to)
-            ->where(fn($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from));
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from));
     }
 
     /**
@@ -133,7 +149,7 @@ class EmployeeDeduction extends Pivot
     public function deactivate(?Carbon $endDate = null, bool $bySystem = false): bool
     {
         return $this->update([
-            'end_date'              => $endDate ?? now(),
+            'end_date' => $endDate ?? now(),
             'deactivated_by_system' => $bySystem,
         ]);
     }
@@ -145,7 +161,13 @@ class EmployeeDeduction extends Pivot
     {
         return $this->update([
             'start_date' => $startDate ?? now(),
-            'end_date'   => $endDate,
+            'end_date' => $endDate,
         ]);
+    }
+
+    /** Las deducciones de sistema (préstamos, adelantos, ausencias, etc.) las gestiona cada módulo. */
+    public function isSystemAssignment(): bool
+    {
+        return (bool) $this->deduction?->isSystem();
     }
 }

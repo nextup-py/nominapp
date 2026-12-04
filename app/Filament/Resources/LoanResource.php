@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\LoanResource\Pages;
 use App\Filament\Resources\LoanResource\RelationManagers\AuditsRelationManager;
 use App\Filament\Resources\LoanResource\RelationManagers\InstallmentsRelationManager;
@@ -42,6 +43,7 @@ use pxlrbt\FilamentExcel\Exports\ExcelExport;
 class LoanResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'loans_enabled';
 
@@ -328,6 +330,28 @@ class LoanResource extends Resource
                             ->placeholder('Sin notas')
                             ->columnSpanFull(),
                     ]),
+
+                InfolistSection::make('Cancelación')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelled_at')
+                                ->label('Fecha de Cancelación')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Cancelado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancel_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (cancelado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (Loan $record) => $record->status === 'cancelled'),
 
                 InfolistSection::make('Aprobación')
                     ->schema([

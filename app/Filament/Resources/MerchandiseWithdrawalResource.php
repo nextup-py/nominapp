@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\MerchandiseWithdrawalResource\Pages;
 use App\Filament\Resources\MerchandiseWithdrawalResource\RelationManagers\AuditsRelationManager;
 use App\Filament\Resources\MerchandiseWithdrawalResource\RelationManagers\InstallmentsRelationManager;
@@ -37,6 +38,7 @@ use Illuminate\Support\Facades\Auth;
 class MerchandiseWithdrawalResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'merchandise_withdrawals_enabled';
 
@@ -202,6 +204,28 @@ class MerchandiseWithdrawalResource extends Resource
                         ])->columns(2),
                     ])
                     ->visible(fn (MerchandiseWithdrawal $record) => $record->isApproved() || $record->isPaid()),
+
+                InfolistSection::make('Cancelación')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelled_at')
+                                ->label('Fecha de Cancelación')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Cancelado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancel_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (cancelado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (MerchandiseWithdrawal $record) => $record->status === 'cancelled'),
 
                 InfolistSection::make('Rechazo')
                     ->schema([

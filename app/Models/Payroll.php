@@ -72,6 +72,10 @@ class Payroll extends Model implements Auditable
                 throw new \Exception("No se puede eliminar una nómina con estado '{$payroll->status}'.");
             }
 
+            if ($payroll->disbursement_batch_id) {
+                throw new \Exception('No se puede eliminar un recibo que está en un lote bancario.');
+            }
+
             $period = $payroll->period;
             if ($period) {
                 // --- PRÉSTAMOS: revertir cuotas pagadas en este período ---

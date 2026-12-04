@@ -93,6 +93,38 @@ El lote pasa a **Confirmado**, **Parcialmente confirmado** o **Cancelado** (si s
 
 ---
 
+## Rechazos del banco
+
+Cada ítem marcado como rechazado al confirmar un lote queda registrado y aparece en **Nóminas → Rechazos del banco** (la insignia del menú cuenta los pendientes). La lista reúne los rechazos de todos los tipos de lote con el empleado, el monto, el motivo, el estado de su cuenta bancaria y el lote de origen. Préstamos y aguinaldos no guardan motivo: figuran como «Sin motivo informado».
+
+La columna **Cuenta bancaria** indica si la cuenta principal del empleado fue actualizada desde el rechazo («Actualizada desde el rechazo»), sigue igual («Sin cambios desde el rechazo») o falta («Sin cuenta principal activa»). Reintentar sin corregirla suele repetir el rechazo: el botón **Ver empleado** de cada fila abre la ficha para editarla.
+
+| Acción | Qué hace |
+|--------|----------|
+| **Reintentar en un lote nuevo** (selección múltiple) | Crea un lote pendiente solo con lo rechazado seleccionado, con la fecha de crédito elegida. Requiere el permiso para crear lotes. Los seleccionados deben ser del mismo tipo y empresa; quien no tiene cuenta principal activa se omite y sigue pendiente |
+| **Pagar en efectivo** (fila o selección) | Cambia el método de pago del registro a Efectivo y lo saca del circuito bancario; se paga por el circuito de efectivo de su módulo. Requiere el permiso para confirmar lotes |
+
+Un rechazo sale de la lista cuando se reintenta, se pasa a efectivo o su registro ya siguió otro camino (por ejemplo, se canceló o entró en otro lote).
+
+## Pagos en efectivo: planilla de entrega
+
+Los pagos con método **Efectivo** (recibos de nómina, adelantos, préstamos y aguinaldos) tienen su propio circuito en **Nóminas → Pagos en efectivo**, equivalente al lote bancario pero con constancia firmada.
+
+1. **Generar planilla de entrega** (encabezado): elegir el tipo de pago, la empresa (si hay más de una), el período de nómina (solo en planilla de salarios) y la fecha de pago. El formulario muestra cuántos pagos en efectivo hay pendientes; entran todos los aprobados (o pendientes, en aguinaldo) con método Efectivo que no estén ya en otra planilla pendiente.
+2. **Planilla**: abre el PDF para imprimir con empleado, CI, concepto, monto y columna de firma.
+3. **Constancias**: abre un PDF con una constancia por empleado, con copia para el empleado y copia para la empresa.
+4. **Registrar entrega**: adjuntar la planilla firmada (PDF o foto) y, si alguien no cobró, marcarlo en **No cobraron**. Cada pago entregado hace la misma transición que su botón individual (recibos y adelantos pasan a **Acreditado**/**Entregado**, préstamos a **Desembolsado** y aguinaldos a **Pagado**); quien no cobró queda sin pagar y puede entrar en otra planilla.
+5. **Planilla firmada**: abre el adjunto como constancia. Queda guardado quién registró la entrega y cuándo.
+
+**Cancelar** una planilla pendiente libera sus pagos. Las planillas no se eliminan: quedan como registro.
+
+| Acción | Permiso |
+|--------|---------|
+| Ver la lista y los PDF | Ver lotes bancarios |
+| Generar planilla | Crear lotes bancarios |
+| Registrar entrega | Confirmar lotes bancarios |
+| Cancelar planilla | Cancelar lotes bancarios |
+
 ## Editar un lote
 
 Mientras el lote esté **Pendiente**, la acción **Editar** permite modificar la **fecha de acreditación** y las **notas** — no los ítems incluidos.
@@ -142,6 +174,12 @@ El listado (**Nóminas → Pagos Bancarios**) filtra por **tipo de lote**, no po
 | **Aguinaldo** | Lotes de aguinaldo |
 
 Para filtrar por estado (Pendiente, Confirmado, etc.) usar el filtro **Estado** de la tabla, junto con el filtro **Empresa**.
+
+---
+
+## Eliminación
+
+Un lote bancario **no se elimina nunca**: es el registro del archivo enviado al banco. Mientras está pendiente se **cancela** (libera los registros incluidos) y queda en el listado como cancelado.
 
 ---
 

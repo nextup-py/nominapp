@@ -278,7 +278,7 @@ class AguinaldosRelationManager extends RelationManager
                     ->modalHeading('¿Eliminar Aguinaldo?')
                     ->modalDescription(fn (Aguinaldo $record) => "¿Confirma que desea eliminar el aguinaldo de {$record->employee->full_name} por ".Aguinaldo::formatCurrency($record->aguinaldo_amount).'? Esta acción no se puede deshacer.')
                     ->modalSubmitActionLabel('Sí, eliminar')
-                    ->visible(fn () => $this->getOwnerRecord()->isProcessing())
+                    ->visible(fn (Aguinaldo $record) => $this->getOwnerRecord()->isProcessing() && $record->deletionBlocker() === null)
                     ->successNotificationTitle('Aguinaldo eliminado exitosamente'),
             ])
             ->bulkActions([

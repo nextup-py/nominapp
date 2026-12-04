@@ -16,11 +16,13 @@ import { stopCamera as stopCameraStream } from './terminal/camera.js';
 import { createInstallNotice } from './terminal/install-notice.js';
 import { createChargerNotice } from './terminal/charger-notice.js';
 import { createLowBatteryAlert } from './terminal/low-battery-alert.js';
+import { createUnsentAlert } from './terminal/unsent-alert.js';
 import { createDeviceChecklist } from './terminal/device-checklist.js';
 import { probeStorage, describeStorageNotice, hasLinkMarker } from './terminal/storage-probe.js';
 import { createPrivacyNotice } from './terminal/privacy-notice.js';
 import { createAdminPinGate } from './terminal/admin-pin.js';
 import { createAdminPinPrompt } from './terminal/admin-pin-prompt.js';
+import { createOvertimeReasonPrompt } from './offline-shared/overtime-reason-prompt.js';
 import { getCameraPrefs, setCameraPrefs, listVideoInputs } from './terminal/camera-prefs.js';
 import { initThemeToggle } from '../shared/theme-toggle.js';
 import { captureInstallPrompt, triggerInstallPrompt, isDismissed, dismiss } from '../shared/install-prompt.js';
@@ -40,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
         loading:         document.getElementById('loadingScreen'),
         idle:            document.getElementById('idleScreen'),
         typeSelection:   document.getElementById('typeSelectionScreen'),
+        overtimeReason:  document.getElementById('overtimeReasonScreen'),
         identification:  document.getElementById('identificationScreen'),
         success:         document.getElementById('successScreen'),
         dayComplete:     document.getElementById('dayCompleteScreen'),
@@ -323,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (canPair && !pairingAutoStarted) {
             pairingAutoStarted = true;
-            Promise.all([pairingFlow.getClientHintModel(), getStorageProbe(), getDeviceId({ getMeta, setMeta })]).then(([deviceModelHint, probe, deviceId]) => {
+            Promise.all([pairingFlow.getClientHintModel(), getStorageProbe(), getDeviceId({ getMeta, setMeta }), countPendingEvents().catch(() => 0)]).then(([deviceModelHint, probe, deviceId, pendingEvents]) => {
                 const context = {
                     reason,
                     device_id: deviceId,
@@ -331,6 +334,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     storage_available: probe.available,
                     storage_persisted: probe.persisted,
                     storage_quota_mb: probe.quota_mb,
+                    pending_events: pendingEvents,
                 };
                 pairingFlow.startPairing(pairingUi, { terminalCode: terminalData.code, deviceModelHint, context });
             });
@@ -498,6 +502,13 @@ document.addEventListener('DOMContentLoaded', () => {
             else if (identificationStatus) identificationStatus.innerHTML = `<span class="id-status-dot" id="idStatusDot"></span><span class="id-status-text">${text}</span>`;
         },
     });
+
+    // Motivo de las horas extra: se pide al marcar una salida pasada la hora del horario (ver overtime-reason-prompt.js).
+    markRegistration.setOvertimeReasonAsker(createOvertimeReasonPrompt({
+        list: document.getElementById('overtimeReasonList'),
+        countdown: document.getElementById('overtimeReasonCountdown'),
+        show: () => screenState.showScreen(screens, 'overtimeReason'),
+    }).ask);
 
     // ============================================================================
     // EVENT LISTENERS
@@ -754,6 +765,16 @@ document.addEventListener('DOMContentLoaded', () => {
         },
     });
     lowBatteryAlert.start();
+
+    // Cartel rojo de marcaciones que no se pueden enviar: en cualquier pantalla, no impide marcar (ver terminal/unsent-alert.js)
+    createUnsentAlert({
+        countPending: countPendingEvents,
+        getLastSyncAt: () => getMeta('last_heartbeat_at'),
+        elements: {
+            banner: document.getElementById('unsentAlert'),
+            text: document.getElementById('unsentAlertText'),
+        },
+    }).start();
 
     createChargerNotice({
         readBattery,

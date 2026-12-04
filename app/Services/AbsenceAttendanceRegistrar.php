@@ -51,6 +51,14 @@ class AbsenceAttendanceRegistrar
         }
 
         $day->refresh();
+
+        // Un día que ya se calculó como ausente conserva sus horas esperadas (vacías) en un recálculo normal, y sin
+        // ellas no hay extras ni tardanza. Se pide el cálculo inicial para que tome el horario vigente, salvo que
+        // RR.HH. ya haya decidido algo sobre la jornada.
+        if (! $day->hasProtectedDecisions()) {
+            $day->is_calculated = false;
+        }
+
         AttendanceCalculator::apply($day);
         $day->save();
 

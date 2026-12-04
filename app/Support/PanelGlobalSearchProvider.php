@@ -3,7 +3,11 @@
 namespace App\Support;
 
 use App\Filament\Pages\ReportsIndex;
+use App\Filament\Resources\AttendanceEventResource;
 use App\Filament\Resources\EmployeeResource;
+use App\Filament\Resources\RotationPatternResource;
+use App\Filament\Resources\ScheduleResource;
+use App\Filament\Resources\ShiftTemplateResource;
 use Filament\Facades\Filament;
 use Filament\GlobalSearch\Contracts\GlobalSearchProvider;
 use Filament\GlobalSearch\GlobalSearchResult;
@@ -23,6 +27,13 @@ class PanelGlobalSearchProvider implements GlobalSearchProvider
 
     /** Máximo de pantallas que se muestran. */
     public const SCREEN_LIMIT = 6;
+
+    /**
+     * Recursos que no están en el menú pero se encuentran con la búsqueda (pantallas de uso poco frecuente).
+     *
+     * @var array<int, class-string>
+     */
+    public const HIDDEN_SEARCHABLE = [AttendanceEventResource::class];
 
     public function getResults(string $query): ?GlobalSearchResults
     {
@@ -44,6 +55,30 @@ class PanelGlobalSearchProvider implements GlobalSearchProvider
 
             if ($employees->isNotEmpty()) {
                 $builder->category('Empleados', $employees);
+            }
+        }
+
+        if (mb_strlen($query) >= self::MIN_EMPLOYEE_LENGTH && ScheduleResource::canGloballySearch()) {
+            $schedules = ScheduleResource::getGlobalSearchResults($query);
+
+            if ($schedules->isNotEmpty()) {
+                $builder->category('Horarios', $schedules);
+            }
+        }
+
+        if (mb_strlen($query) >= self::MIN_EMPLOYEE_LENGTH && ShiftTemplateResource::canGloballySearch()) {
+            $shifts = ShiftTemplateResource::getGlobalSearchResults($query);
+
+            if ($shifts->isNotEmpty()) {
+                $builder->category('Turnos', $shifts);
+            }
+        }
+
+        if (mb_strlen($query) >= self::MIN_EMPLOYEE_LENGTH && RotationPatternResource::canGloballySearch()) {
+            $patterns = RotationPatternResource::getGlobalSearchResults($query);
+
+            if ($patterns->isNotEmpty()) {
+                $builder->category('Patrones de rotación', $patterns);
             }
         }
 
@@ -90,7 +125,7 @@ class PanelGlobalSearchProvider implements GlobalSearchProvider
         $screens = collect();
 
         foreach (Filament::getResources() as $resource) {
-            if (! $resource::shouldRegisterNavigation() || ! $resource::hasPage('index') || ! $resource::canViewAny()) {
+            if ((! $resource::shouldRegisterNavigation() && ! in_array($resource, self::HIDDEN_SEARCHABLE, true)) || ! $resource::hasPage('index') || ! $resource::canViewAny()) {
                 continue;
             }
 

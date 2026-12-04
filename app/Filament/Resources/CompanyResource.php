@@ -4,6 +4,8 @@ namespace App\Filament\Resources;
 
 use App\Filament\Actions\CompanyStatusAction;
 use App\Filament\Actions\MobileMarkingFields;
+use App\Filament\Actions\OvertimeAllowedFields;
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\CompanyResource\Pages;
 use App\Filament\Resources\CompanyResource\RelationManagers;
 use App\Models\Company;
@@ -38,6 +40,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class CompanyResource extends Resource
 {
+    use UsesNavigationLayout;
+
     protected static ?string $model = Company::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-building-office-2';
@@ -270,6 +274,15 @@ class CompanyResource extends Resource
                     ])
                     ->collapsible()
                     ->collapsed(fn (?Company $record) => $record?->mobile_marking_allowed === null),
+
+                Section::make('Horas extra')
+                    ->icon('heroicon-o-clock')
+                    ->schema([
+                        OvertimeAllowedFields::select('Rige para quien no lo tenga definido en su ficha, su cargo ni su sucursal. «Heredar» usa Configuración General.'),
+                        OvertimeAllowedFields::requestSelect('Con «Sí», las horas extra sin un pedido previo aprobado quedan como no autorizadas. «Heredar» usa el siguiente nivel o Horas extra en Configuración.'),
+                    ])
+                    ->collapsible()
+                    ->collapsed(fn (?Company $record) => $record?->overtime_allowed === null),
             ]);
     }
 

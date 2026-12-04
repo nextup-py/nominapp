@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\MobileMarkingService;
+use App\Support\BlockerSummary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,9 +11,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Collection;
+use OwenIt\Auditing\Auditable;
 
-class Position extends Model
+class Position extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'name',
+        'department_id',
+        'parent_id',
+        'is_active',
+        'description',
+        'salary_min',
+        'salary_max',
+        'headcount',
+        'is_managerial',
+        'overtime_allowed',
+        'default_schedule_id',
+    ];
+
     protected $fillable = [
         'name',
         'department_id',
@@ -27,6 +46,7 @@ class Position extends Model
         'headcount',
         'is_managerial',
         'overtime_allowed',
+        'overtime_request_required',
         'default_schedule_id',
     ];
 
@@ -56,6 +76,7 @@ class Position extends Model
             'headcount' => 'integer',
             'is_managerial' => 'boolean',
             'overtime_allowed' => 'boolean',
+            'overtime_request_required' => 'boolean',
         ];
     }
 
@@ -270,15 +291,13 @@ class Position extends Model
      */
     public function deletionBlockers(): array
     {
-        return array_filter(['contrato' => $this->contracts()->count()]);
+        return array_filter(['contrato|contratos' => $this->contracts()->count()]);
     }
 
     /** Texto legible de {@see self::deletionBlockers()}, p. ej. "12 contratos". */
     public function deletionBlockersSummary(): string
     {
-        return collect($this->deletionBlockers())
-            ->map(fn (int $count, string $label) => $count === 1 ? "1 {$label}" : "{$count} {$label}s")
-            ->implode(' y ');
+        return BlockerSummary::format($this->deletionBlockers());
     }
 
     public function department()

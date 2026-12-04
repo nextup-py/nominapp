@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceEvent;
 use App\Models\Terminal;
 use App\Services\TerminalReliabilityService;
 use App\Settings\GeneralSettings;
@@ -157,6 +158,11 @@ class TerminalHeartbeatController extends Controller
             ],
             'config' => [
                 'overnight_max_hours' => (int) $settings->attendance_overnight_max_hours,
+                // Motivos y tolerancia para pedir el motivo al marcar una salida con horas extra (ver terminal/overtime-reason.js).
+                'overtime_reasons' => AttendanceEvent::getOvertimeReasonOptions(),
+                'overtime_tolerance_minutes' => (int) $settings->attendance_overtime_tolerance_minutes,
+                'overtime_reason_required' => (bool) $settings->attendance_overtime_reason_required,
+                'overtime_reason_timeout_seconds' => max(5, (int) $settings->attendance_overtime_reason_timeout_seconds),
                 'camera_resume_minutes' => (int) $settings->terminal_camera_resume_minutes,
                 // false = fuera del horario de vigilancia: el terminal oscurece la pantalla y apaga cámara y detección.
                 'watch_active' => $terminal->isWithinWatchWindow(),

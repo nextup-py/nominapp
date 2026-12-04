@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Absence;
+use App\Models\AttendanceDay;
+use App\Models\AttendanceMarkFailure;
 use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\EmployeePerception;
@@ -12,10 +15,13 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Verificación previa a generar la nómina de un período: cuenta los empleados y asignaciones que suelen
  * descubrirse a mano después (sin contrato, sin descuento de IPS, plus que no aportan al IPS, salarios bajo el
- * mínimo y pagos por débito sin cuenta). Solo informa: nunca bloquea la generación.
+ * mínimo, pagos por débito sin cuenta y asistencia del período sin resolver). Solo informa: nunca bloquea la generación.
  */
 class PayrollPreflightService
 {
+    /** Ausencias pendientes de una misma persona en el período desde las cuales se avisa (¿licencia sin cargar?). */
+    public const LONG_ABSENCE_RUN = 5;
+
     /** Tipos de percepción cuyo aporte al IPS suele ser esperable (un plus fijo por cargo o responsabilidad). */
     private const IPS_EXPECTED_PERCEPTION_TYPES = ['salary', 'other'];
 
@@ -32,6 +38,13 @@ class PayrollPreflightService
             ['key' => 'plus_without_ips', 'label' => 'percepciones salariales o de tipo Otro asignadas que no aportan al IPS', 'count' => $this->perceptionsWithoutIps($period)],
             ['key' => 'below_minimum', 'label' => 'contratos con salario por debajo del mínimo legal', 'count' => $this->belowMinimum($period)],
             ['key' => 'no_bank_account', 'label' => 'empleados con pago por débito bancario sin cuenta principal activa', 'count' => $this->withoutBankAccount($period)],
+            ['key' => 'missing_check_out', 'label' => 'jornadas del período sin salida registrada (no tienen horas calculadas)', 'count' => $this->daysMissingCheckOut($period)],
+            ['key' => 'pending_overtime', 'label' => 'jornadas con horas extra sin aprobar (solo las aprobadas se pagan)', 'count' => $this->daysWith($period, AttendanceDay::PENDING_OVERTIME_SQL)],
+            ['key' => 'pending_tardiness', 'label' => 'jornadas con tardanza sin decidir (no se descuenta hasta que RR.HH. la apruebe)', 'count' => $this->daysWith($period, AttendanceDay::PENDING_TARDINESS_SQL)],
+            ['key' => 'pending_absences', 'label' => 'ausencias del período sin revisar (no se descuentan hasta resolverlas)', 'count' => $this->pendingAbsences($period)],
+            ['key' => 'absences_with_marks', 'label' => 'ausencias pendientes en días que tienen marcaciones (revisarlas antes de descontar)', 'count' => $this->pendingAbsencesWithMarks($period)],
+            ['key' => 'long_absence_runs', 'label' => 'empleados con '.self::LONG_ABSENCE_RUN.' o más ausencias pendientes en el período (¿licencia o vacaciones sin cargar?)', 'count' => $this->employeesWithManyPendingAbsences($period)],
+            ['key' => 'pending_mark_failures', 'label' => 'fallos de marcación del período sin resolver', 'count' => $this->pendingMarkFailures($period)],
         ];
 
         return array_values(array_filter($checks, fn (array $check) => $check['count'] > 0));
@@ -100,6 +113,68 @@ class PayrollPreflightService
         return $this->payrollEmployees($period)
             ->whereHas('activeContract', fn (Builder $q) => $q->where('payment_method', 'debit'))
             ->whereDoesntHave('bankAccounts', fn (Builder $q) => $q->where('is_primary', true)->where('status', 'active'))
+            ->count();
+    }
+
+    /**
+     * Jornadas del período de los empleados que entrarán en la nómina.
+     */
+    private function periodDays(PayrollPeriod $period): Builder
+    {
+        return AttendanceDay::query()
+            ->whereBetween('attendance_days.date', [$period->start_date->toDateString(), $period->end_date->toDateString()])
+            ->whereIn('attendance_days.employee_id', $this->payrollEmployees($period)->select('employees.id'));
+    }
+
+    private function daysMissingCheckOut(PayrollPeriod $period): int
+    {
+        return $this->periodDays($period)
+            ->whereRaw(AttendanceDay::missingCheckOutSql(), AttendanceDay::missingCheckOutBindings())
+            ->count();
+    }
+
+    private function daysWith(PayrollPeriod $period, string $sql): int
+    {
+        return $this->periodDays($period)->whereRaw($sql)->count();
+    }
+
+    private function pendingAbsences(PayrollPeriod $period): int
+    {
+        return Absence::query()
+            ->where('absences.status', 'pending')
+            ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->count();
+    }
+
+    /** Ausencias pendientes del período cuyo día tiene alguna marcación: una inconsistencia, no una falta. */
+    private function pendingAbsencesWithMarks(PayrollPeriod $period): int
+    {
+        return Absence::query()
+            ->where('absences.status', 'pending')
+            ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->whereExists(fn ($events) => $events->selectRaw('1')->from('attendance_events')->whereColumn('attendance_events.attendance_day_id', 'absences.attendance_day_id'))
+            ->count();
+    }
+
+    /** Empleados con muchas ausencias pendientes en el período: suele ser una licencia o vacaciones sin cargar. */
+    private function employeesWithManyPendingAbsences(PayrollPeriod $period): int
+    {
+        return Absence::query()
+            ->where('absences.status', 'pending')
+            ->whereIn('absences.attendance_day_id', $this->periodDays($period)->select('attendance_days.id'))
+            ->groupBy('absences.employee_id')
+            ->havingRaw('COUNT(*) >= ?', [self::LONG_ABSENCE_RUN])
+            ->select('absences.employee_id')
+            ->get()
+            ->count();
+    }
+
+    private function pendingMarkFailures(PayrollPeriod $period): int
+    {
+        return AttendanceMarkFailure::query()
+            ->pendingToReview()
+            ->whereBetween('created_at', [$period->start_date->copy()->startOfDay(), $period->end_date->copy()->endOfDay()])
+            ->whereIn('employee_id', $this->payrollEmployees($period)->select('employees.id'))
             ->count();
     }
 }

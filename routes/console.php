@@ -142,8 +142,23 @@ Schedule::command('contracts:notify-trial-ending')
     ->dailyAt('08:05')
     ->withoutOverlapping();
 
+Schedule::command('attendance:notify-silent-branches')
+    ->dailyAt('10:30')
+    ->days([1, 2, 3, 4, 5, 6])
+    ->withoutOverlapping();
+
 Schedule::command('attendance:notify-silent-employees')
     ->weeklyOn(1, '08:58')
+    ->withoutOverlapping();
+
+Schedule::command('attendance:notify-marking-habits')
+    ->weeklyOn(1, '09:02')
+    ->withoutOverlapping();
+
+Schedule::command('attendance:notify-mass-lateness')
+    ->hourlyAt(15)
+    ->between('08:00', '12:00')
+    ->days([1, 2, 3, 4, 5, 6])
     ->withoutOverlapping();
 
 Schedule::command('attendance:notify-no-schedule')
@@ -154,6 +169,18 @@ Schedule::command('attendance:notify-no-schedule')
  * Avisar a quienes aprueban de las solicitudes pendientes (adelantos, préstamos, retiros de mercadería y permisos).
  * Una vez al día; no repite si el aviso sigue sin leer.
  */
+Schedule::command('overtime:escalate-requests')
+    ->hourly()
+    ->withoutOverlapping();
+
+Schedule::command('overtime:notify-accumulation')
+    ->dailyAt('08:20')
+    ->withoutOverlapping();
+
+Schedule::command('overtime:expire-requests')
+    ->dailyAt('00:10')
+    ->withoutOverlapping();
+
 Schedule::command('approvals:notify-pending')
     ->dailyAt('08:50')
     ->withoutOverlapping();
@@ -267,6 +294,15 @@ Schedule::command('terminals:purge-stats')
     });
 
 /**
+ * Avisar de los terminales con muchas marcaciones rechazadas por conflicto de sincronización en el día
+ * Se ejecuta cada hora entre las 07:00 y las 21:00; un solo aviso por terminal y por día
+ */
+Schedule::command('terminals:notify-sync-conflicts')
+    ->hourly()
+    ->between('07:00', '21:00')
+    ->withoutOverlapping();
+
+/**
  * Avisar de los terminales con poca disponibilidad en la semana anterior
  * Se ejecuta los lunes a las 08:20 (mínimo en Configuración General; 0 = no avisar)
  */
@@ -275,6 +311,17 @@ Schedule::command('terminals:evaluate-availability')
     ->withoutOverlapping()
     ->onFailure(function () {
         Log::error('Falló la evaluación semanal de disponibilidad de terminales');
+    });
+
+/**
+ * Descartar los fallos de marcación que son ruido evidente (marcación ya registrada, doble toque, empleado inactivo)
+ * Se ejecuta todos los días a las 05:45 sobre fallos de más de 24 horas
+ */
+Schedule::command('attendance:dismiss-noise-failures --force')
+    ->dailyAt('05:45')
+    ->withoutOverlapping()
+    ->onFailure(function () {
+        Log::error('Falló el descarte automático de fallos de marcación');
     });
 
 /**

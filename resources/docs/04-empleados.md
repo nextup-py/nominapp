@@ -14,6 +14,7 @@ El módulo de Empleados gestiona todos los datos personales y laborales del pers
 - **Empresa y sucursal** a las que pertenece (el campo **Empresa** solo se muestra si hay más de una empresa activa; sirve para filtrar las sucursales)
 - **Estado:** Activo o Inactivo
 - **Marcación desde el celular:** Heredar, Sí o No (por defecto se marca solo desde el terminal). También se puede habilitar con el botón **Habilitar celular** de la ficha del empleado o con la acción **Habilitar celular** del menú de cada fila del listado; si el cargo ya lo habilita, queda en «Heredar». Ver **Quién puede marcar desde el celular** en el capítulo de Asistencias, donde también se explica el **Estado del celular** (detalle de la columna **Marca con** y filtro del listado).
+- **Horas extra:** Heredar, Sí o No. Con «No», las horas extra del empleado se registran igual pero quedan marcadas como no autorizadas. Ver **Quién puede hacer horas extra** en Asistencias.
 - **Lugar de trabajo propio (opcional):** sección colapsada (se abre sola si ya tiene datos) con latitud, longitud y **Radio de marcación**; solo para quien trabaja en un lugar fijo propio; la marcación desde el celular se compara con ese punto. Vacíos = usa el de su sucursal (si controla la ubicación) o es «de campo». Ver **Control de ubicación del celular** en Asistencias.
 
 ![Asistente de alta de empleado, paso Datos básicos](/docs-images/04-empleado-nuevo.png)
@@ -161,7 +162,15 @@ Empleado, CI, Género, Edad, Cumpleaños, Fecha de ingreso, Antigüedad, Salario
 
 **Empresa**, **Sucursal**, **Departamento** (en cascada), **Tipo de contrato**, **Método de pago**, **Género**, **Mes de cumpleaños** (útil para planificar saludos o beneficios por cumpleaños), **Rango de fecha de registro** **Aviso de privacidad** (si aceptaron la versión vigente, una anterior o ninguna; ver el capítulo de Asistencias) y **Sin horario asignado** (empleados sin horario fijo ni rotación vigente; desde ahí se les puede asignar uno con **Asignar horario**, ver el capítulo de Horarios). También **Contrato vencido sin renovar** (empleados con el contrato vencido y ningún otro vigente; ver el capítulo de Contratos).
 
+El filtro **Antigüedad desde el ingreso original** hace que **Fecha de ingreso** y **Antigüedad** conserven el inicio de la relación laboral aunque el contrato vigente sea una renovación: toma el primer contrato posterior a la última terminación del empleado (las renovaciones y los contratos que vencieron sin baja forman parte de la misma relación; una terminación la corta). Si el contrato tiene cargada una **antigüedad acumulada** (reingreso), prevalece esa fecha. Sin el filtro, el reporte muestra el inicio del contrato vigente. El filtro también se aplica a los archivos de **Exportar PDF** y **Exportar Excel**.
+
 ### Exportar
 
 - **Exportar PDF** — con selector de columnas y orientación de página (Vertical/Horizontal)
 - **Exportar Excel** — con selector de columnas
+
+### Eliminar datos de la ficha
+
+- **Hijos:** no se elimina un hijo que se contó en la bonificación familiar de una nómina ya generada (no borrador); en ese caso se conserva como historial.
+- **Cuentas bancarias:** no se elimina una cuenta usada en una nómina; se desactiva.
+- **Documentos:** se pueden eliminar libremente (el archivo se borra), pero cada alta, cambio y eliminación queda en la auditoría con el usuario y la fecha.

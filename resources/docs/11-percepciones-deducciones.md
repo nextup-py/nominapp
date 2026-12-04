@@ -105,6 +105,10 @@ El sistema marca la fecha de fin de todas las asignaciones activas con la fecha 
 
 ---
 
+## Eliminar o desactivar una asignación
+
+Una asignación de percepción o deducción a un empleado **solo se puede eliminar si nunca se aplicó**: si el empleado ya tiene una nómina generada (aprobada, desembolsada o pagada) cuyo período coincide con la vigencia de la asignación, **Eliminar** no aparece y hay que usar **Desactivar** con una fecha de fin, que conserva el historial. Las nóminas en borrador no cuentan. Las deducciones del sistema (préstamos, adelantos, mercadería, ausencias, suspensiones y licencias) nunca se eliminan a mano. La eliminación masiva omite las protegidas e informa cuántas omitió.
+
 ## Deducciones del sistema (no editar)
 
 El sistema usa códigos reservados para descuentos generados automáticamente. No deben eliminarse ni modificarse:

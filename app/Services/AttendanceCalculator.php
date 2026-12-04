@@ -7,6 +7,7 @@ use App\Models\AttendanceEvent;
 use App\Models\Employee;
 use App\Models\EmployeeScheduleAssignment;
 use App\Models\Holiday;
+use App\Models\OvertimeRequest;
 use App\Models\RotationAssignment;
 use App\Models\Schedule;
 use App\Models\ShiftOverride;
@@ -83,6 +84,9 @@ class AttendanceCalculator
 
         // Verificar si el día es feriado o domingo
         self::checkHolidayAndWeekend($day);
+
+        // Día especial (temporal, lluvia): la llegada tarde de ese día no cuenta
+        $day->special_day_id = SpecialDayService::forEmployee($day->employee, $day->date)?->id;
 
         // Verificar si el día es descanso planificado según rotación o horario fijo
         $isScheduledDayOff = self::isScheduledDayOff($day);
@@ -178,6 +182,7 @@ class AttendanceCalculator
         $day->late_minutes = null;
         $day->early_leave_minutes = null;
         $day->overtime_limit_exceeded = false;
+        $day->overtime_unauthorized = false;
     }
 
     /**
@@ -279,17 +284,75 @@ class AttendanceCalculator
             $weeklyExceeded = ((float) $weeklyOtherHours + (float) $day->extra_hours) > $settings->overtime_max_weekly_hours;
 
             $day->overtime_limit_exceeded = $dailyExceeded || $weeklyExceeded;
+            self::applyOvertimeAuthorization($day, $checkOut);
         } else {
             $day->extra_hours_diurnas = 0;
             $day->extra_hours_nocturnas = 0;
             $day->overtime_limit_exceeded = false;
+            $day->overtime_unauthorized = false;
+            $day->overtime_request_id = null;
         }
 
         // Calcular minutos de llegada tarde (basado en expected_check_in guardada)
         $day->late_minutes = self::calculateLateMinutes($expectedIn, $checkIn);
 
+        if ($day->special_day_id && $day->late_minutes !== null) {
+            $day->late_minutes = 0;
+        }
+
         // Calcular minutos de salida anticipada (basado en expected_check_out guardada)
         $day->early_leave_minutes = self::calculateEarlyLeaveMinutes($expectedOut, $checkOut);
+    }
+
+    /**
+     * Resuelve si las horas extra de la jornada están autorizadas. Un pedido previo aprobado que cubre la fecha las
+     * autoriza y, la primera vez que se vincula, las aprueba solas siempre que no pasen del tope pedido, ni de la
+     * ventana horaria (si la tiene), ni de los límites legales: el exceso queda por revisar. Sin pedido, quien no tiene permiso de horas extra
+     * o exige pedido previo las deja como no autorizadas (se registran igual).
+     */
+    private static function applyOvertimeAuthorization(AttendanceDay $day, mixed $checkOut): void
+    {
+        $employee = $day->relationLoaded('employee') ? $day->employee : null;
+        $employee ??= Employee::with(['activeContract.position', 'branch.company'])->find($day->employee_id);
+        $date = Carbon::parse($day->date)->toDateString();
+        $request = $employee ? OvertimeRequest::covering($employee->id, $date)->orderByDesc('max_hours')->first() : null;
+
+        if ($request) {
+            $firstLink = $day->overtime_request_id === null;
+            $day->overtime_request_id = $request->id;
+            $day->overtime_unauthorized = false;
+
+            if ($firstLink && ! $day->overtime_approved && ! $day->overtime_limit_exceeded && self::fitsRequest($request, (float) $day->extra_hours, $checkOut)) {
+                $day->overtime_approved = true;
+            }
+
+            return;
+        }
+
+        $day->overtime_request_id = null;
+        $day->overtime_unauthorized = $employee
+            ? (! $employee->canWorkOvertime() || $employee->overtimeRequestRequired())
+            : false;
+    }
+
+    /** Indica si las horas extra caben en el tope diario y la ventana horaria del pedido. */
+    private static function fitsRequest(OvertimeRequest $request, float $extraHours, mixed $checkOut): bool
+    {
+        if ($extraHours > (float) $request->max_hours + 0.0001) {
+            return false;
+        }
+
+        $to = $request->time_to ? substr((string) $request->time_to, 0, 5) : null;
+        $from = $request->time_from ? substr((string) $request->time_from, 0, 5) : null;
+
+        if ($to && $from && $to > $from && $checkOut) {
+            $tolerance = max(0, (int) app(GeneralSettings::class)->attendance_overtime_tolerance_minutes);
+            $limit = Carbon::createFromFormat('H:i', $to)->addMinutes($tolerance)->format('H:i');
+
+            return Carbon::parse($checkOut)->format('H:i') <= $limit;
+        }
+
+        return true;
     }
 
     /**

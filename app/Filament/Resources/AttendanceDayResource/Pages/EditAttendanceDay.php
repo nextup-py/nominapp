@@ -43,7 +43,8 @@ class EditAttendanceDay extends EditRecord
                 ->modalDescription('¿Está seguro de que desea eliminar este registro? Esta acción no se puede deshacer.')
                 ->modalSubmitActionLabel('Sí, eliminar')
                 ->before(function (DeleteAction $action) {
-                    if (AttendanceDayResource::blockedByPayroll($this->record)) {
+                    if ($blocker = $this->record->deletionBlocker()) {
+                        Notification::make()->warning()->title('No se puede eliminar la jornada')->body($blocker)->send();
                         $action->halt();
                     }
                 })

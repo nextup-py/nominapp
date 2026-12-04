@@ -29,7 +29,7 @@ Aprobado  → Cancelado
 
 **Desde Aprobado:**
 - **Marcar Entregado** — confirma que el dinero llegó al empleado y pasa el préstamo a **Desembolsado**. A partir de este momento el sistema comienza a descontar las cuotas en cada nómina.
-- **Cancelar** — cancela el préstamo antes de entregar el dinero; las cuotas generadas se anulan.
+- **Cancelar** — cancela el préstamo antes de entregar el dinero; las cuotas generadas se anulan. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Los préstamos cancelados antes de este registro muestran «Sin registro».
 
 **Desde Desembolsado:**
 - Sin acciones de mutación. El préstamo sigue su curso hasta ser saldado.
@@ -134,3 +134,7 @@ La cuota mensual no puede superar el porcentaje del salario definido en **Ajuste
 ### Un préstamo activo por empleado
 
 Un empleado solo puede tener un préstamo en estado **Pendiente**, **Aprobado** o **Desembolsado** a la vez. El sistema bloquea la creación de un segundo préstamo si ya existe uno activo.
+
+### Eliminar un préstamo
+
+**Eliminar** solo está disponible para préstamos **Pendientes**, **Rechazados** o **Cancelados** que nunca tuvieron cuotas descontadas ni lote bancario. Un préstamo aprobado se **cancela** (no se borra) y uno con cuotas ya descontadas se conserva como historial.

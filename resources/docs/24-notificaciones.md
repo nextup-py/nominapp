@@ -18,7 +18,7 @@ La pantalla muestra únicamente los avisos de los módulos a los que el usuario 
 | **Canal** | **Campanita**, **Correo** o ambos. Con el aviso activo hay que elegir al menos uno |
 | **Frecuencia** | **Al instante** (llega cuando ocurre) o **En el resumen diario** (se junta con los demás y llega una vez al día) |
 
-Los avisos que ya llegan **una vez al día por sí mismos** (**Jornadas sin salida**, **Empleados sin horario**, **Empleados sin ninguna marcación** y **Contratos por vencer o vencidos** y **Fin del período de prueba**) solo se envían al instante: la frecuencia aparece bloqueada con la indicación *Ya llega una vez al día*.
+Los avisos que ya llegan **una vez al día por sí mismos** (**Jornadas sin salida**, **Empleados sin horario**, **Empleados sin ninguna marcación**, **Hábitos de marcación repetidos**, **Llegadas tarde masivas**, **Sucursal casi sin marcaciones** y **Contratos por vencer o vencidos** y **Fin del período de prueba**) solo se envían al instante: la frecuencia aparece bloqueada con la indicación *Ya llega una vez al día*.
 
 Los cambios aplican **desde el próximo aviso**; lo que ya llegó no se modifica.
 
@@ -61,6 +61,7 @@ Requieren el permiso **Editar Terminal**. Detalle en el capítulo **Terminales d
 | **Terminal reconectado** | Un terminal que había avisado su desconexión volvió a reportar (desactivado por defecto) |
 | **Terminal sin vincular** | Un terminal perdió su acceso (obligatorio) |
 | **Terminal perdió el vínculo** | Un terminal que seguía vinculado en el servidor pidió vincularse de nuevo porque el navegador perdió su acceso guardado (datos borrados, ventana privada, otro perfil). Se avisa una vez cada 30 minutos por terminal |
+| **Terminal con marcaciones en conflicto** | Un terminal acumuló 5 o más marcaciones rechazadas por conflicto de sincronización en el día. Una vez por terminal y por día. Llega al instante: no se difiere al resumen |
 | **Dos equipos en el mismo terminal** | Dos equipos distintos pidieron vincularse al mismo terminal en 24 horas; se van a quitar el acceso uno al otro. Una vez por terminal cada 24 horas |
 | **Dispositivo reemplazado en un terminal** | Un dispositivo nuevo se vinculó a un terminal cuyo dispositivo anterior seguía en línea, que quedó sin acceso. No le llega a quien dejó listo el vínculo |
 | **Cola de marcaciones atascada** | Marcaciones pendientes que no se envían hace más del tiempo configurado |
@@ -93,6 +94,9 @@ Requieren el permiso **Editar Terminal**.
 | **Jornadas sin salida** | Ver asistencias | Resumen diario (08:52) de jornadas con entrada y sin salida |
 | **Empleados sin horario** | Editar horarios | Resumen diario (08:55) de empleados activos sin horario |
 | **Empleados sin ninguna marcación** | Ver asistencias | Resumen semanal (lunes 08:58) de empleados activos que no marcaron nada en los últimos 7 días y no están de vacaciones ni con licencia aprobada; sirve para detectar a quien no tiene celular, terminal u horario. No se repite mientras el anterior esté sin leer |
+| **Llegadas tarde masivas** | Ver asistencias | Aviso del día cuando 4 o más personas de una sucursal (y al menos el 40% de quienes marcaron) llegan tarde y no hay un día especial cargado; sirve para cargar a tiempo un temporal o lluvia. Un aviso por día |
+| **Hábitos de marcación repetidos** | Ver asistencias | Resumen semanal (lunes 09:02) de personas que repiten un mal hábito de marcación en 3 de las últimas 4 semanas (solo salida, jornada sin salida, entrada más de una hora tarde, toques equivocados), con las fechas. No se repite mientras el anterior esté sin leer |
+| **Sucursal casi sin marcaciones** | Ver asistencias o gestionar terminales | Aviso diario (lunes a sábado, 10:30) cuando en una sucursal marcó el 20 % o menos de quienes ya debían haber marcado (con al menos 3 personas con turno iniciado; feriados no avisan). Lista cuántos marcaron y el estado de sus terminales, porque suele indicar un terminal sin vínculo o dos equipos peleando por el mismo terminal. No se repite mientras el anterior esté sin leer |
 | **Conflicto de sincronización** | Editar fallos de marcación | Una marcación hecha sin conexión no pudo registrarse |
 | **Autoenrolamiento facial pendiente** | Editar enrolamientos faciales | Un empleado completó su registro facial y espera aprobación |
 
@@ -123,7 +127,11 @@ Los días y los interruptores de estos avisos se definen en **Configuración de 
 
 | Aviso | Permiso necesario | Cuándo llega |
 |-------|-------------------|--------------|
-| **Solicitudes pendientes de aprobar** | Aprobar adelantos, préstamos, retiros de mercadería o permisos | Resumen diario (08:50) con el conteo de lo pendiente que ese usuario puede aprobar. No se repite mientras el anterior esté sin leer |
+| **Pedido de horas extra de tu equipo** | Ver tu equipo en **Mi equipo** | Cuando un empleado a tu cargo pide horas extra desde el celular y espera tu aprobación |
+| **Horas extra acumuladas** | Aprobar pedidos de horas extra o ver tu equipo | Aviso diario (08:20) de quienes superaron el tope semanal o mensual de horas extra; el jefe ve su equipo y RR.HH. a todos. No se repite mientras el anterior esté sin leer |
+| **Pedido de horas extra para aprobar** | Aprobar pedidos de horas extra (RR.HH.) | Cuando un jefe pide horas extra para su equipo y el pedido espera la decisión de RR.HH. |
+| **Resultado de un pedido de horas extra** | Pedir horas extra (jefe) o aprobarlos (RR.HH.) | Cuando el pedido que hiciste se aprueba o se rechaza (con el motivo) |
+| **Solicitudes pendientes de aprobar** | Aprobar adelantos, préstamos, retiros de mercadería, permisos o pedidos de horas extra, o ver tu equipo (pedidos que esperan tu aprobación) | Resumen diario (08:50) con el conteo de lo pendiente que ese usuario puede aprobar. No se repite mientras el anterior esté sin leer |
 | **Fallo en el envío de correo** | Solo Super Admin | Un correo no pudo enviarse; incluye el motivo. Obligatorio |
 
 > **Quién recibe qué:** además de la elección de cada usuario, un aviso solo llega a quien tiene el permiso del módulo. Si a un usuario le cambian el rol, la lista de su pantalla se ajusta sola.

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\AguinaldoResource\Pages;
 use App\Filament\Resources\AguinaldoResource\RelationManagers\AuditsRelationManager;
 use App\Filament\Resources\AguinaldoResource\RelationManagers\ItemsRelationManager;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Collection;
 class AguinaldoResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'aguinaldo_enabled';
 
@@ -433,18 +435,21 @@ class AguinaldoResource extends Resource
                         ->color('danger')
                         ->requiresConfirmation()
                         ->modalHeading('¿Eliminar aguinaldos seleccionados?')
-                        ->modalDescription('Se eliminarán los aguinaldos seleccionados cuyo período esté en proceso. Esta acción no se puede deshacer.')
+                        ->modalDescription('Se eliminarán solo los aguinaldos pendientes, sin lote bancario y de períodos en proceso. Los pagados no se eliminan. Esta acción no se puede deshacer.')
                         ->modalSubmitActionLabel('Sí, eliminar')
                         ->action(function (Collection $records) {
-                            $count = $records
-                                ->filter(fn ($r) => $r->period->isProcessing())
-                                ->each->delete()
-                                ->count();
+                            $deletable = $records->filter(
+                                fn ($r) => $r->period->isProcessing() && $r->deletionBlocker() === null
+                            );
+                            $deletable->each->delete();
+                            $count = $deletable->count();
+                            $skipped = $records->count() - $count;
 
                             Notification::make()
-                                ->success()
-                                ->title('Aguinaldos eliminados')
-                                ->body("{$count} aguinaldo(s) han sido eliminados.")
+                                ->{$count > 0 ? 'success' : 'warning'}()
+                                ->title($count > 0 ? 'Aguinaldos eliminados' : 'No se eliminó ningún aguinaldo')
+                                ->body("{$count} eliminado(s)."
+                                    .($skipped > 0 ? " Se omitieron {$skipped} que están pagados, en un lote bancario o en un período cerrado." : ''))
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),

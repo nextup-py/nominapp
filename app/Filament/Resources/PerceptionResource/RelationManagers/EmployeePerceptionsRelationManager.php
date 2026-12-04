@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PerceptionResource\RelationManagers;
 
+use App\Filament\Actions\AssignmentDeletion;
 use App\Models\EmployeePerception;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -386,6 +387,7 @@ class EmployeePerceptionsRelationManager extends RelationManager
                         ->successNotificationTitle('Asignación actualizada exitosamente'),
 
                     DeleteAction::make()
+                        ->visible(fn ($record) => AssignmentDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -518,10 +520,10 @@ class EmployeePerceptionsRelationManager extends RelationManager
                         }),
 
                     DeleteBulkAction::make()
+                        ->action(AssignmentDeletion::bulk())
                         ->label('Borrar seleccionados')
                         ->modalHeading('Borrar Asignaciones')
-                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?')
-                        ->successNotificationTitle('Asignaciones borradas del historial'),
+                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?'),
                 ]),
             ])
             ->emptyStateHeading('No hay empleados asignados')

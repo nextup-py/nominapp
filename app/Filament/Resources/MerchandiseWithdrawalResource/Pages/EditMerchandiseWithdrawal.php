@@ -24,6 +24,7 @@ class EditMerchandiseWithdrawal extends EditRecord
                 ->modalHeading('¿Eliminar retiro de mercadería?')
                 ->modalDescription('¿Está seguro? Esta acción no se puede deshacer.')
                 ->modalSubmitActionLabel('Sí, eliminar')
+                ->visible(fn () => $this->record->deletionBlocker() === null)
                 ->successNotificationTitle('Retiro eliminado'),
         ];
     }

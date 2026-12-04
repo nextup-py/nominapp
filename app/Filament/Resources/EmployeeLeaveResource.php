@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\GuardedDeletion;
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\EmployeeLeaveResource\Pages;
 use App\Filament\Resources\EmployeeLeaveResource\RelationManagers\AuditsRelationManager;
 use App\Filament\Traits\HasModuleAccess;
@@ -42,6 +44,7 @@ use pxlrbt\FilamentExcel\Exports\ExcelExport;
 class EmployeeLeaveResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'employee_leaves_enabled';
 
@@ -55,11 +58,11 @@ class EmployeeLeaveResource extends Resource
 
     protected static ?string $pluralModelLabel = 'licencias';
 
-    protected static ?string $navigationGroup = 'Empleados';
+    protected static ?string $navigationGroup = 'Licencias y vacaciones';
 
     protected static ?string $slug = 'licencias';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 1;
 
     /**
      * Define el formulario para crear y editar licencias.
@@ -447,7 +450,8 @@ class EmployeeLeaveResource extends Resource
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(GuardedDeletion::bulk('licencias')),
                     ExportBulkAction::make()
                         ->exports([
                             ExcelExport::make()

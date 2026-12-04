@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\VacationResource\Pages;
 use App\Filament\Traits\HasModuleAccess;
 use App\Models\Employee;
@@ -43,12 +44,13 @@ use pxlrbt\FilamentExcel\Exports\ExcelExport;
 class VacationResource extends Resource
 {
     use HasModuleAccess;
+    use UsesNavigationLayout;
 
     protected static string $moduleFlag = 'vacations_enabled';
 
     protected static ?string $model = Vacation::class;
 
-    protected static ?string $navigationGroup = 'Empleados';
+    protected static ?string $navigationGroup = 'Licencias y vacaciones';
 
     protected static ?string $navigationLabel = 'Vacaciones';
 
@@ -60,7 +62,7 @@ class VacationResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-sun';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     /**
      * Define el formulario para crear/editar solicitudes de vacaciones.

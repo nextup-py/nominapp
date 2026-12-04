@@ -49,7 +49,7 @@ function throwIfFailed(response, data) {
  * Crea una solicitud de vinculación para el terminal.
  * @param {string} terminalCode - Código público del terminal (el de la URL /terminal/{code}).
  * @param {string|null} [deviceModelHint] - Modelo detectado vía Client Hints (opcional).
- * @param {{reason?: string, had_marker?: boolean, storage_available?: boolean, storage_persisted?: boolean|null, storage_quota_mb?: number|null}|null} [context] -
+ * @param {{reason?: string, had_marker?: boolean, storage_available?: boolean, storage_persisted?: boolean|null, storage_quota_mb?: number|null, pending_events?: number}|null} [context] -
  *        Por qué el dispositivo está sin vincular y cómo está su almacenamiento (opcional; el servidor lo guarda en la bitácora).
  * @returns {Promise<{ok: boolean, pairing_code: string, poll_secret: string, expires_at: string, poll_interval_seconds: number}>}
  * @throws {PairingError}

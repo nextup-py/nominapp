@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\DeductionResource\RelationManagers;
 
+use App\Filament\Actions\AssignmentDeletion;
 use App\Models\EmployeeDeduction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -390,6 +391,7 @@ class EmployeeDeductionsRelationManager extends RelationManager
                         ->successNotificationTitle('Asignación actualizada exitosamente'),
 
                     DeleteAction::make()
+                        ->visible(fn ($record) => AssignmentDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -522,10 +524,10 @@ class EmployeeDeductionsRelationManager extends RelationManager
                         }),
 
                     DeleteBulkAction::make()
+                        ->action(AssignmentDeletion::bulk())
                         ->label('Borrar seleccionados')
                         ->modalHeading('Borrar Asignaciones')
-                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?')
-                        ->successNotificationTitle('Asignaciones borradas del historial'),
+                        ->modalDescription('¿Está seguro de que desea borrar permanentemente estas asignaciones del historial?'),
                 ]),
             ])
             ->emptyStateHeading('No hay empleados asignados')

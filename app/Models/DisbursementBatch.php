@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -53,48 +56,79 @@ class DisbursementBatch extends Model implements Auditable
         ];
     }
 
+    /** Red de seguridad: un lote es el registro del archivo enviado al banco y nunca se elimina (solo se cancela). */
+    protected static function booted(): void
+    {
+        static::deleting(function (DisbursementBatch $batch): void {
+            throw new \DomainException('Un lote bancario no se elimina: si todavía está pendiente se cancela y queda como registro.');
+        });
+    }
+
     // =========================================================================
     // RELACIONES
     // =========================================================================
 
     /** Empresa a la que pertenece el lote. */
-    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
     }
 
     /** Adelantos incluidos en el lote. */
-    public function advances(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function advances(): HasMany
     {
         return $this->hasMany(Advance::class);
     }
 
     /** Recibos de nómina incluidos en el lote. */
-    public function payrolls(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function payrolls(): HasMany
     {
         return $this->hasMany(Payroll::class);
     }
 
     /** Préstamos incluidos en el lote. */
-    public function loans(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function loans(): HasMany
     {
         return $this->hasMany(Loan::class);
     }
 
     /** Aguinaldos incluidos en el lote. */
-    public function aguinaldos(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function aguinaldos(): HasMany
     {
         return $this->hasMany(Aguinaldo::class);
     }
 
+    /** Rechazos del banco registrados al confirmar este lote. */
+    public function rejections(): HasMany
+    {
+        return $this->hasMany(BankRejection::class);
+    }
+
+    /**
+     * Deja constancia de un renglón rechazado por el banco para poder resolverlo después.
+     *
+     * @param  Model  $record  Adelanto, recibo, préstamo o aguinaldo rechazado.
+     */
+    private function recordRejection(Model $record, float|string $amount, ?string $reason): void
+    {
+        BankRejection::create([
+            'disbursement_batch_id' => $this->id,
+            'rejectable_type' => $record->getMorphClass(),
+            'rejectable_id' => $record->getKey(),
+            'employee_id' => $record->employee_id,
+            'amount' => $amount,
+            'reason' => $reason,
+        ]);
+    }
+
     /** Usuario que creó el lote. */
-    public function createdBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_id');
     }
 
     /** Usuario que confirmó el resultado bancario. */
-    public function confirmedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function confirmedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'confirmed_by_id');
     }
@@ -314,6 +348,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'bank_rejection_reason' => $rejectionReasons[$advance->id] ?? 'otro',
                 ]);
+                $this->recordRejection($advance, $advance->amount, $advance->bank_rejection_reason);
             } else {
                 $advance->update([
                     'status' => 'disbursed',
@@ -353,6 +388,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'bank_rejection_reason' => $rejectionReasons[$payroll->id] ?? 'otro',
                 ]);
+                $this->recordRejection($payroll, $payroll->net_salary, $payroll->bank_rejection_reason);
             } else {
                 $payroll->update([
                     'status' => 'disbursed',
@@ -392,6 +428,7 @@ class DisbursementBatch extends Model implements Auditable
                     'disbursement_batch_id' => null,
                     'status' => 'approved',
                 ]);
+                $this->recordRejection($loan, $loan->amount, null);
             } else {
                 $loan->disburse($confirmedById);
             }
@@ -423,6 +460,7 @@ class DisbursementBatch extends Model implements Auditable
         foreach ($aguinaldos as $aguinaldo) {
             if (in_array($aguinaldo->id, $rejectedIds)) {
                 $aguinaldo->update(['disbursement_batch_id' => null]);
+                $this->recordRejection($aguinaldo, $aguinaldo->aguinaldo_amount, null);
             } else {
                 $aguinaldo->markAsPaid();
             }
@@ -488,7 +526,7 @@ class DisbursementBatch extends Model implements Auditable
         return match ($key) {
             'status' => static::getStatusLabel($value),
             'confirmed_by_id' => User::find($value)?->name ?? "ID {$value}",
-            'confirmed_at' => \Carbon\Carbon::parse($value)->format('d/m/Y H:i'),
+            'confirmed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'bank_confirmation_path' => basename((string) $value),
             'notes' => Str::limit((string) $value, 120),
             default => (string) $value,

@@ -20,6 +20,9 @@ Ir a **Asistencias → Por resolver** para ver en una sola pantalla todo lo que 
 | **Fallos de marcación** | Fallos *Pendientes* que se pueden resolver (no cuenta los rostros no reconocidos) | **Fallos de marcación**, pestaña *Para revisar* |
 | **Empleados sin horario** | Empleados activos sin horario fijo, rotación ni turnos planificados (no se les calculan horas, tardanzas ni ausencias) | **Empleados**, filtro *Sin horario asignado* (acción **Asignar horario**) |
 | **Empleados sin ninguna marcación** | Empleados activos que no marcaron nada en los últimos 7 días y no están de vacaciones ni con licencia aprobada (ni ingresaron hace menos de 7 días) | Aviso semanal en la campanita, los lunes 08:58 (ver **Notificaciones**) |
+| **Llegadas tarde masivas** | Sucursales donde 4 o más personas (y al menos el 40% de quienes ya marcaron) llegaron tarde hoy y no hay un día especial cargado | Aviso en la campanita, de lunes a sábado entre 08:15 y 12:15, un aviso por día. Permite cargar un **Día especial** (temporal, lluvia) antes de que cuente como atraso |
+| **Hábitos de marcación repetidos** | Personas que, en 3 de las últimas 4 semanas, marcaron solo la salida, dejaron la jornada sin salida, entraron más de una hora tarde (suele ser un horario mal asignado) o tocaron el botón equivocado (fallos descartados automáticamente) | Resumen semanal en la campanita, los lunes 09:02, con las fechas de cada hábito. Solo informa: la conversación con la persona la hace RR.HH. |
+| **Sucursal casi sin marcaciones** | Sucursales donde marcó el 20 % o menos de quienes ya debían haber marcado (mínimo 3 personas con turno iniciado) | Aviso diario en la campanita, de lunes a sábado a las 10:30 (ver **Notificaciones**); primero revisar los terminales de esa sucursal |
 | **Celulares habilitados sin vincular** | Empleados activos habilitados para marcar desde el celular que todavía no vincularon el suyo (no pueden marcar hasta que lo hagan) | **Empleados**, filtro *Estado del celular* = *Habilitado, sin vincular* (acción **Avisar por WhatsApp** al habilitar, o pedirles que abran el enlace de vinculación) |
 | **Contratos vencidos sin renovar** | Empleados activos cuyo contrato venció y que no tienen otro vigente (siguen cobrando y marcando hasta que se renueve o termine el contrato) | **Empleados**, filtro *Contrato vencido sin renovar* (acciones **Renovar** o **Terminar** desde el contrato) |
 
@@ -67,7 +70,7 @@ Para ver la página hace falta el mismo permiso que para el listado de **Asisten
 
 ## Mi equipo
 
-Ir a **Mi equipo** (en el menú, arriba) para ver el estado de hoy de las personas a tu cargo: quién está en turno, en descanso, sin marcar, ausente, con retraso o de permiso. Es una vista de **solo consulta**, se actualiza sola cada 30 segundos y usa los mismos contadores del Monitor en vivo (tocar una tarjeta filtra la lista; hay buscador por nombre o CI). La aprobación de tardanzas, extras y permisos sigue siendo de RR.HH.
+Ir a **Mi equipo** (en el menú, arriba) para ver el estado de hoy de las personas a tu cargo: quién está en turno, en descanso, sin marcar, ausente, con retraso o de permiso. La foto de hoy es de **solo consulta**, se actualiza sola cada 30 segundos y usa los mismos contadores del Monitor en vivo (tocar una tarjeta filtra la lista; hay buscador por nombre o CI). La aprobación de tardanzas, extras y permisos sigue siendo de RR.HH. Debajo de la lista están los **Pedidos de horas extra** del equipo y el botón **Pedir horas extra** (ver **Pedido previo de horas extra**).
 
 Quién aparece en tu equipo depende de tus permisos y de la ficha vinculada a tu usuario:
 
@@ -82,7 +85,7 @@ Quién aparece en tu equipo depende de tus permisos y de la ficha vinculada a tu
 
 ## Modos de marcación
 
-Ir a **Asistencias → Modos de Marcación** para ver los enlaces y códigos QR de cada modo.
+Ir a **Terminales y dispositivos → Modos de Marcación** para ver los enlaces y códigos QR de cada modo.
 
 ### Terminal compartida (kiosco)
 Un dispositivo fijo en la sucursal (tablet o PC). Todos los empleados marcan desde ese mismo equipo. No requiere que el empleado tenga cuenta en el sistema. El reconocimiento facial identifica automáticamente quién está marcando.
@@ -98,7 +101,7 @@ El empleado usa su propio dispositivo (celular o tablet). Puede marcar desde cua
 
 ## Gestión de Terminales
 
-Ir a **Asistencias → Terminales** para administrar los dispositivos físicos de marcación: crearlos, **vincularlos** al sistema (con un código que aprueba un administrador, o con un enlace de configuración), ver si están en línea, activarlos, desactivarlos o revocar su acceso.
+Ir a **Terminales y dispositivos → Terminales** para administrar los dispositivos físicos de marcación: crearlos, **vincularlos** al sistema (con un código que aprueba un administrador, o con un enlace de configuración), ver si están en línea, activarlos, desactivarlos o revocar su acceso.
 
 > El detalle completo —paso a paso de la vinculación, estados de conectividad, solicitudes de vinculación y solución de problemas— está en el capítulo **Terminales de Marcación**.
 
@@ -171,7 +174,7 @@ Cada empleado puede tener **un único dispositivo activo**. Si vincula uno nuevo
 
 ### Ver el historial de dispositivos
 
-Ir a **Asistencias → Dispositivos de Empleados** para ver todas las vinculaciones, pasadas y presentes, de todos los empleados. A diferencia de las Terminales, este historial es de **solo lectura por diseño**: los registros se crean automáticamente al vincularse, nunca a mano.
+Ir a **Terminales y dispositivos → Dispositivos de Empleados** para ver todas las vinculaciones, pasadas y presentes, de todos los empleados. A diferencia de las Terminales, este historial es de **solo lectura por diseño**: los registros se crean automáticamente al vincularse, nunca a mano.
 
 | Columna | Descripción |
 |---------|-------------|
@@ -188,7 +191,7 @@ Desde el detalle de un dispositivo se pueden completar a mano los datos que el n
 
 Si un empleado perdió su celular o cambió de dispositivo sin avisar, un administrador puede revocar el acceso manualmente:
 
-1. Ir a **Asistencias → Dispositivos de Empleados**
+1. Ir a **Terminales y dispositivos → Dispositivos de Empleados**
 2. Localizar el dispositivo activo del empleado
 3. Clic en **Revocar** (solo aparece con permiso para editar dispositivos de empleados)
 4. Confirmar
@@ -213,9 +216,9 @@ Para encontrar a quienes todavía no tienen rostro, ir a **Empleados** y filtrar
 
 **Opción B — Enlace de enrolamiento (el empleado captura):**
 
-1. Clic en **Generar enlace de enrolamiento** (o, en **Asistencias → Registro Facial**, el botón **Generar Enlace** con vigencia de 4, 24 o 72 horas). El enlace vence según el tiempo configurado en **Configuración General**
+1. Clic en **Generar enlace de enrolamiento** (o, en **Terminales y dispositivos → Registro Facial**, el botón **Generar Enlace** con vigencia de 4, 24 o 72 horas). El enlace vence según el tiempo configurado en **Configuración General**
 2. El empleado abre el enlace en su celular o PC con cámara y sigue la captura (el sistema toma varias muestras). Si su empresa cargó un aviso de privacidad, primero debe tildar **He leído y acepto el aviso de privacidad**: sin eso la cámara no arranca. El registro queda **Pendiente de aprobación**
-3. Ir a **Asistencias → Registro Facial**, buscar el registro, revisar la imagen y el score de calidad, y clic en **Aprobar** (o **Rechazar** si la calidad es insuficiente)
+3. Ir a **Terminales y dispositivos → Registro Facial**, buscar el registro, revisar la imagen y el score de calidad, y clic en **Aprobar** (o **Rechazar** si la calidad es insuficiente)
 4. Si el enlace venció o se perdió, usar **Ver Enlace** o **Regenerar Enlace** en esa misma lista
 
 Una vez aprobado, el terminal de la sucursal incorpora el rostro en su siguiente sincronización y el empleado puede marcar.
@@ -340,7 +343,7 @@ El radio sale, en este orden, del empleado, de la sucursal o de **Configuración
 **Qué pasa fuera del radio:** la marcación **se acepta igual** (así un GPS impreciso no bloquea a nadie) pero queda señalada. La comparación se hace en el servidor al sincronizar, por lo que funciona también si el celular marcó sin conexión.
 
 **Dónde se revisa:**
-- **Asistencias → Marcaciones**: columnas **Control de ubicación** (con la distancia en metros) y **Revisión de ubicación**, y el filtro **Control de ubicación**. Con permiso para editar marcaciones, la fila ofrece **Aprobar ubicación** o **Descartar ubicación**; queda registrado quién decidió y cuándo. Descartar no elimina la marcación: para corregirla usar **Corregir marcaciones** en la jornada. El detalle de la marcación (**Ver**) muestra el mapa, la distancia al punto de trabajo, el radio permitido, un enlace al punto y quién revisó la ubicación y cuándo (el punto y el radio son los vigentes hoy).
+- **Marcaciones** (buscar con **Ctrl+K**): columnas **Control de ubicación** (con la distancia en metros) y **Revisión de ubicación**, y el filtro **Control de ubicación**. Con permiso para editar marcaciones, la fila ofrece **Aprobar ubicación** o **Descartar ubicación**; queda registrado quién decidió y cuándo. Descartar no elimina la marcación: para corregirla usar **Corregir marcaciones** en la jornada. El detalle de la marcación (**Ver**) muestra el mapa, la distancia al punto de trabajo, el radio permitido, un enlace al punto y quién revisó la ubicación y cuándo (el punto y el radio son los vigentes hoy).
 - **Por resolver**: tarjeta **Marcaciones fuera de radio** con las que siguen sin revisar.
 
 > La ubicación es un dato personal: el aviso de privacidad que carga la empresa (**Empresas → Aviso de privacidad**) debe mencionarla. Se acepta al vincular el celular.
@@ -351,12 +354,12 @@ Si un empleado no puede marcar por problema técnico, olvido u otra razón, el a
 
 ### Crear una marcación desde el listado de marcaciones
 
-1. Ir a **Asistencias → Marcaciones**
+1. Abrir **Marcaciones** (no está en el menú: buscar «Marcaciones» con **Ctrl+K**)
 2. Clic en **Nueva marcación**
 3. Seleccionar **empleado**, **tipo de evento** (entrada, salida, etc.) y **fecha y hora**
 4. Guardar
 
-> **Ir a la jornada de una marcación:** en **Asistencias → Marcaciones**, el botón **Ver jornada** de cada fila abre el día de asistencia al que pertenece, donde se ven todas sus marcaciones juntas. Para corregir varias de una vez, usar **Corregir marcaciones** desde **Asistencias → Asistencias**. El botón solo aparece a quien puede ver las asistencias.
+> **Ir a la jornada de una marcación:** en **Marcaciones**, el botón **Ver jornada** de cada fila abre el día de asistencia al que pertenece, donde se ven todas sus marcaciones juntas. Para corregir varias de una vez, usar **Corregir marcaciones** desde **Asistencias → Asistencias**. El botón solo aparece a quien puede ver las asistencias.
 
 ### Crear una marcación desde el detalle del día
 
@@ -383,11 +386,13 @@ Desde la sección **Marcaciones** del detalle del día, clic en el ícono de eli
 
 > ⚠️ Eliminar una marcación puede afectar el cálculo del día. Después de eliminar, usar el botón **Recalcular** para actualizar los totales.
 
+> Una marcación **no se puede eliminar si el empleado ya tiene una nómina generada que incluye esa fecha**: el sistema avisa y no hace nada. Una jornada tampoco se elimina con nómina generada ni con decisiones de RR.HH. (aprobaciones de extras o tardanza, ajuste manual, doble turno aceptado o exclusión del cálculo): primero hay que revocarlas.
+
 ---
 
 ## Revisión de fallos de marcación
 
-Cuando un intento de marcación (terminal o dispositivo personal) no puede completarse — rostro no reconocido, empleado no encontrado, o un **conflicto de sincronización** al subir eventos capturados offline — el sistema **nunca lo descarta en silencio**: queda registrado para revisión en **Asistencias → Fallos de Marcación**.
+Cuando un intento de marcación (terminal o dispositivo personal) no puede completarse — rostro no reconocido, empleado no encontrado, o un **conflicto de sincronización** al subir eventos capturados offline — el sistema **nunca lo descarta en silencio**: queda registrado para revisión en **Terminales y dispositivos → Fallos de Marcación**.
 
 ### Tipos de fallo más comunes
 
@@ -404,7 +409,7 @@ Cuando un intento de marcación (terminal o dispositivo personal) no puede compl
 
 ### Revisar un fallo
 
-1. Ir a **Asistencias → Fallos de Marcación**. La lista abre en la pestaña **Para revisar** (conflictos de sincronización, secuencias inválidas y otros fallos que RR.HH. puede resolver). **Rostros no reconocidos** reúne los intentos donde el terminal no identificó a nadie o el rostro fue ambiguo: no hay empleado ni marcación que aprobar, y el botón **Descartar rostros no reconocidos** (arriba a la derecha) los descarta todos de una vez, con confirmación y sin tocar los de *Para revisar*. **Todos**, **Terminal** y **Móvil** muestran el historial por modo. La columna **Qué hacer** resume el paso siguiente de cada fallo (por ejemplo, *Aprobar si el empleado sí estuvo, o descartar*, o *Sin datos para aprobar: ver diagnóstico*). **Modo**, **Sucursal**, **Mensaje** e **IP** están ocultas por defecto y se activan desde el selector de columnas. El resumen de empleados con fallos recurrentes está al pie de la página
+1. Ir a **Terminales y dispositivos → Fallos de Marcación**. La lista abre en la pestaña **Para revisar** (conflictos de sincronización, secuencias inválidas y otros fallos que RR.HH. puede resolver). **Rostros no reconocidos** reúne los intentos donde el terminal no identificó a nadie o el rostro fue ambiguo: no hay empleado ni marcación que aprobar, y el botón **Descartar rostros no reconocidos** (arriba a la derecha) los descarta todos de una vez, con confirmación y sin tocar los de *Para revisar*. **Todos**, **Terminal** y **Móvil** muestran el historial por modo. La columna **Qué hacer** resume el paso siguiente de cada fallo (por ejemplo, *Aprobar si el empleado sí estuvo, o descartar*, o *Sin datos para aprobar: ver diagnóstico*). **Modo**, **Sucursal**, **Mensaje** e **IP** están ocultas por defecto y se activan desde el selector de columnas. El resumen de empleados con fallos recurrentes está al pie de la página
 2. Clic en un registro para ver el detalle completo: empleado (si se pudo identificar), sucursal, mensaje de error, IP, coordenadas GPS y metadatos adicionales
 3. Usar el botón **Diagnóstico** para ver una explicación en lenguaje simple de qué pudo haber causado el fallo
 
@@ -444,6 +449,18 @@ Cuando el conflicto ya no aplica — por ejemplo, la marcación real se cargó m
 4. Confirmar
 
 > Descartar es una acción irreversible — no tiene "deshacer". Usarla solo cuando el fallo ya no requiere ninguna acción.
+
+### Descarte automático del ruido
+
+Todos los días a las 05:45 el sistema descarta solo los fallos de **conflicto de secuencia** con más de 24 horas que ya no piden ninguna acción, porque la marcación real de la persona quedó registrada:
+
+| Motivo | Ejemplo |
+|--------|---------|
+| Empleado inactivo | Marcación de alguien que ya no trabaja |
+| La marcación ya estaba registrada | Doble toque de **Salida**, o una salida que RR.HH. ya cargó a mano |
+| Otra marcación del mismo momento ya quedó registrada | Tocó **Entrada** al irse y la **Salida** quedó un minuto después |
+
+Un fallo de **salida sin entrada** con el día vacío **no** se descarta: necesita que RR.HH. decida la hora de entrada. El fallo descartado queda en el listado con estado **Descartado** y una nota que dice el motivo; no se borra ni se toca ninguna marcación. Soporte puede simular o correr el descarte a mano con `attendance:dismiss-noise-failures --dry-run`.
 
 ### Filtros disponibles
 
@@ -490,6 +507,7 @@ El listado abre en **Requieren atención**: lo que RR.HH. tiene que resolver. Ca
 | **Tardanza** | Minutos de retraso respecto al horario esperado |
 | **Horas trabajadas** | Total de horas marcadas en el día |
 | **Hrs Extra** | Horas extras calculadas (en amarillo si hay) |
+| **Motivo de horas extra** | Por qué se quedó, según lo que eligió al marcar la salida; **Sin motivo** si no eligió. Oculta por defecto; se activa desde el selector de columnas |
 | **Pendiente** | Qué falta resolver en el día: **Sin salida**, **Tardanza por aprobar** y/o **Extras por aprobar**. Si no falta nada muestra **Al día** |
 
 Las columnas de tardanza, horas extra y pendiente se muestran por defecto. **Sucursal** y **Horas trabajadas** quedan ocultas para que los botones de cada fila entren en pantalla; se activan desde el selector de columnas de la tabla.
@@ -550,6 +568,7 @@ Desde el encabezado del listado de asistencias están disponibles:
 
 - **Empleado** — buscar por nombre, apellido o CI; selección múltiple. El buscador de la tabla también encuentra por nombre completo (por ejemplo, «Gissela Piris») y por cédula
 - **Sucursal** — selección múltiple
+- **Motivo de horas extra** — jornadas con horas extra por motivo, o **Sin motivo**
 - **Rango de fechas** — acceso rápido (hoy, esta semana, quincena, mes) o fechas manuales
 
 ---
@@ -593,7 +612,7 @@ Clic en cualquier fila de la tabla para abrir el detalle completo del día. Desd
 - **Empleado** — nombre, CI, empresa, sucursal, cargo y departamento
 - **Estado** — del día y del cálculo (calculado / pendiente)
 - **Tiempos** — entrada y salida esperada vs. marcada, minutos de tardanza y salida anticipada
-- **Horas** — esperadas, trabajadas, netas (sin descanso) y extras (diurnas y nocturnas)
+- **Horas** — esperadas, trabajadas, netas (sin descanso) y extras (diurnas y nocturnas), con el motivo de las horas extra
 - **Marcaciones** — tabla con todos los eventos del día (hora, tipo, origen)
 
 ### Acciones disponibles desde el detalle
@@ -687,6 +706,80 @@ Los multiplicadores exactos se definen en **Configuración → Ajustes de Nómin
 
 ---
 
+## Quién puede hacer horas extra
+
+El campo **Horas extra** tiene tres valores: **Heredar**, **Sí, autorizadas** y **No autorizadas**. Se define en cinco niveles y gana el más específico, igual que la marcación desde el celular:
+
+1. La ficha del **empleado** (sección **Asignación Laboral**).
+2. El **cargo** (**Organización → Cargos**), según el contrato vigente.
+3. La **sucursal** (sección **Marcación desde el celular**).
+4. La **empresa** (sección **Horas extra**).
+5. **Configuración → Horas extra → Autorizar horas extra por defecto** (activado de fábrica).
+
+Las horas extra de quien **no está autorizado** se **registran igual** (la marcación es un hecho), pero la jornada queda marcada como **No autorizadas**: no figura en **Por resolver** ni en **Requieren atención**, y la aprobación por rango y la masiva la omiten (el aviso indica cuántas). Para verlas, usar el filtro **Horas extra no autorizadas** de la tabla de Asistencias. RR.HH. puede aprobar una a una con **Aprobar**: el modal lo advierte y la aprobación vale solo para esa jornada.
+
+> El permiso rige para las jornadas que se calculen desde que se define; las ya calculadas conservan su estado hasta recalcularlas (**Recalcular**).
+
+## Motivo de las horas extra
+
+Cuando alguien marca una **salida** y ya pasó la hora de salida de su horario más la **tolerancia de horas extra** (**Configuración → Horas extra**), el **terminal** y el **celular** piden el motivo antes de registrar la salida. Quien sale a su hora no ve nada nuevo.
+
+Los motivos de fábrica son **Cierre de caja**, **Cubrir a un compañero**, **Pedido del jefe**, **Trabajo pendiente** y **Otro**. Se pueden agregar, renombrar, reordenar y desactivar en **Configuración → Horas extra → Motivos disponibles**.
+
+- **No bloquea la salida** (salvo que se active **Motivo obligatorio**). Si la persona no elige en unos segundos (hay una cuenta regresiva, 20 s de fábrica), la salida se registra igual **sin motivo** y RR.HH. la ve como **Sin motivo**. Con **Motivo obligatorio** encendido el selector no vence y no se registra la salida hasta elegir uno.
+- Funciona **sin conexión**: la lista y la tolerancia llegan con el último latido del dispositivo, y la hora de salida esperada es la que ya se consultó ese día. Sin alguna de ellas no se pregunta.
+- El motivo queda en la marcación de salida y en la jornada. Se ve en el modal de **Aprobar** horas extra, en el detalle del día (**Motivo de las Horas Extra**), en la columna **Motivo de horas extra** de la tabla de Asistencias (oculta por defecto, se activa desde el selector de columnas), y en el Excel y el PDF del reporte **Horas Extras y Tardanzas** (**Motivo HE**).
+- En **Asistencias** el filtro **Motivo de horas extra** permite ver, por ejemplo, todas las jornadas por **Pedido del jefe** o las que quedaron **Sin motivo**.
+- No cambia la aprobación ni el pago: es información para decidir. Los motivos desactivados siguen mostrándose en las marcaciones que ya los tenían.
+
+## Pedido previo de horas extra
+
+Las horas extra se pueden **autorizar de antemano** con un pedido. Lo piden el jefe directo (desde **Mi equipo → Pedir horas extra**), RR.HH. (**Asistencias → Pedidos de horas extra → Pedir horas extra**) o el propio empleado desde el celular (ver **Pedido del empleado desde el celular**).
+
+| Campo | Qué es |
+|-------|--------|
+| **Empleado** | Un jefe elige entre las personas de su equipo; RR.HH. entre todos los activos |
+| **Desde / Hasta (fecha)** | Una sola fecha es un día; el pedido puede cubrir hasta 32 días |
+| **Horas máximas por día** | Entre 0,25 y el límite legal diario (**Configuración → Horas extra**) |
+| **Hora desde / hasta** (opcional) | Ventana horaria: si se indica, las horas extra se aprueban solas solo si la salida no pasa de la hora «hasta» (más la tolerancia) |
+| **Motivo** y **Detalle** | El motivo es de la lista de **Horas extra** en Configuración |
+
+**Ciclo de vida:**
+
+| Estado | Significado |
+|--------|-------------|
+| **Pendiente del jefe** | Espera la aprobación del superior directo |
+| **Pendiente de RR.HH.** | Lo pidió un jefe (su pedido es su aprobación) o ya lo aprobó el jefe; falta la aprobación final |
+| **Aprobado** | Vigente. Lo que pide RR.HH. queda aprobado de una vez |
+| **Rechazado** | Con el motivo del rechazo; se avisa a quien lo pidió |
+| **Cancelado** | Anulado por quien lo pidió o por RR.HH. mientras nadie lo usó |
+| **Vencido** | Seguía pendiente cuando pasó su última fecha (se marca solo, a las 00:10) |
+
+- Si el empleado no tiene superior («Reporta a») o el que pide es el propio jefe, decide solo RR.HH.
+- **Aprobación automática:** con **Configuración → Horas extra → Aprobación automática hasta** (por ejemplo 2 horas por día), un pedido de hasta ese tope queda **aprobado** apenas lo aprueba el jefe (o lo pide el jefe), sin pasar por RR.HH.; el detalle del pedido lo indica en **Aprobación automática**. Por encima del tope sigue el camino normal.
+- **Anticipación mínima:** se configura en **Configuración → Horas extra → Pedido previo** (0 = se puede pedir hasta el mismo día). **Solo RR.HH. puede cargar pedidos de fechas pasadas** para regularizar.
+- No puede haber dos pedidos pendientes o aprobados que se superpongan para la misma persona.
+- Un pedido ya aplicado a una jornada **no se puede cancelar**.
+
+### Pedido del empleado desde el celular
+
+En `/marcar` el menú tiene **Pedir horas extra** (solo con conexión): fecha, horas estimadas, motivo y un detalle opcional, y debajo la lista de **Mis pedidos** con su estado. El pedido queda **Pendiente del jefe** (el superior directo que tenga usuario en el panel) o, sin jefe, **Pendiente de RR.HH.**
+
+- **Aviso al jefe:** recibe una notificación inmediata y el pedido aparece en **Mi equipo → Pedidos de horas extra**, donde lo aprueba o rechaza. También figura en el resumen diario de **Solicitudes pendientes de aprobar**.
+- **Escalado:** si **Configuración → Horas extra → Escalar a RR.HH. si el jefe no responde en** tiene horas, el pedido que el jefe no resolvió en ese plazo pasa a **Pendiente de RR.HH.** (se controla cada hora) y se avisa a RR.HH.; el detalle muestra **Escalado a RR.HH.**
+- **Regularización:** al marcar una **salida con horas extra**, si ese día no hay un pedido aprobado, al cerrar la confirmación el celular ofrece **pedir que se aprueben** esas horas. Es un pedido por las horas extra de **hoy** (no exige anticipación) y figura como **Regularización** en el detalle.
+- El empleado ve el resultado (con el motivo si lo rechazan) en **Mis pedidos**.
+
+**Efecto sobre la jornada:** cuando se calcula una jornada con horas extra y existe un pedido **aprobado** que cubre esa fecha, la jornada queda **autorizada** y, si las horas extra no pasan del tope pedido (ni de la ventana horaria ni de los límites legales), se **aprueban solas** para la nómina. Lo que excede el tope queda en **Por resolver** para decidirlo a mano. Esto ocurre la primera vez que se calcula la jornada con el pedido; si RR.HH. revoca después la aprobación, un recálculo no la vuelve a aprobar.
+
+**Exigir pedido previo:** en la ficha del empleado, el cargo, la sucursal o la empresa (**Heredar / Sí / No**, igual que el permiso de horas extra) y, por defecto, en **Configuración → Horas extra**. Con «Sí», las horas extra de quien **no tiene un pedido aprobado** que cubra el día se registran igual pero quedan **no autorizadas** (como en **Quién puede hacer horas extra**); RR.HH. puede aprobarlas una a una. Rige para las jornadas que se calculen desde que se define.
+
+### Avisos de horas extra acumuladas
+
+Con **Tope semanal** y **Tope mensual** en **Configuración → Horas extra → Avisos de acumulación**, cada día a las 08:20 se avisa a **RR.HH.** (todas las personas) y a cada **jefe** (su equipo) de quienes superaron esas horas extra en la semana en curso (lunes a hoy) o el mes en curso. Cuentan las horas registradas, aprobadas o no, salvo las descartadas o aceptadas como turno normal. No se repite mientras el aviso anterior siga sin leer. Con 0 el aviso está apagado.
+
+Los pedidos que esperan a RR.HH. figuran en la pestaña **Pendientes de RR.HH.** (con insignia en el menú) y en el resumen diario de **Solicitudes pendientes de aprobar**.
+
 ## Aprobación de horas extras
 
 Las horas extras deben ser aprobadas para incluirse en el cálculo de la nómina. Las horas registradas pero no aprobadas no generan percepción adicional.
@@ -696,6 +789,7 @@ Las horas extras deben ser aprobadas para incluirse en el cálculo de la nómina
 En la tabla **Asistencias → Asistencias**, cuando un registro tiene horas extras calculadas, aparece el botón **Aprobar** en la fila. Hacer clic muestra un modal con:
 
 - Total de horas extras y desglose (diurnas / nocturnas) con el porcentaje correspondiente
+- El **motivo** que eligió el empleado al marcar la salida (o *sin motivo*)
 - Total acumulado de la semana vs. el límite legal semanal
 - Aviso si se excede el límite diario (Art. 202 CLT)
 

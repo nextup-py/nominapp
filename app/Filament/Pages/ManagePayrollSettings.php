@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\UsesNavigationLayout;
 use App\Settings\PayrollSettings;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Grid;
@@ -14,6 +15,8 @@ use Filament\Pages\SettingsPage;
 
 class ManagePayrollSettings extends SettingsPage
 {
+    use UsesNavigationLayout;
+
     /** Acceso restringido por permiso (las páginas de Filament no consultan la policy por sí solas). */
     public static function canAccess(): bool
     {
@@ -128,82 +131,6 @@ class ManagePayrollSettings extends SettingsPage
                                     ->required()
                                     ->suffix('hrs')
                                     ->helperText('Default: 7.5 hrs (Art. 197)'),
-                            ]),
-                    ]),
-
-                // Sección para configuración de horas de trabajo en días feriados
-                Section::make('Multiplicadores de Horas Extra')
-                    ->description('Factores de cálculo según Código del Trabajo (Art. 234)')
-                    ->icon('heroicon-o-clock')
-                    ->schema([
-                        Grid::make(2)
-                            ->schema([
-                                TextInput::make('overtime_multiplier_diurno')
-                                    ->label('HE Diurnas')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(10)
-                                    ->step(0.1)
-                                    ->required()
-                                    ->suffix('x')
-                                    ->helperText('50% recargo sobre hora diurna → 1.5x'),
-
-                                TextInput::make('overtime_multiplier_nocturno')
-                                    ->label('HE Nocturnas (día regular)')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(10)
-                                    ->step(0.1)
-                                    ->required()
-                                    ->suffix('x')
-                                    ->helperText('1.30 × 2.0 sobre base diurna → 2.6x'),
-
-                                TextInput::make('overtime_multiplier_holiday')
-                                    ->label('HE Diurnas Feriado/Domingo')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(10)
-                                    ->step(0.1)
-                                    ->required()
-                                    ->suffix('x')
-                                    ->helperText('100% recargo sobre hora diurna → 2.0x'),
-
-                                TextInput::make('overtime_multiplier_nocturno_holiday')
-                                    ->label('HE Nocturnas Feriado/Domingo')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(10)
-                                    ->step(0.1)
-                                    ->required()
-                                    ->suffix('x')
-                                    ->helperText('1.30 × 2.0 sobre base diurna → 2.6x'),
-                            ]),
-                    ]),
-
-                // Sección para configuración de límites de horas extra
-                Section::make('Límites de Horas Extra')
-                    ->description('Límites legales de horas extraordinarias (Art. 202 CLT)')
-                    ->icon('heroicon-o-exclamation-triangle')
-                    ->schema([
-                        Grid::make(2)
-                            ->schema([
-                                TextInput::make('overtime_max_daily_hours')
-                                    ->label('Máximo horas extra por día')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(24)
-                                    ->required()
-                                    ->suffix('hrs')
-                                    ->helperText('Límite legal: 3 hrs/día (Art. 202)'),
-
-                                TextInput::make('overtime_max_weekly_hours')
-                                    ->label('Máximo horas extra por semana')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(168)
-                                    ->required()
-                                    ->suffix('hrs')
-                                    ->helperText('Límite legal: 9 hrs/semana (Art. 202)'),
                             ]),
                     ]),
 

@@ -45,7 +45,7 @@ class TerminalPairingService
      * Si el terminal todavía tiene un acceso vigente en el servidor, el dispositivo perdió su copia local (datos
      * borrados, ventana privada, otro perfil): se registra `link_lost` en la bitácora y se avisa por la campanita.
      *
-     * @param  array{device_id?: string, reason?: string, had_marker?: bool, storage_available?: bool, storage_persisted?: bool|null, storage_quota_mb?: int|null}  $context  Motivo y estado del almacenamiento que informa el dispositivo (opcional).
+     * @param  array{device_id?: string, reason?: string, had_marker?: bool, storage_available?: bool, storage_persisted?: bool|null, storage_quota_mb?: int|null, pending_events?: int|null}  $context  Motivo y estado del almacenamiento que informa el dispositivo (opcional).
      * @return array{request: TerminalPairingRequest, poll_secret: string}
      */
     public function request(Terminal $terminal, ?string $ip, ?string $userAgent, ?string $deviceModelHint, array $context = []): array
@@ -76,6 +76,7 @@ class TerminalPairingService
                 'replaces_active_device' => $locked->hasActiveSyncToken(),
                 'device_id' => $deviceId,
                 'same_device' => $sameDevice,
+                'pending_events' => $context['pending_events'] ?? null,
                 'expires_at' => now()->addMinutes(TerminalPairingRequest::TTL_MINUTES),
             ]);
 
@@ -87,6 +88,7 @@ class TerminalPairingService
                 'replaces_active_device' => $request->replaces_active_device,
                 'device_id' => $deviceId ? substr($deviceId, 0, 8) : null,
                 'same_device' => $sameDevice,
+                'pending_events' => $request->pending_events ?: null,
                 'linked_elsewhere' => $elsewhere ? ['terminal_id' => $elsewhere->id, 'name' => $elsewhere->name] : null,
             ]);
 
@@ -145,6 +147,7 @@ class TerminalPairingService
             'storage_available' => $context['storage_available'] ?? null,
             'storage_persisted' => $context['storage_persisted'] ?? null,
             'storage_quota_mb' => $context['storage_quota_mb'] ?? null,
+            'pending_events' => ($context['pending_events'] ?? 0) ?: null,
             'seconds_since_heartbeat' => $terminal->last_heartbeat_at ? (int) $terminal->last_heartbeat_at->diffInSeconds(now(), true) : null,
         ], fn ($value) => $value !== null));
 

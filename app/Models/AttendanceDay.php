@@ -21,6 +21,10 @@ class AttendanceDay extends Model implements Auditable
     protected array $auditInclude = [
         'status',
         'overtime_approved',
+        'overtime_unauthorized',
+        'overtime_request_id',
+        'special_day_id',
+        'overtime_reason',
         'second_shift_regular',
         'excluded_from_calculation',
         'exclusion_reason',
@@ -35,6 +39,7 @@ class AttendanceDay extends Model implements Auditable
 
     protected $fillable = [
         'employee_id',
+        'special_day_id',
         'date',
         'status',
         'total_hours',
@@ -58,6 +63,7 @@ class AttendanceDay extends Model implements Auditable
         'is_holiday',
         'manual_adjustment',
         'overtime_approved',
+        'overtime_reason',
         'second_shift_regular',
         'excluded_from_calculation',
         'exclusion_reason',
@@ -89,6 +95,7 @@ class AttendanceDay extends Model implements Auditable
         'is_holiday' => 'boolean',
         'manual_adjustment' => 'boolean',
         'overtime_approved' => 'boolean',
+        'overtime_unauthorized' => 'boolean',
         'second_shift_regular' => 'boolean',
         'excluded_from_calculation' => 'boolean',
         'overtime_limit_exceeded' => 'boolean',
@@ -104,6 +111,18 @@ class AttendanceDay extends Model implements Auditable
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /** @return BelongsTo<OvertimeRequest, $this> Pedido previo de horas extra aplicado a la jornada. */
+    public function overtimeRequest(): BelongsTo
+    {
+        return $this->belongsTo(OvertimeRequest::class);
+    }
+
+    /** Día especial (temporal, lluvia) que justificó la llegada tarde de esta jornada. */
+    public function specialDay(): BelongsTo
+    {
+        return $this->belongsTo(SpecialDay::class);
     }
 
     public function events(): HasMany
@@ -250,7 +269,7 @@ class AttendanceDay extends Model implements Auditable
     public const PENDING_TARDINESS_SQL = 'attendance_days.late_minutes > 0 and coalesce(attendance_days.tardiness_deduction_approved, 0) = 0 and attendance_days.tardiness_dismissed_at is null';
 
     /** Condición SQL de horas extra sin aprobar (un doble turno aceptado como jornada normal no cuenta). */
-    public const PENDING_OVERTIME_SQL = 'attendance_days.extra_hours > 0 and coalesce(attendance_days.overtime_approved, 0) = 0 and coalesce(attendance_days.second_shift_regular, 0) = 0 and attendance_days.overtime_dismissed_at is null';
+    public const PENDING_OVERTIME_SQL = 'attendance_days.extra_hours > 0 and coalesce(attendance_days.overtime_approved, 0) = 0 and coalesce(attendance_days.overtime_unauthorized, 0) = 0 and coalesce(attendance_days.second_shift_regular, 0) = 0 and attendance_days.overtime_dismissed_at is null';
 
     /**
      * Condición SQL de jornada calculada con marcaciones pero sin horario esperado ese día: el empleado no
@@ -309,6 +328,19 @@ class AttendanceDay extends Model implements Auditable
                 ->orWhereRaw(self::PENDING_TARDINESS_SQL)
                 ->orWhereRaw(self::PENDING_OVERTIME_SQL)
                 ->orWhereRaw(self::NO_EXPECTED_SHIFT_SQL));
+    }
+
+    /**
+     * Guarda en la jornada el motivo que el empleado eligió al marcar una salida. Solo pisa un motivo anterior con otro
+     * válido (una salida sin motivo —se venció la espera— no borra el que ya había) y no dispara observers.
+     */
+    public function rememberOvertimeReason(?string $reason): void
+    {
+        if ($reason === null || $this->overtime_reason === $reason) {
+            return;
+        }
+
+        $this->forceFill(['overtime_reason' => $reason])->saveQuietly();
     }
 
     /** Primer día (inclusive, `Y-m-d`) que considera "Requieren atención". */
@@ -405,7 +437,7 @@ class AttendanceDay extends Model implements Auditable
             $reasons[] = 'Tardanza por aprobar';
         }
 
-        if ((float) $this->extra_hours > 0 && ! $this->overtime_approved && ! $this->second_shift_regular && ! $this->overtime_dismissed_at) {
+        if ((float) $this->extra_hours > 0 && ! $this->overtime_approved && ! $this->overtime_unauthorized && ! $this->second_shift_regular && ! $this->overtime_dismissed_at) {
             $reasons[] = 'Extras por aprobar';
         }
 
@@ -580,6 +612,41 @@ class AttendanceDay extends Model implements Auditable
             'last' => $todayLast ?? ($overnightOpen ? $yesterdayLast : null),
             'allowed' => $allowed,
         ];
+    }
+
+    /** Red de seguridad: lo que ya alimentó una nómina o una decisión de RR.HH. no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (AttendanceDay $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /** Indica si el empleado tiene una nómina generada cuyo período incluye la fecha de la jornada. */
+    public function isCoveredByPayroll(): bool
+    {
+        return Payroll::query()
+            ->where('employee_id', $this->employee_id)
+            ->whereHas('period', fn ($query) => $query
+                ->whereDate('start_date', '<=', $this->date)
+                ->whereDate('end_date', '>=', $this->date))
+            ->exists();
+    }
+
+    /** Motivo por el que no se puede eliminar la jornada, o null si se puede. */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->isCoveredByPayroll()) {
+            return 'El empleado ya tiene una nómina generada que incluye esta fecha: la asistencia no se puede eliminar.';
+        }
+
+        if ($this->hasProtectedDecisions()) {
+            return 'Tiene decisiones de RR.HH. (aprobaciones, ajuste manual, doble turno o exclusión): revocarlas antes de eliminar.';
+        }
+
+        return null;
     }
 
     /**
@@ -815,6 +882,7 @@ class AttendanceDay extends Model implements Auditable
         $fieldLabels = [
             'status' => 'Estado',
             'overtime_approved' => 'HE aprobadas',
+            'overtime_unauthorized' => 'HE no autorizadas',
             'second_shift_regular' => 'Doble turno como jornada normal',
             'excluded_from_calculation' => 'Excluida del cálculo',
             'exclusion_reason' => 'Motivo de exclusión',
@@ -844,7 +912,7 @@ class AttendanceDay extends Model implements Auditable
         }
 
         return match ($key) {
-            'overtime_approved', 'second_shift_regular', 'excluded_from_calculation', 'tardiness_deduction_approved', 'manual_adjustment' => $value ? 'Sí' : 'No',
+            'overtime_approved', 'overtime_unauthorized', 'second_shift_regular', 'excluded_from_calculation', 'tardiness_deduction_approved', 'manual_adjustment' => $value ? 'Sí' : 'No',
             'extra_hours_diurnas', 'extra_hours_nocturnas' => number_format((float) $value, 2).' hrs',
             'status' => self::getStatusLabel((string) $value),
             'notes' => Str::limit((string) $value, 120),

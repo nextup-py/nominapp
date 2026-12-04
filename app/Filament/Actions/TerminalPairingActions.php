@@ -133,6 +133,10 @@ class TerminalPairingActions
             $lines[] = '<strong>Atención: este equipo ya funciona como otro terminal:</strong> «'.e($elsewhere->name).'»'.($elsewhere->branch ? ' ('.e($elsewhere->branch->name).')' : '').'. Si se aprueba acá, «'.e($elsewhere->name).'» se queda sin equipo y se verá desconectado. Pedir a quien lo usa que abra el enlace de ese terminal.';
         }
 
+        if ($record->pending_events > 0) {
+            $lines[] = '<strong>Este equipo tiene '.(int) $record->pending_events.' marcación(es) guardada(s) sin enviar.</strong> Se envían solas al aprobar este código si es el mismo equipo y no se limpian sus datos. No usar "Usar este equipo en este terminal" ni borrar los datos del navegador antes.';
+        }
+
         if ($record->replaces_active_device) {
             $lines[] = '<strong>Dispositivo vinculado hoy:</strong> '.e($terminal->currentDeviceSummary());
             $lines[] = match ($record->same_device) {

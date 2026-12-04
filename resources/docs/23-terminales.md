@@ -24,7 +24,7 @@ Un **terminal** es el dispositivo fijo de una sucursal (tablet o PC) desde el qu
 
 ## Crear un terminal
 
-Ir a **Asistencias → Terminales**.
+Ir a **Terminales y dispositivos → Terminales**.
 
 ![Listado de terminales](/docs-images/23-terminales-listado.png)
 
@@ -75,7 +75,7 @@ No hace falta generar ni enviar enlaces: el propio dispositivo muestra un códig
 
 ### En el panel
 
-1. Ir a **Asistencias → Solicitudes de vinculación**. El menú muestra un contador con las pendientes y a los usuarios con permiso les llega una notificación en la campanita.
+1. Ir a **Terminales y dispositivos → Solicitudes de vinculación**. El menú muestra un contador con las pendientes y a los usuarios con permiso les llega una notificación en la campanita.
 2. Ubicar la solicitud del terminal (nombre, sucursal, modelo e IP del dispositivo) y hacer clic en **Aprobar**.
 3. Escribir el código **tal como se ve en la pantalla del dispositivo** y confirmar con **Sí, aprobar**.
 
@@ -101,7 +101,7 @@ Cuando el equipo que pide el código **ya funciona como otro terminal** (por eje
 
 ## Bandeja de solicitudes de vinculación
 
-Ir a **Asistencias → Solicitudes de vinculación** para ver todas las solicitudes de todos los terminales. La tabla se actualiza sola cada 15 segundos.
+Ir a **Terminales y dispositivos → Solicitudes de vinculación** para ver todas las solicitudes de todos los terminales. La tabla se actualiza sola cada 15 segundos.
 
 ![Solicitudes de vinculación](/docs-images/23-solicitudes-vinculacion.png)
 
@@ -221,7 +221,7 @@ Complementa a la conectividad: un terminal puede verse **En línea** y tener mar
 |--------|-------------|
 | **Sin pendientes** | Todas las marcaciones se enviaron |
 | **Con pendientes** | Hay marcaciones guardadas en el dispositivo esperando conexión |
-| **Con conflictos** | Alguna marcación hecha sin conexión fue rechazada al sincronizar por un motivo de formato o de empleado. Revisar en **Asistencias → Fallos de Marcación**. Las que el servidor rechaza porque la secuencia ya no es válida (por ejemplo, un segundo «Inicio descanso» guardado por otro equipo) **no** quedan contadas acá: el terminal las quita de su cola apenas el servidor las registra, y RR.HH. las resuelve en **Fallos de Marcación** |
+| **Con conflictos** | Alguna marcación hecha sin conexión fue rechazada al sincronizar por un motivo de formato o de empleado. Revisar en **Terminales y dispositivos → Fallos de Marcación**. Las que el servidor rechaza porque la secuencia ya no es válida (por ejemplo, un segundo «Inicio descanso» guardado por otro equipo) **no** quedan contadas acá: el terminal las quita de su cola apenas el servidor las registra, y RR.HH. las resuelve en **Fallos de Marcación** |
 
 ### Estado del dispositivo
 
@@ -313,6 +313,7 @@ La pestaña **Bitácora** del detalle es de solo lectura y lista, de lo más nue
 | **El dispositivo perdió el vínculo** | El servidor todavía tenía el acceso vigente y el terminal, sin latir hace más de 3 minutos, pidió vincularse de nuevo: el navegador perdió su copia local. El detalle indica el motivo informado, si el navegador no conserva datos y hace cuánto fue el último latido. Se registra una vez cada 30 minutos por terminal |
 | **Dispositivo reemplazado** | Un dispositivo nuevo se vinculó sobre uno que ya tenía acceso. El detalle indica la IP del dispositivo anterior y si estaba en línea |
 | **Dos equipos usan el mismo terminal** | Dos equipos distintos pidieron vincularse al mismo terminal en 24 horas. El detalle indica cuántos |
+| **Marcaciones en conflicto** | El terminal acumuló 5 o más marcaciones rechazadas por conflicto de sincronización en el día. El detalle indica cuántas y la fecha. Se registra una vez por terminal y por día |
 | **Sigue sin conexión** | Recordatorio, a las 4 horas del primer aviso, de que el terminal sigue caído |
 | **Sin conexión** / **Reconectado** | El sistema detectó que pasó a Desconectado o que volvió a reportar |
 | **Quedó sin vincular** | Un terminal vinculado perdió su acceso |
@@ -353,6 +354,7 @@ Cada minuto el sistema revisa los terminales activos y avisa por la **campanita*
 | **Reloj del terminal desajustado** | El reloj del dispositivo difiere del servidor por más del valor tolerado en tres reportes seguidos. Activar la fecha y hora automáticas del dispositivo |
 | **Terminal en una pestaña del navegador** | El terminal en línea, dentro de su horario de vigilancia, lleva más de 2 horas abierto en una pestaña del navegador, sin instalar como app ni en modo kiosko: puede quedar oculto o suspenderse. Instalarlo o usar el modo kiosko (ver **Modo kiosko en Windows**) |
 | **Pestaña del terminal oculta** | La pestaña del terminal lleva más de 2 horas oculta o minimizada: el navegador la frena y suelta el bloqueo de pantalla. Dejarlo a la vista o usar el modo kiosko |
+| **Terminal con marcaciones en conflicto** | Un terminal acumuló **5 o más marcaciones rechazadas por conflicto de sincronización** en el día (se revisa cada hora, de 07:00 a 21:00). Suele indicar un equipo con la cola de marcaciones desordenada o dos equipos usando el mismo terminal. Un aviso por terminal y por día; el detalle de cada fallo está en **Fallos de marcación** |
 | **Terminales con poca disponibilidad** | Resumen semanal (lunes) de los terminales que estuvieron en línea menos del mínimo durante la semana anterior, con su porcentaje y sus cortes. Ver *Confiabilidad* |
 
 Los umbrales de la cola atascada, la batería baja y el desfase de reloj tolerado se editan en **Configuración General → Terminales de Marcación**. Los terminales **inactivos** no se evalúan, y al aplicar esta función por primera vez el sistema solo toma una foto del estado actual, sin avisar de lo que ya estaba así. Que la cola se normalice o que la batería se recupere queda en la **Bitácora**, sin notificación.
@@ -490,7 +492,7 @@ Para una PC que se usa **solo como terminal**, lo más estable es abrirlo en **m
 
 1. Copiarlo a la PC del terminal (por ejemplo, al Escritorio).
 2. Clic derecho en el botón de Inicio y abrir **Windows PowerShell (Administrador)** (o **Terminal (Administrador)**). Sin permisos de administrador el script igual crea los accesos directos, pero no cambia la energía.
-3. Ejecutar el script con la **URL de acceso** del terminal (**Asistencias → Terminales**, detalle del terminal), por ejemplo:
+3. Ejecutar el script con la **URL de acceso** del terminal (**Terminales y dispositivos → Terminales**, detalle del terminal), por ejemplo:
    `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\Configurar-Terminal.ps1" -Url https://su-dominio/terminal/CODIGO -Launch`
 4. Permitir la cámara la primera vez que se abra el terminal.
 5. Verificar en el panel: **Pantalla encendida: Activa**, **Modo** y el estado **En línea**.
@@ -529,6 +531,8 @@ En el detalle del terminal aparece la sección **Recomendaciones** cuando el úl
 
 **Equipo que también se usa para otra cosa:** un celular de ventas, por ejemplo, puede ser terminal sin ser exclusivo. Lo que importa es que esté **enchufado**, con la **pantalla encendida** y con **esta app visible** cuando alguien tenga que marcar. Si queda desenchufado, el propio terminal lo indica en reposo, en el cartel **Cómo dejar el equipo** (**Este equipo no está enchufado…**), y nunca impide marcar. Con la **batería baja** (por debajo del porcentaje de **Configuración General**, el mismo que usa el panel) el aviso es más fuerte: un cartel bajo el encabezado, visible también mientras alguien se identifica, que dice **Batería baja (N%). Avise a la encargada para enchufar el equipo.** El botón **Entendido** lo oculta solo 5 minutos y vuelve a aparecer; con la batería en **10 % o menos** el cartel se vuelve rojo, dice que está por apagarse y no se puede ocultar. Tampoco impide marcar.
 
+**Marcaciones que no se pueden enviar:** si el terminal tiene marcaciones guardadas solo en el equipo y lleva más de 15 minutos sin lograr sincronizar (sin internet, vínculo perdido u otro equipo que se quedó con el terminal), aparece un cartel **rojo** bajo el encabezado, en cualquier pantalla: **N marcaciones están guardadas solo en este equipo y no se pudieron enviar**. Se puede seguir marcando, pero hay que avisar a soporte de inmediato y no apagar ni limpiar el equipo. El cartel no se puede ocultar y desaparece solo cuando las marcaciones se envían.
+
 ---
 
 ## Qué se ve en el dispositivo
@@ -544,7 +548,7 @@ En el detalle del terminal aparece la sección **Recomendaciones** cuando el úl
 | **Reposo** | Terminal listo; se activa al detectar a una persona o al tocar la pantalla |
 | **Identificación** | La cámara ocupa casi toda la pantalla (en tablet vertical, horizontal, celular y monitor) con el óvalo guía. Se ve la **imagen completa** de la cámara, sin recortar: en un monitor ancho y bajo pueden quedar franjas negras a los lados; el estado ("Posicione su rostro dentro del óvalo…", "Acérquese un poco más…") aparece superpuesto abajo y el borde cambia de color según el resultado |
 | **Selección de tipo** | Botones grandes de **Entrada**, **Inicio descanso**, **Fin descanso** y **Salida**, pensados para tocar con el dedo |
-| **¿Entrada o salida?** | Es la misma pantalla de selección, con solo **Entrada** y **Salida**. Aparece cuando el empleado todavía no tiene marcaciones ese día y la hora actual está más cerca del fin de su turno que de su inicio (por ejemplo, a las 16:59 con turno de 08:00 a 17:00): casi seguro olvidó marcar al llegar. Quien llega tarde de verdad elige **Entrada**. Si elige **Salida**, el terminal muestra una pantalla naranja *Salida enviada a revisión* con el aviso *Hoy no tiene una entrada registrada. Su salida quedó guardada y RR.HH. la revisará*, y la salida queda como fallo en **Asistencias → Fallos de Marcación** (se aprueba agregando la entrada del horario). Sin horario ese día no se pregunta y la entrada se registra sola, como siempre. Los botones de descanso aparecen aunque el empleado no tenga horario; con un turno sin descanso configurado no. **Cerca de la salida no se ofrece «Inicio descanso»:** desde 1 hora antes de la hora de salida del horario y hasta 4 horas después, quien está trabajando ve solo **Salida** (con su confirmación), porque a esa hora casi nadie se va a descansar y marcarlo por error dejaba la jornada sin salida. Sin horario ese día se ofrece lo de siempre. El **celular** (`/marcar`) hace lo mismo con la hora de salida del horario que le informa el servidor, también sin conexión |
+| **¿Entrada o salida?** | Es la misma pantalla de selección, con solo **Entrada** y **Salida**. Aparece cuando el empleado todavía no tiene marcaciones ese día y la hora actual está más cerca del fin de su turno que de su inicio (por ejemplo, a las 16:59 con turno de 08:00 a 17:00): casi seguro olvidó marcar al llegar. Quien llega tarde de verdad elige **Entrada**. Si elige **Salida**, el terminal muestra una pantalla naranja *Salida enviada a revisión* con el aviso *Hoy no tiene una entrada registrada. Su salida quedó guardada y RR.HH. la revisará*, y la salida queda como fallo en **Terminales y dispositivos → Fallos de Marcación** (se aprueba agregando la entrada del horario). Sin horario ese día no se pregunta y la entrada se registra sola, como siempre. Los botones de descanso aparecen aunque el empleado no tenga horario; con un turno sin descanso configurado no. **Cerca de la salida no se ofrece «Inicio descanso»:** desde 1 hora antes de la hora de salida del horario y hasta 4 horas después, quien está trabajando ve solo **Salida** (con su confirmación), porque a esa hora casi nadie se va a descansar y marcarlo por error dejaba la jornada sin salida. Sin horario ese día se ofrece lo de siempre. El **celular** (`/marcar`) hace lo mismo con la hora de salida del horario que le informa el servidor, también sin conexión |
 | **Marcación registrada** | Fondo verde con la foto, el nombre, el tipo y la hora en tamaño grande, para confirmar de un vistazo quién marcó. Un error se muestra con fondo rojo |
 | **Sin conexión** | Aviso en la parte superior. Se sigue marcando: las marcaciones se guardan y se envían al volver internet |
 
@@ -589,6 +593,10 @@ Un celular que pasa todo el día enchufado, con la pantalla encendida y la cáma
 
 Para que el apagado fuera de horario funcione, cargar el **horario de vigilancia** en la sucursal o en el terminal (ver **Monitoreo del terminal**). Tener en cuenta que un celular desconectado toda la noche puede quedar sin batería y **no se enciende solo**: al abrir la sucursal hay que enchufarlo, encenderlo y abrir el terminal.
 
+### Motivo de las horas extra
+
+Si la salida se marca pasada la hora de salida del horario más la tolerancia de horas extra, antes de registrarla el terminal muestra la pantalla **Motivo de las horas extra** con un botón por motivo y una cuenta regresiva (*Se registrará sin motivo en N s*). Elegir uno lo guarda con la salida; si vence la espera, la salida se registra igual sin motivo. Si en **Configuración → Horas extra** el motivo es **obligatorio**, no hay cuenta regresiva (*Elija un motivo para registrar la salida*) y la salida espera hasta elegir uno. Con el último latido el terminal ya tiene la lista y la tolerancia, así que funciona sin conexión. Ver **Motivo de las horas extra** en el capítulo de Asistencias.
+
 ### Controles de la cámara
 
 El mismo menú **⋮** tiene tres controles de la cámara. Son del dispositivo: se recuerdan en ese navegador y no cambian lo que ven otros terminales.
@@ -613,6 +621,8 @@ El mismo menú **⋮** tiene tres controles de la cámara. Son del dispositivo: 
 | Un terminal pide vincularse una y otra vez aunque se aprobó hace minutos | El navegador **no conserva sus datos**: ventana privada o de invitado, «borrar datos al cerrar», perfil que se restaura en cada arranque, equipo con congelado o un limpiador automático. El servidor no lo desvinculó (no hay un evento **Dispositivo desvinculado**; sí **El dispositivo perdió el vínculo** en la bitácora y un aviso **Terminal perdió el vínculo**) | Vincular y recargar la página con **F5**: si vuelve a pedir vínculo, el navegador no guarda datos. Usar un navegador o perfil exclusivo que sí los guarde, sin modo privado ni borrado al cerrar (ver **PC con Windows**) |
 | Aparece el aviso **Este navegador no conserva los datos del terminal** (en el cartel **Cómo dejar el equipo** o en la pantalla sin vincular) | El terminal hizo una prueba de escritura y lectura y el navegador no devolvió lo guardado | Es una advertencia: el terminal sigue funcionando y se puede vincular, pero se desvinculará solo. Corregir el navegador como en la fila anterior |
 | Aviso **Vinculación sin atender** | Una o más solicitudes de vinculación **vencieron (10 minutos) sin que nadie las aprobara**. El aviso no desaparece al vencer: sigue sin leer hasta que el terminal se vincule | Abrir la **Ventana de vinculación** del terminal y pedir que recarguen la página del equipo, o aprobar el código que muestre su pantalla en **Solicitudes de vinculación** |
+| El modal de aprobar un código dice **Este equipo tiene N marcaciones guardadas sin enviar** | El equipo que pide vincularse todavía tiene en su memoria marcaciones que no pudo enviar (el vínculo se perdió mientras seguían marcando). Se ve también en la **Bitácora** (**Vínculo perdido**) | Aprobar el código **sin tocar el equipo**: si es el mismo equipo, las marcaciones se envían solas al vincularse. No usar **Usar este equipo en este terminal** ni borrar los datos del navegador antes, porque esas marcaciones se perderían |
+| Aviso **Terminal con marcaciones en conflicto** | El terminal acumuló 5 o más marcaciones rechazadas por conflicto en el día: casi siempre es el equipo, no las personas | Abrir el terminal y revisar si hay dos equipos usando la misma URL o marcaciones sin enviar; los fallos se resuelven en **Fallos de marcación** (los que solo llegaron desordenados se recuperan con `attendance:recover-sync-conflicts`, a pedido de soporte) |
 | Aviso **Dos equipos usan el mismo terminal** | Dos equipos distintos pidieron vincularse al mismo terminal en 24 horas; se van a quitar el acceso uno al otro | Dejar un solo equipo por terminal o crear otro terminal para el segundo (una vez por terminal cada 24 horas) |
 | Cartel rojo arriba del panel: **N terminales necesitan atención** | Hay terminales **sin vincular** o **sin conexión desde hace 30 minutos o más dentro de su horario de vigilancia**. El cartel resume la cantidad por motivo (por ejemplo «2 sin conexión · 1 sin vincular») y en **Ver el detalle** los terminales figuran agrupados por su **responsable** (con su teléfono, para saber a quién llamar) y al final los que no tienen responsable cargado. Para que de noche no figuren como caídos, cargar el **horario de atención** de cada sucursal. Se ve en el Escritorio, en **Terminales**, en **Por resolver**, en el **Monitor en vivo** y en **Solicitudes de vinculación**, y se puede cerrar con la **X**: queda oculto en ese navegador hasta que cambie el problema (otro terminal o motivo) o pasen 24 horas. Lo ve quien puede editar terminales; se actualiza una vez por minuto y desaparece cuando todos están en línea | Entrar a **Ver terminales** y resolver cada uno |
 | Un terminal pide vincularse una y otra vez desde dos equipos distintos (por ejemplo una PC y un celular) | Hay **dos dispositivos abiertos en la misma URL del terminal**. Cada vez que uno se vincula, el otro queda sin acceso y vuelve a pedir un código. En la **Bitácora** aparece **Dispositivo reemplazado** y llega el aviso **Dispositivo reemplazado en un terminal** | Elegir qué equipo es el terminal, cerrar o desinstalar la app en el otro y aprobar un solo código. Si se necesitan los dos equipos, crear otro terminal para el segundo |

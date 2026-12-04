@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\GuardedDeletion;
 use App\Models\EmployeeChild;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -210,7 +211,11 @@ class ChildrenRelationManager extends RelationManager
                     ->color('danger')
                     ->modalHeading('¿Eliminar hijo?')
                     ->modalSubmitActionLabel('Sí, eliminar')
-                    ->before(function (EmployeeChild $record) {
+                    ->before(function (EmployeeChild $record, DeleteAction $action) {
+                        if (GuardedDeletion::warnIfBlocked($record)) {
+                            $action->halt();
+                        }
+
                         if ($record->birth_certificate_path) {
                             Storage::disk('public')->delete($record->birth_certificate_path);
                         }
@@ -219,13 +224,11 @@ class ChildrenRelationManager extends RelationManager
             ->bulkActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->before(function ($records) {
-                            foreach ($records as $record) {
-                                if ($record->birth_certificate_path) {
-                                    Storage::disk('public')->delete($record->birth_certificate_path);
-                                }
+                        ->action(GuardedDeletion::bulk('hijos', function ($record): void {
+                            if ($record->birth_certificate_path) {
+                                Storage::disk('public')->delete($record->birth_certificate_path);
                             }
-                        }),
+                        })),
                 ]),
             ])
             ->emptyStateHeading('Sin hijos registrados')

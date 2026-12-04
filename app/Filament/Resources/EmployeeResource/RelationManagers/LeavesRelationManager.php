@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\GuardedDeletion;
 use App\Filament\Resources\EmployeeLeaveResource;
 use App\Models\Absence;
 use App\Models\EmployeeLeave;
@@ -356,6 +357,7 @@ class LeavesRelationManager extends RelationManager
                         ->modalWidth('2xl'),
 
                     DeleteAction::make()
+                        ->visible(fn ($record) => GuardedDeletion::canDelete($record))
                         ->label('Eliminar')
                         ->icon('heroicon-o-trash')
                         ->color('danger')
@@ -427,13 +429,11 @@ class LeavesRelationManager extends RelationManager
                     DeleteBulkAction::make()
                         ->modalHeading('Eliminar licencias')
                         ->modalDescription('¿Estás seguro de que deseas eliminar estas licencias? Esta acción no se puede deshacer.')
-                        ->before(function ($records) {
-                            foreach ($records as $record) {
-                                if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                                    Storage::disk('public')->delete($record->document_path);
-                                }
+                        ->action(GuardedDeletion::bulk('licencias', function ($record): void {
+                            if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
+                                Storage::disk('public')->delete($record->document_path);
                             }
-                        }),
+                        })),
                 ]),
             ])
             ->defaultSort('start_date', 'desc')

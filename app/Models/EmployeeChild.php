@@ -8,13 +8,26 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
+use OwenIt\Auditing\Auditable;
 
 /**
  * Representa un hijo registrado a cargo de un empleado.
  * Usado para calcular la bonificación familiar (Arts. 253-262 CLT).
  */
-class EmployeeChild extends Model
+class EmployeeChild extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+
+    /** @var array<int, string> Campos que quedan en el historial de auditoría (incluye el borrado). */
+    protected array $auditInclude = [
+        'employee_id',
+        'first_name',
+        'last_name',
+        'birth_date',
+        'ci',
+        'birth_certificate_path',
+    ];
+
     use HasFactory;
 
     protected $fillable = [
@@ -78,6 +91,37 @@ class EmployeeChild extends Model
         return $this->birth_date->lte($date)
             && $this->birth_date->gt($date->copy()->subYears(self::MAX_AGE))
             && $this->hasSupport();
+    }
+
+    /** Red de seguridad: un registro que ya tuvo efecto no se elimina. */
+    protected static function booted(): void
+    {
+        static::deleting(function (EmployeeChild $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede.
+     *
+     * Un hijo que figuró como elegible en el fin de período de una nómina ya generada (no borrador)
+     * con bonificación familiar se conserva: la nómina lo contó.
+     */
+    public function deletionBlocker(): ?string
+    {
+        $counted = Payroll::query()
+            ->where('employee_id', $this->employee_id)
+            ->where('status', '!=', 'draft')
+            ->whereHas('items', fn ($query) => $query->where('description', 'like', 'Bonificación Familiar%'))
+            ->with('period')
+            ->get()
+            ->contains(fn (Payroll $payroll) => $payroll->period && $this->isEligibleAt($payroll->period->end_date));
+
+        return $counted
+            ? 'El hijo se contó en la bonificación familiar de una nómina generada: se conserva como historial.'
+            : null;
     }
 
     /** Hijos con cédula del menor o certificado adjunto. */
