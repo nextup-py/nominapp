@@ -164,6 +164,8 @@ class TerminalHeartbeatController extends Controller
                 'overtime_reason_required' => (bool) $settings->attendance_overtime_reason_required,
                 'overtime_reason_timeout_seconds' => max(5, (int) $settings->attendance_overtime_reason_timeout_seconds),
                 'camera_resume_minutes' => (int) $settings->terminal_camera_resume_minutes,
+                // false = fuera del horario de vigilancia: el terminal oscurece la pantalla y apaga cámara y detección.
+                'watch_active' => $terminal->isWithinWatchWindow(),
                 'no_charger_minutes' => (int) $settings->terminal_no_charger_minutes,
                 'low_battery_percent' => (int) $settings->terminal_low_battery_percent,
                 'location_check' => (bool) $terminal->is_mobile,

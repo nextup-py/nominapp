@@ -579,6 +579,20 @@ Al reconocer a un empleado, la **entrada** se registra sola, pero la **salida** 
 - Se configura en **Configuración → General → Terminales de Marcación**: **Confirmar la salida y los descansos en el terminal** (activado por defecto; apagado = la salida se registra sola como antes) y **Espera de la pantalla de selección** (15 segundos por defecto; **0** = sin límite). El cambio llega a los terminales con su siguiente sincronización.
 - **Por terminal:** el formulario del terminal (sección **Marcación**) y la acción masiva **Confirmar salida y descansos** del listado permiten fijar este valor en un terminal o en varios: **Heredar** (usa lo de Configuración General, el valor por defecto), **Sí, pedir confirmación** o **No, registrar directamente**. Sirve para probar sin confirmación en una sucursal sin cambiar las demás. El detalle del terminal indica el valor vigente y si viene de Configuración General. Con **No**, una salida o un descanso se registra apenas se reconoce a la persona: es más rápido, pero permite marcarlos por error.
 
+### Reposo de bajo consumo
+
+Un celular que pasa todo el día enchufado, con la pantalla encendida y la cámara buscando rostros, se calienta. Por eso el terminal reduce lo que hace cuando nadie lo usa:
+
+| Situación | Qué hace el terminal |
+|-----------|----------------------|
+| **2 minutos en reposo**, dentro del horario de atención | La pantalla pasa a negro con solo el reloj tenue y la detección de presencia se espacia (cada 5 segundos en vez de 2,5). Al acercarse alguien o tocar la pantalla vuelve sola a la normalidad |
+| **Fuera del horario de vigilancia** del terminal o de su sucursal | La pantalla va a negro de inmediato y la **cámara y la detección se apagan**. La pantalla sigue encendida para que el equipo no se suspenda. Al tocarla, el terminal vuelve a funcionar; al abrir el horario se reanuda solo en el siguiente latido (hasta 90 segundos) |
+| Terminal **sin horario de vigilancia** | Solo rige lo primero (el terminal se considera 24/7) |
+
+> El negro ahorra consumo y calor sobre todo en pantallas **AMOLED** (por ejemplo, varios Samsung). En pantallas LCD el ahorro es menor; en ambos casos lo que más baja el calor es apagar la cámara fuera de horario y **desconectar el cargador al cerrar la sucursal**.
+
+Para que el apagado fuera de horario funcione, cargar el **horario de vigilancia** en la sucursal o en el terminal (ver **Monitoreo del terminal**). Tener en cuenta que un celular desconectado toda la noche puede quedar sin batería y **no se enciende solo**: al abrir la sucursal hay que enchufarlo, encenderlo y abrir el terminal.
+
 ### Motivo de las horas extra
 
 Si la salida se marca pasada la hora de salida del horario más la tolerancia de horas extra, antes de registrarla el terminal muestra la pantalla **Motivo de las horas extra** con un botón por motivo y una cuenta regresiva (*Se registrará sin motivo en N s*). Elegir uno lo guarda con la salida; si vence la espera, la salida se registra igual sin motivo. Si en **Configuración → Horas extra** el motivo es **obligatorio**, no hay cuenta regresiva (*Elija un motivo para registrar la salida*) y la salida espera hasta elegir uno. Con el último latido el terminal ya tiene la lista y la tolerancia, así que funciona sin conexión. Ver **Motivo de las horas extra** en el capítulo de Asistencias.

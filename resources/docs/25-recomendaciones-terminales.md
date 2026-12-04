@@ -78,6 +78,20 @@ Ante un terminal lento: probar otro navegador (Chrome o Edge), cerrar otras apli
 - **No usar** el celular personal de un empleado como terminal. Ese celular sirve para el **modo personal** de ese empleado (ver **Dispositivo personal** en el capítulo Asistencias), que es otra cosa.
 - Tener en cuenta que **iPhone y iPad no informan la batería** al panel: el aviso de batería baja no funciona en ellos, así que conviene dejarlos siempre conectados.
 
+### Calor y carga todo el día
+
+Un celular enchufado las 24 horas puede calentarse más de lo conveniente. Para cuidar los equipos:
+
+- **Cargar de día y desconectar al cerrar.** Al terminar la jornada, antes de cerrar la sucursal, desconectar el celular y el cargador del tomacorriente. Al abrir, enchufarlo de nuevo, encenderlo y abrir el terminal.
+- **Sin funda gruesa ni caja cerrada.** Debe tener aire alrededor; el calor no sale de un acrílico o una funda.
+- **Lejos del sol y de fuentes de calor:** ventanas con sol directo, paredes expuestas, aire caliente u otros equipos encima.
+- **Cargador y cable originales** o de buena marca. Los genéricos calientan más.
+- **Tibio es normal; muy caliente al tacto, no.** Si no se puede apoyar la mano unos segundos, desenchufarlo y avisar.
+- **Retirar de inmediato** un celular con batería hinchada (tapa levantada o pantalla que se despega), que se apague solo por calor o que huela raro.
+- Si el celular tiene la opción **Proteger batería** o **Limitar carga** (Ajustes → Batería), activarla.
+
+El propio terminal ayuda: en reposo oscurece la pantalla y, fuera del horario de vigilancia, apaga la cámara (ver **Reposo de bajo consumo** en Terminales de Marcación).
+
 ---
 
 ## Buenas prácticas del día a día

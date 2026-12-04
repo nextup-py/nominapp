@@ -20,6 +20,12 @@ import { ensureLiveStream } from './camera.js';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
+/** Separación normal entre dos detecciones de presencia en reposo. */
+export const PRESENCE_INTERVAL_MS = 2500;
+
+/** Separación vigente entre detecciones (el reposo oscuro la espacia, ver rest-mode.js). */
+let presenceIntervalMs = PRESENCE_INTERVAL_MS;
+
 /**
  * `faceapi` es un global cargado vía `<script defer>` (face-api.min.js), no
  * un import — construir esta opción a nivel de módulo asumiría que ese
@@ -71,10 +77,12 @@ export function clearIdleTimer() {
  * cámara se cortó en pleno reposo, p. ej. tras suspenderse el equipo.
  * @param {HTMLVideoElement} videoEl
  * @param {() => void} onPresenceDetected
+ * @param {number} [intervalMs] - separación entre detecciones (por defecto `PRESENCE_INTERVAL_MS`)
  */
-export async function startPresenceCheck(videoEl, onPresenceDetected) {
+export async function startPresenceCheck(videoEl, onPresenceDetected, intervalMs = PRESENCE_INTERVAL_MS) {
     stopPresenceCheck();
     presenceCheckActive = true;
+    presenceIntervalMs = intervalMs;
 
     if (!(await ensureLiveStream(videoEl))) {
         console.warn('Cámara no disponible para detección de presencia; se reintenta en el siguiente ciclo.');
@@ -98,7 +106,7 @@ async function presenceCheckTick(videoEl, onPresenceDetected) {
     } catch (e) { /* ignorar errores en detección de presencia */ }
 
     if (presenceCheckActive) {
-        presenceCheckTimer = setTimeout(() => presenceCheckTick(videoEl, onPresenceDetected), 2500);
+        presenceCheckTimer = setTimeout(() => presenceCheckTick(videoEl, onPresenceDetected), presenceIntervalMs);
     }
 }
 
