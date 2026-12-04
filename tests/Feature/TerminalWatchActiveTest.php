@@ -13,7 +13,7 @@ uses(RefreshDatabase::class);
  * `config.watch_active` del latido: le dice al terminal si está dentro de su horario de vigilancia para que en
  * reposo oscurezca la pantalla y apague cámara y detección fuera de horario (terminal/rest-mode.js).
  */
-function watchTerminal(array $branchWatch = [], array $terminalWatch = []): Terminal
+function watchActiveTerminal(array $branchWatch = [], array $terminalWatch = []): Terminal
 {
     static $n = 9900000;
     $n++;
@@ -26,7 +26,7 @@ function watchTerminal(array $branchWatch = [], array $terminalWatch = []): Term
     return $terminal->fresh();
 }
 
-function heartbeatWatchActive(Terminal $terminal): mixed
+function heartbeatWatchActiveFlag(Terminal $terminal): mixed
 {
     Sanctum::actingAs($terminal, [Terminal::SYNC_ABILITY]);
 
@@ -38,29 +38,29 @@ afterEach(fn () => Carbon::setTestNow());
 it('sin horario de vigilancia el terminal siempre está activo', function () {
     Carbon::setTestNow(Carbon::parse('2026-12-06 03:00', config('app.timezone')));
 
-    expect(heartbeatWatchActive(watchTerminal()))->toBeTrue();
+    expect(heartbeatWatchActiveFlag(watchActiveTerminal()))->toBeTrue();
 });
 
 it('hereda el horario de la sucursal: dentro activo, fuera de horario inactivo', function () {
-    $terminal = watchTerminal(['watch_days' => [1, 2, 3, 4, 5, 6], 'watch_from' => '06:30', 'watch_to' => '19:00']);
+    $terminal = watchActiveTerminal(['watch_days' => [1, 2, 3, 4, 5, 6], 'watch_from' => '06:30', 'watch_to' => '19:00']);
 
     Carbon::setTestNow(Carbon::parse('2026-12-04 10:00', config('app.timezone')));
-    expect(heartbeatWatchActive($terminal))->toBeTrue();
+    expect(heartbeatWatchActiveFlag($terminal))->toBeTrue();
 
     Carbon::setTestNow(Carbon::parse('2026-12-04 22:00', config('app.timezone')));
-    expect(heartbeatWatchActive($terminal))->toBeFalse();
+    expect(heartbeatWatchActiveFlag($terminal))->toBeFalse();
 
     // Domingo: día que la sucursal no vigila.
     Carbon::setTestNow(Carbon::parse('2026-12-06 10:00', config('app.timezone')));
-    expect(heartbeatWatchActive($terminal))->toBeFalse();
+    expect(heartbeatWatchActiveFlag($terminal))->toBeFalse();
 });
 
 it('el horario propio del terminal gana sobre el de la sucursal', function () {
-    $terminal = watchTerminal(
+    $terminal = watchActiveTerminal(
         ['watch_days' => [1, 2, 3, 4, 5], 'watch_from' => '06:00', 'watch_to' => '18:00'],
         ['watch_days' => [1, 2, 3, 4, 5], 'watch_from' => '12:00', 'watch_to' => '14:00'],
     );
 
     Carbon::setTestNow(Carbon::parse('2026-12-04 10:00', config('app.timezone')));
-    expect(heartbeatWatchActive($terminal))->toBeFalse();
+    expect(heartbeatWatchActiveFlag($terminal))->toBeFalse();
 });
