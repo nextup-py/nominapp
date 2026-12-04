@@ -11,6 +11,8 @@ import { setOffline, updateIdleSyncStatus, setSyncRefreshHook } from './terminal
 import { createSyncControl, isAppOutdated } from './terminal/sync-control.js';
 import { initManualSearch } from './terminal/manual-search.js';
 import { createCameraControl } from './terminal/camera-control.js';
+import { createRestMode } from './terminal/rest-mode.js';
+import { stopCamera as stopCameraStream } from './terminal/camera.js';
 import { createInstallNotice } from './terminal/install-notice.js';
 import { createChargerNotice } from './terminal/charger-notice.js';
 import { createLowBatteryAlert } from './terminal/low-battery-alert.js';
@@ -170,6 +172,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // ============================================================================
     // ORQUESTACIÓN — IDLE / RESET (coordina idle-detection + screen-state + identification-flow)
     // ============================================================================
+    /** Reposo de bajo consumo: pantalla oscura y cámara apagada fuera de horario (ver terminal/rest-mode.js). */
+    const restMode = createRestMode({
+        setDark: (dark) => document.body.classList.toggle('terminal--dark', dark),
+        startPresence: (intervalMs) => idleDetection.startPresenceCheck(video, exitIdle, intervalMs),
+        stopPresence: () => idleDetection.stopPresenceCheck(),
+        stopCamera: () => stopCameraStream(video),
+        isCameraPaused: () => cameraControl.isPaused(),
+    });
+
+    /** Lee del último latido si el terminal está fuera de su horario de vigilancia. */
+    const refreshWatchWindow = async () => restMode.setOutsideHours((await getMeta('watch_active')) === false);
+
     function enterIdle() {
         idleDetection.clearIdleTimer();
         identificationFlow.clearSelectionTimeout();
@@ -178,13 +192,15 @@ document.addEventListener('DOMContentLoaded', () => {
         isIdle = true;
         updateIdleDate();
         screenState.showScreen(screens, 'idle');
-        if (!cameraControl.isPaused()) idleDetection.startPresenceCheck(video, exitIdle);
+        restMode.enter();
+        restMode.resumePresence();
         if (terminalHeader) terminalHeader.classList.add('terminal-header--idle');
     }
 
     function exitIdle() {
         if (!isIdle) return;
         isIdle = false;
+        restMode.leave();
         idleDetection.stopPresenceCheck();
         if (terminalHeader) terminalHeader.classList.remove('terminal-header--idle');
         identificationFlow.startIdentificationFlow(identificationRefs, { onIdleTimeout: enterIdle });
@@ -414,7 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const statusTextEl = identificationStatus?.querySelector('.id-status-text');
                 if (statusTextEl) statusTextEl.textContent = 'Cámara apagada';
             } else if (isIdle) {
-                idleDetection.startPresenceCheck(video, exitIdle);
+                restMode.resumePresence();
             } else if (!screens.identification?.classList.contains('hidden')) {
                 identificationFlow.startAutoIdentification(identificationRefs);
             }
@@ -674,7 +690,9 @@ document.addEventListener('DOMContentLoaded', () => {
     setSyncRefreshHook(() => {
         syncControl.refresh();
         privacyNotice.refresh();
+        refreshWatchWindow();
     });
+    refreshWatchWindow();
 
     [btnForceSync, menuSyncBtn, headerSyncBtn].forEach((btn) => {
         btn?.addEventListener('click', (event) => {

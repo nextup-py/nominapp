@@ -1526,3 +1526,23 @@ body {
     .capture-progress { bottom: calc(var(--sp-4) + 3.5rem); }
     .employee-photo { width: 72px; height: 72px; }
 }
+
+/* ============================================================
+   REPOSO OSCURO (bajo consumo, ver terminal/rest-mode.js)
+   Fondo negro y solo el reloj tenue: en pantallas AMOLED apaga casi todos los píxeles.
+   ============================================================ */
+.terminal--dark,
+.terminal--dark #idleScreen {
+    background: #000;
+}
+.terminal--dark .terminal-header {
+    opacity: 0.15;
+}
+.terminal--dark #idleScreen .idle-center > :not(.idle-clock),
+.terminal--dark #idleScreen .idle-hint,
+.terminal--dark #idleScreen .privacy-footer {
+    display: none;
+}
+.terminal--dark #idleScreen .idle-clock {
+    color: #4a4a4a;
+}

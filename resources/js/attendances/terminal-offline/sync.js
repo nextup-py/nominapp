@@ -227,6 +227,9 @@ export async function heartbeat() {
         if (Number.isFinite(data.config.camera_resume_minutes)) {
             await setMeta('camera_resume_minutes', data.config.camera_resume_minutes);
         }
+        if (typeof data.config.watch_active === 'boolean') {
+            await setMeta('watch_active', data.config.watch_active);
+        }
         if (typeof data.config.location_check === 'boolean') {
             await setMeta('location_check', data.config.location_check);
         }

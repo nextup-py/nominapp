@@ -158,6 +158,8 @@ class TerminalHeartbeatController extends Controller
             'config' => [
                 'overnight_max_hours' => (int) $settings->attendance_overnight_max_hours,
                 'camera_resume_minutes' => (int) $settings->terminal_camera_resume_minutes,
+                // false = fuera del horario de vigilancia: el terminal oscurece la pantalla y apaga cámara y detección.
+                'watch_active' => $terminal->isWithinWatchWindow(),
                 'no_charger_minutes' => (int) $settings->terminal_no_charger_minutes,
                 'low_battery_percent' => (int) $settings->terminal_low_battery_percent,
                 'location_check' => (bool) $terminal->is_mobile,
