@@ -27,6 +27,7 @@ class Branch extends Model implements Auditable
         'email',
         'address',
         'city',
+        'country',
         'coordinates',
         'is_active',
         'watch_days',
@@ -47,6 +48,7 @@ class Branch extends Model implements Auditable
         'email',
         'address',
         'city',
+        'country',
         'coordinates',
         'is_active',
         'watch_days',
@@ -60,9 +62,16 @@ class Branch extends Model implements Auditable
         'location_radius_m',
     ];
 
-    /** @var array<string, mixed> Las sucursales nuevas nacen activas (igual que el default de la base). */
+    /** País por defecto: el catálogo de departamentos y ciudades solo existe para Paraguay. */
+    public const DEFAULT_COUNTRY = 'Paraguay';
+
+    /** @var array<int, string> Países que ofrece el selector; cualquier otro se carga con «Otro país». */
+    public const COUNTRIES = ['Paraguay', 'Argentina', 'Brasil', 'Bolivia', 'Chile', 'Uruguay'];
+
+    /** @var array<string, mixed> Las sucursales nuevas nacen activas y en Paraguay (igual que el default de la base). */
     protected $attributes = [
         'is_active' => true,
+        'country' => self::DEFAULT_COUNTRY,
     ];
 
     protected $casts = [
@@ -86,6 +95,8 @@ class Branch extends Model implements Auditable
         });
 
         static::saving(function (Branch $branch): void {
+            $branch->country = filled($branch->country) ? trim((string) $branch->country) : self::DEFAULT_COUNTRY;
+            $branch->phone = static::cleanPhone($branch->phone, $branch->isForeign());
             $days = collect($branch->watch_days ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
             $branch->watch_days = $days === [] ? null : $days;
             $branch->watch_from = filled($branch->watch_from) ? $branch->watch_from : null;
@@ -187,6 +198,7 @@ class Branch extends Model implements Auditable
             'email' => 'Correo electrónico',
             'address' => 'Dirección',
             'city' => 'Ciudad',
+            'country' => 'País',
             'coordinates' => 'Coordenadas',
             'is_active' => 'Estado',
             'watch_days' => 'Días de atención',
@@ -398,10 +410,45 @@ class Branch extends Model implements Auditable
     }
 
     /**
-     * Guarda el teléfono siempre en el formato único del sistema (ver `PhoneNormalizer`), sea cual sea la vía de carga.
+     * Guarda el teléfono tal cual lo escribieron; `saving` lo lleva al formato que corresponde al país
+     * (ver `cleanPhone()`), que recién ahí se conoce sin depender del orden en que se asignan los campos.
      */
     protected function phone(): Attribute
     {
-        return Attribute::set(fn (?string $value) => PhoneNormalizer::normalize($value));
+        return Attribute::set(fn (?string $value) => $value);
+    }
+
+    /** Teléfono en el formato del país: Paraguay con 0 inicial y solo dígitos; otro país en formato internacional. */
+    public static function cleanPhone(?string $phone, bool $foreign): ?string
+    {
+        return $foreign ? PhoneNormalizer::normalizeInternational($phone) : PhoneNormalizer::normalize($phone);
+    }
+
+    /** Indica si la sucursal está fuera de Paraguay (ciudad en texto libre, teléfono internacional). */
+    public function isForeign(): bool
+    {
+        return filled($this->country) && mb_strtolower(trim((string) $this->country)) !== mb_strtolower(self::DEFAULT_COUNTRY);
+    }
+
+    /** Indica si existe alguna sucursal fuera de Paraguay (muestra el país en listado y exportación). */
+    public static function anyForeign(): bool
+    {
+        return static::query()->where('country', '!=', self::DEFAULT_COUNTRY)->exists();
+    }
+
+    /**
+     * Países que ofrece el selector, más el valor actual si es otro (para que no quede vacío al editar).
+     *
+     * @return array<string, string>
+     */
+    public static function countryOptions(?string $current = null): array
+    {
+        $names = self::COUNTRIES;
+
+        if (filled($current) && ! in_array($current, $names, true)) {
+            $names[] = $current;
+        }
+
+        return array_combine($names, $names);
     }
 }

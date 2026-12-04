@@ -27,20 +27,35 @@ class BranchesExport implements FromQuery, ShouldAutoSize, WithHeadings, WithMap
             ->orderBy('name');
     }
 
+    /** Con sucursales fuera de Paraguay se agrega la columna País. */
+    private function showsCountry(): bool
+    {
+        return $this->showsCountry ??= Branch::anyForeign();
+    }
+
+    private ?bool $showsCountry = null;
+
     public function headings(): array
     {
-        return $this->companyId
-            ? ['Nombre', 'Ciudad', 'Dirección', 'Teléfono', 'Correo', 'Empleados Activos', 'Estado']
-            : ['Empresa', 'Nombre', 'Ciudad', 'Dirección', 'Teléfono', 'Correo', 'Empleados Activos', 'Estado'];
+        $headings = ['Nombre', 'Ciudad', 'País', 'Dirección', 'Teléfono', 'Correo', 'Empleados Activos', 'Estado'];
+
+        if (! $this->showsCountry()) {
+            $headings = array_values(array_diff($headings, ['País']));
+        }
+
+        return $this->companyId ? $headings : array_merge(['Empresa'], $headings);
     }
 
     public function map($branch): array
     {
         $row = $this->companyId ? [] : [$branch->company?->trade_name ?? $branch->company?->name ?? '—'];
 
+        $country = $this->showsCountry() ? [$branch->country ?: Branch::DEFAULT_COUNTRY] : [];
+
         return array_merge($row, [
             $branch->name,
             $branch->city ?? '—',
+        ], $country, [
             $branch->address ?? '—',
             $branch->phone ?? '—',
             $branch->email ?? '—',

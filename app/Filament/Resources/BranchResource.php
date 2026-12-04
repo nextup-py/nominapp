@@ -16,6 +16,7 @@ use App\Models\PyDepartment;
 use App\Services\LocationRadiusService;
 use App\Support\PhoneNormalizer;
 use Cheesegrits\FilamentGoogleMaps\Fields\Map;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -116,15 +117,17 @@ class BranchResource extends Resource
                     TextInput::make('phone')
                         ->label('Teléfono')
                         ->tel()
-                        ->placeholder('Ej: 0981123456')
-                        ->maxLength(10)
-                        ->regex(PhoneNormalizer::PATTERN)
+                        ->placeholder(fn (Get $get): string => self::isForeignState($get) ? 'Ej: +56 9 1234 5678' : 'Ej: 0981123456')
+                        ->maxLength(fn (Get $get): int => self::isForeignState($get) ? 25 : 10)
+                        ->regex(fn (Get $get): string => self::isForeignState($get) ? PhoneNormalizer::INTERNATIONAL_PATTERN : PhoneNormalizer::PATTERN)
                         ->live(onBlur: true)
-                        ->afterStateUpdated(PhoneNormalizer::onBlur())
+                        ->afterStateUpdated(function (?string $state, Set $set, Get $get): void {
+                            $set('phone', Branch::cleanPhone($state, self::isForeignState($get)));
+                        })
                         ->validationMessages([
-                            'regex' => 'Ingresar un número válido de Paraguay: móvil (09XXXXXXXX) o fijo (021XXXXXX / 0XXXXXXXX).',
+                            'regex' => 'Ingresar un número válido: en Paraguay, móvil (09XXXXXXXX) o fijo (021XXXXXX / 0XXXXXXXX); en otro país, con el prefijo + (ej. +56 9 1234 5678).',
                         ])
-                        ->helperText('Sin espacios ni guiones.'),
+                        ->helperText(fn (Get $get): string => self::isForeignState($get) ? 'Con prefijo internacional (+).' : 'Sin espacios ni guiones.'),
 
                     TextInput::make('email')
                         ->label('Correo electrónico')
@@ -148,6 +151,25 @@ class BranchResource extends Resource
                         ->helperText('Se completa al mover el pin en el mapa.')
                         ->columnSpanFull(),
 
+                    Select::make('country')
+                        ->label('País')
+                        ->options(fn (Get $get, ?Branch $record): array => Branch::countryOptions($get('country') ?: $record?->country))
+                        ->default(Branch::DEFAULT_COUNTRY)
+                        ->required()
+                        ->searchable()
+                        ->native(false)
+                        ->live()
+                        ->afterStateUpdated(function (Set $set): void {
+                            $set('department', null);
+                            $set('city', null);
+                        })
+                        ->createOptionForm([
+                            TextInput::make('name')->label('País')->required()->maxLength(60),
+                        ])
+                        ->createOptionUsing(fn (array $data): string => trim($data['name']))
+                        ->createOptionAction(fn (FormAction $action) => $action->modalHeading('Otro país')->modalSubmitActionLabel('Usar este país'))
+                        ->helperText('Con un país distinto de Paraguay, la ciudad se escribe a mano.'),
+
                     Select::make('department')
                         ->label('Departamento')
                         ->options(fn () => PyDepartment::getOptions())
@@ -159,17 +181,28 @@ class BranchResource extends Resource
                             $component->state(Company::departmentIdForCity($record?->city));
                         })
                         ->afterStateUpdated(fn (Set $set) => $set('city', null))
-                        ->visible(fn () => PyDepartment::query()->exists())
+                        ->visible(fn (Get $get): bool => ! self::isForeignState($get) && PyDepartment::query()->exists())
                         ->helperText('Solo filtra las ciudades; no se guarda.'),
 
                     Select::make('city')
                         ->label('Ciudad')
-                        ->options(fn (Get $get, ?Branch $record) => Company::citiesOptions(
-                            filled($get('department')) ? (int) $get('department') : null,
-                            $record?->city,
-                        ))
+                        ->options(function (Get $get, ?Branch $record): array {
+                            $current = $get('city') ?: $record?->city;
+
+                            if (self::isForeignState($get)) {
+                                return filled($current) ? [$current => $current] : [];
+                            }
+
+                            return Company::citiesOptions(filled($get('department')) ? (int) $get('department') : null, $current);
+                        })
                         ->searchable()
-                        ->native(false),
+                        ->native(false)
+                        ->createOptionForm(fn (Get $get): ?array => self::isForeignState($get)
+                            ? [TextInput::make('name')->label('Ciudad')->required()->maxLength(100)]
+                            : null)
+                        ->createOptionUsing(fn (array $data): string => trim($data['name']))
+                        ->createOptionAction(fn (FormAction $action) => $action->modalHeading('Ciudad')->modalSubmitActionLabel('Usar esta ciudad'))
+                        ->helperText(fn (Get $get): ?string => self::isForeignState($get) ? 'Fuera de Paraguay, usar el botón + para escribir la ciudad.' : null),
 
                     Map::make('coordinates')
                         ->label('Ubicación en el mapa')
@@ -324,6 +357,10 @@ class BranchResource extends Resource
                         ->color('info')
                         ->placeholder('Sin ciudad'),
 
+                    TextEntry::make('country')
+                        ->label('País')
+                        ->visible(fn (Branch $record): bool => $record->isForeign()),
+
                     TextEntry::make('phone')
                         ->label('Teléfono')
                         ->icon('heroicon-o-phone')
@@ -372,6 +409,12 @@ class BranchResource extends Resource
                     ->sortable()
                     ->searchable()
                     ->placeholder('Sin ciudad'),
+
+                TextColumn::make('country')
+                    ->label('País')
+                    ->sortable()
+                    ->toggleable()
+                    ->visible(fn (): bool => Branch::anyForeign()),
 
                 TextColumn::make('contact_info')
                     ->label('Contacto')
@@ -446,6 +489,13 @@ class BranchResource extends Resource
                     ->trueLabel('Activas')
                     ->falseLabel('Inactivas')
                     ->native(false),
+
+                SelectFilter::make('country')
+                    ->label('País')
+                    ->options(fn () => Branch::query()->distinct()->orderBy('country')->pluck('country', 'country')->toArray())
+                    ->placeholder('Todos los países')
+                    ->native(false)
+                    ->visible(fn (): bool => Branch::anyForeign()),
 
                 SelectFilter::make('city')
                     ->label('Ciudad')
@@ -567,5 +617,13 @@ class BranchResource extends Resource
             'view' => Pages\ViewBranch::route('/{record}'),
             'edit' => Pages\EditBranch::route('/{record}/edit'),
         ];
+    }
+
+    /** Indica si el país elegido en el formulario es distinto de Paraguay (ciudad libre y teléfono internacional). */
+    private static function isForeignState(Get $get): bool
+    {
+        $country = trim((string) $get('country'));
+
+        return $country !== '' && mb_strtolower($country) !== mb_strtolower(Branch::DEFAULT_COUNTRY);
     }
 }
