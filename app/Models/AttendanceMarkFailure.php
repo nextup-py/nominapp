@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Notifications\SyncConflictPendingNotification;
+use App\Services\AttendanceCalculator;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,9 @@ class AttendanceMarkFailure extends Model
 {
     /** Clave de `metadata` que marca una salida enviada por quien no tiene entrada ese día (ver `isMissingEntry()`). */
     public const META_MISSING_ENTRY = 'missing_entry';
+
+    /** @var array{entry_at: Carbon}|false|null Memo de `exitSuggestion()` (null = sin calcular, false = sin sugerencia). */
+    private array|false|null $exitSuggestionCache = null;
 
     protected $fillable = [
         'mode',
@@ -337,6 +341,10 @@ class AttendanceMarkFailure extends Model
             return 'Aprobar agregando la entrada del horario, o descartar';
         }
 
+        if ($this->suggestedEventType() === 'check_out') {
+            return 'Parece una salida tocada como entrada: aprobar como salida, o descartar';
+        }
+
         return $this->canBeResolved()
             ? 'Aprobar si el empleado sí estuvo, o descartar'
             : 'Sin datos para aprobar: ver diagnóstico';
@@ -368,6 +376,97 @@ class AttendanceMarkFailure extends Model
         $entry = $exitAt->copy()->setTimeFromTimeString($expected);
 
         return $entry->gte($exitAt) ? $entry->subDay() : $entry;
+    }
+
+    /**
+     * Tipo de marcación que probablemente quiso hacer la persona, cuando difiere del que quedó registrado: hoy solo
+     * «Salida» para una «Entrada» que llegó con el día ya abierto (quien se va y toca el botón equivocado).
+     * Es solo una sugerencia para el modal de **Aprobar**; nunca se aplica sola. Null si no hay nada que sugerir.
+     */
+    public function suggestedEventType(): ?string
+    {
+        return $this->exitSuggestion() !== null ? 'check_out' : null;
+    }
+
+    /**
+     * Explicación de `suggestedEventType()` para mostrar en el modal, o null sin sugerencia.
+     */
+    public function suggestionNotice(): ?string
+    {
+        $suggestion = $this->exitSuggestion();
+
+        if ($suggestion === null) {
+            return null;
+        }
+
+        return "El día ya tiene una entrada a las {$suggestion['entry_at']->format('H:i')} y sigue abierto, y la hora del fallo está cerca de la salida del horario: parece una salida marcada como entrada. Se sugiere aprobarla como Salida.";
+    }
+
+    /**
+     * Sugerencia de salida: el fallo es una «Entrada» pendiente, la jornada de esa fecha ya tiene entrada, sigue abierta
+     * (último evento entrada o fin de descanso), todas sus marcaciones son anteriores a la hora del fallo y esa hora
+     * queda más cerca de la salida del horario que de su entrada. Sin horario ese día no se sugiere nada.
+     *
+     * @return array{entry_at: Carbon}|null
+     */
+    private function exitSuggestion(): ?array
+    {
+        if ($this->exitSuggestionCache !== null) {
+            return $this->exitSuggestionCache ?: null;
+        }
+
+        $this->exitSuggestionCache = $this->computeExitSuggestion() ?? false;
+
+        return $this->exitSuggestionCache ?: null;
+    }
+
+    /** @return array{entry_at: Carbon}|null */
+    private function computeExitSuggestion(): ?array
+    {
+        if ($this->resolution_status !== 'pending' || $this->attempted_event_type !== 'check_in' || ! $this->employee_id || ! $this->employee) {
+            return null;
+        }
+
+        $at = filled($this->metadata['recorded_at'] ?? null)
+            ? Carbon::parse($this->metadata['recorded_at'])->setTimezone(config('app.timezone'))
+            : $this->occurred_at?->copy();
+
+        if (! $at) {
+            return null;
+        }
+
+        $events = AttendanceEvent::query()
+            ->whereIn('attendance_day_id', AttendanceDay::query()->where('employee_id', $this->employee_id)->where('date', $at->toDateString())->select('id'))
+            ->orderBy('recorded_at')
+            ->orderBy('id')
+            ->get();
+
+        $last = $events->last();
+        $firstEntry = $events->firstWhere('event_type', 'check_in');
+
+        if (! $last || ! $firstEntry || ! in_array($last->event_type, ['check_in', 'break_end'], true) || $last->recorded_at->gte($at)) {
+            return null;
+        }
+
+        $shift = AttendanceCalculator::resolveShiftDataFor($this->employee, $at->copy()->startOfDay());
+
+        if (blank($shift['check_in']) || blank($shift['check_out'])) {
+            return null;
+        }
+
+        $minutes = fn (string $time): int => ((int) substr($time, 0, 2)) * 60 + (int) substr($time, 3, 2);
+        $distance = function (int $a, int $b): int {
+            $gap = abs($a - $b);
+
+            return min($gap, 1440 - $gap);
+        };
+        $now = $at->hour * 60 + $at->minute;
+
+        if ($distance($now, $minutes($shift['check_out'])) >= $distance($now, $minutes($shift['check_in']))) {
+            return null;
+        }
+
+        return ['entry_at' => $firstEntry->recorded_at->copy()->setTimezone(config('app.timezone'))];
     }
 
     /**
