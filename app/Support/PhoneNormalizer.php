@@ -14,6 +14,9 @@ class PhoneNormalizer
     /** Formato válido: 0 inicial y 8 o 9 dígitos más. */
     public const PATTERN = '/^0\d{8,9}$/';
 
+    /** Formato válido fuera de Paraguay: prefijo internacional con + (ej. `+56 9 1234 5678`). */
+    public const INTERNATIONAL_PATTERN = '/^\+\d[\d\s\-().]{5,24}$/';
+
     /**
      * Devuelve el teléfono limpio, o null si queda vacío. No inventa dígitos: si el número no se puede
      * llevar al formato (por ejemplo, le falta un dígito) lo devuelve limpio pero inválido, y `isValid()` lo detecta.
@@ -38,6 +41,14 @@ class PhoneNormalizer
         }
 
         return $digits;
+    }
+
+    /** Teléfono de otro país: solo se limpian los espacios sobrantes; el formato lo da quien lo escribe. */
+    public static function normalizeInternational(?string $raw): ?string
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', (string) $raw));
+
+        return $clean === '' ? null : $clean;
     }
 
     /** Indica si el valor ya cumple el formato del sistema. */

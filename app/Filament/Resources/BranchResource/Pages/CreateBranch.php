@@ -13,7 +13,7 @@ class CreateBranch extends CreateRecord
     protected static string $resource = BranchResource::class;
 
     /**
-     * Capitaliza el nombre y limpia el teléfono antes de crear el registro.
+     * Capitaliza el nombre antes de crear el registro (el teléfono lo deja en formato el modelo, según el país).
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -24,10 +24,6 @@ class CreateBranch extends CreateRecord
 
         if (isset($data['name'])) {
             $data['name'] = preg_replace_callback('/(?:^|\s)\S/u', fn ($m) => mb_strtoupper($m[0], 'UTF-8'), $data['name']);
-        }
-
-        if (isset($data['phone'])) {
-            $data['phone'] = preg_replace('/[\s\-]/', '', $data['phone']) ?: null;
         }
 
         return $data;

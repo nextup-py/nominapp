@@ -40,6 +40,11 @@ class NormalizePhones extends Command
             $changed = 0;
 
             $model::query()->whereNotNull($column)->where($column, '!=', '')->each(function ($record) use ($column, $dryRun, $label, &$changed, &$invalid): void {
+                // Una sucursal fuera de Paraguay lleva teléfono internacional: no se lleva al formato local.
+                if ($record instanceof Branch && $record->isForeign()) {
+                    return;
+                }
+
                 $original = (string) $record->getRawOriginal($column);
                 $clean = PhoneNormalizer::normalize($original);
 
