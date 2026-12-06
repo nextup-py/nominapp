@@ -1801,7 +1801,7 @@ El `lockForUpdate()` serializa las transacciones concurrentes sobre esa fila —
 
 **Limitación Node 16:** Vite 6 + Rollup requieren Node ≥18 y ~512MB RAM para compilar. El servidor falla con `RangeError: WebAssembly.instantiate(): Out of memory`. **Solución permanente: buildear en local y subir assets via rsync.**
 
-**Deploy manual (sin automatización posible):** el hosting de Macro (cPanel, recursos limitados) no permite disparar el deploy automáticamente. El antiguo mecanismo vía webhook (`public/deploy.php`, disparado por GitHub Actions en push a `main`) fue removido del repo (commit `0b1cd93`). Hoy el deploy se hace a mano por SSH, ejecutando en orden los mismos pasos que antes corría el webhook:
+**Deploy manual (sin automatización posible):** el hosting de Macro (cPanel, recursos limitados) no permite disparar el deploy automáticamente. El antiguo mecanismo vía webhook (`public/deploy.php`, disparado por GitHub Actions en push a `main`) fue removido del repo (commit `0b1cd93`). **En Macro no hay acceso SSH desde fuera del hosting (confirmado dic. 2026): todo se hace desde la terminal web y el Administrador de archivos de cPanel.** Eso significa que el build se arma en la PC con `Preparar-Build.ps1 -Servidor <usuario@dominio> -SinSubir` (el `-Servidor` es obligatorio aunque no se use), se sube `build.tar.gz` a mano a la carpeta personal del usuario y se corre `~/deploy-nominapp.sh verificar` y `actualizar` en la terminal de cPanel; nunca indicar `scp` ni `rsync` para Macro. Hoy el deploy se hace a mano, ejecutando en orden los mismos pasos que antes corría el webhook:
 1. `artisan down`
 2. `git pull origin main`
 3. `composer install --no-dev --optimize-autoloader`
