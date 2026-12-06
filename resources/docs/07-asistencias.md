@@ -424,6 +424,17 @@ Solo disponible cuando el fallo trae datos suficientes para reconstruir el event
 
 **Salida sin entrada.** Cuando el terminal pregunta *¿Entrada o salida?* y el empleado elige **Salida** porque olvidó marcar al llegar, el fallo muestra *Aprobar agregando la entrada del horario, o descartar*. El modal de **Aprobar** trae un campo **Entrada a agregar** con la hora de inicio de su horario de ese día (o del día anterior en un turno nocturno): corregirla si el empleado llegó a otra hora. Al confirmar se crean la **entrada** (canal **Manual**) y la **salida** (con su hora real) y la jornada queda completa. Si el empleado no tiene horario no hay hora sugerida y hay que indicarla. La campanita avisa con el título *Salida sin entrada para revisar*. Estas se aprueban **una por una**: **Aprobar seleccionados** las omite porque necesitan decidir la hora de entrada.
 
+### Limpiar los conflictos que ya no piden acción
+
+Con la cola de un terminal atrasada o con dos equipos en la misma sucursal, es habitual que queden conflictos de sincronización que ya no necesitan nada: la marcación real quedó registrada, o la persona está inactiva. Arriba a la derecha de la lista hay dos botones, que aparecen solo si hay conflictos pendientes:
+
+| Botón | Qué hace |
+|---|---|
+| **Recuperar conflictos** | Carga en orden cronológico las marcaciones que solo fueron rechazadas por llegar desordenadas, si el día completo queda con una secuencia válida, y las aprueba. Lo que no se puede recuperar solo queda para revisión manual |
+| **Descartar ruido** | Descarta los conflictos de empleados inactivos y los de una marcación que ya estaba registrada (doble toque, o salida cargada por otro equipo). Una salida sin entrada con el día vacío no se descarta: pide decisión |
+
+Los dos muestran antes de confirmar cuántos fallos se afectan, el motivo de cada grupo y, en el descarte, las primeras filas con el empleado y la hora. Ninguno borra marcaciones. Hacen lo mismo que los comandos `attendance:recover-sync-conflicts` y `attendance:dismiss-noise-failures`; y los fallos de más de 24 horas siguen descartándose solos cada madrugada. Exigen el mismo permiso que **Aprobar** y **Descartar**.
+
 ### Resolver varios a la vez
 
 ![Lista de fallos de marcación con dos filas seleccionadas](/docs-images/07-fallos-marcacion-lista.png)
