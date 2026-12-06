@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AttendanceMarkFailureResource\Pages;
 
+use App\Filament\Actions\MarkFailureCleanupActions;
 use App\Filament\Resources\AttendanceMarkFailureResource;
 use App\Filament\Resources\AttendanceMarkFailureResource\Widgets\TopFailingEmployeesWidget;
 use App\Models\AttendanceMarkFailure;
@@ -17,6 +18,8 @@ class ListAttendanceMarkFailures extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            MarkFailureCleanupActions::recover(),
+            MarkFailureCleanupActions::dismissNoise(),
             AttendanceMarkFailureResource::getDismissUnrecognizedFacesAction(),
         ];
     }
