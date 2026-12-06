@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Schedule;
 use App\Models\ScheduleDay;
+use App\Models\User;
 use App\Services\ScheduleAssignmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -124,7 +125,7 @@ it('aprobar la sugerencia registra la salida y cierra la jornada', function () {
     $day = suggestionDay($employee, [['check_in', '07:09']]);
     $failure = suggestionFailure($employee, 'check_in', '18:23');
 
-    $result = $failure->approve(1, $failure->suggestedEventType());
+    $result = $failure->approve(User::factory()->create()->id, $failure->suggestedEventType());
 
     expect($result['success'])->toBeTrue()
         ->and($day->events()->orderBy('recorded_at')->pluck('event_type')->all())->toBe(['check_in', 'check_out'])
