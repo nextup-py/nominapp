@@ -424,6 +424,8 @@ Solo disponible cuando el fallo trae datos suficientes para reconstruir el event
 
 **Salida sin entrada.** Cuando el terminal pregunta *¿Entrada o salida?* y el empleado elige **Salida** porque olvidó marcar al llegar, el fallo muestra *Aprobar agregando la entrada del horario, o descartar*. El modal de **Aprobar** trae un campo **Entrada a agregar** con la hora de inicio de su horario de ese día (o del día anterior en un turno nocturno): corregirla si el empleado llegó a otra hora. Al confirmar se crean la **entrada** (canal **Manual**) y la **salida** (con su hora real) y la jornada queda completa. Si el empleado no tiene horario no hay hora sugerida y hay que indicarla. La campanita avisa con el título *Salida sin entrada para revisar*. Estas se aprueban **una por una**: **Aprobar seleccionados** las omite porque necesitan decidir la hora de entrada.
 
+**Entrada tocada al irse.** Cuando un fallo de **Entrada** llega con el día ya abierto (la persona tiene entrada y no salida) y su hora está más cerca de la salida del horario que de la entrada, casi siempre fue la salida marcada con el botón equivocado. El modal de **Aprobar** abre con el tipo **Salida** preseleccionado y un aviso que dice a qué hora fue la entrada del día, y la columna **Qué hacer** muestra *Parece una salida tocada como entrada: aprobar como salida, o descartar*. Es solo una sugerencia: se puede cambiar el tipo antes de confirmar. No se sugiere nada si el día está vacío o cerrado, si hay marcaciones posteriores a la hora del fallo o si la persona no tiene horario ese día.
+
 ### Resolver varios a la vez
 
 ![Lista de fallos de marcación con dos filas seleccionadas](/docs-images/07-fallos-marcacion-lista.png)
