@@ -382,7 +382,8 @@ class AttendanceMarkFailureResource extends Resource
             ->modalHeading('Aprobar marcación')
             ->modalDescription(fn (AttendanceMarkFailure $record) => $record->isMissingEntry()
                 ? 'El empleado marcó la salida pero ese día no tiene entrada. Se agregará la entrada indicada (por defecto, la hora de inicio de su horario) y después su salida.'
-                : 'Se creará la marcación de asistencia correspondiente. Podés ajustar el tipo de evento y la hora antes de confirmar.')
+                : 'Se creará la marcación de asistencia correspondiente. Podés ajustar el tipo de evento y la hora antes de confirmar.'
+                    .($record->suggestionNotice() ? ' '.$record->suggestionNotice() : ''))
             ->modalSubmitActionLabel('Aprobar y registrar')
             ->form([
                 Select::make('event_type')
@@ -393,7 +394,7 @@ class AttendanceMarkFailureResource extends Resource
                         'break_end' => AttendanceEvent::getEventTypeLabel('break_end'),
                         'check_out' => AttendanceEvent::getEventTypeLabel('check_out'),
                     ])
-                    ->default(fn (AttendanceMarkFailure $record) => $record->attempted_event_type)
+                    ->default(fn (AttendanceMarkFailure $record) => $record->suggestedEventType() ?? $record->attempted_event_type)
                     ->native(false)
                     ->required(),
 
