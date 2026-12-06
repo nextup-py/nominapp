@@ -106,13 +106,13 @@ it('la columna y el filtro de país solo aparecen si hay una sucursal fuera de P
 
     $table = Livewire::test(ListBranches::class)->instance()->getTable();
     expect($table->getColumn('country')->isVisible())->toBeFalse()
-        ->and($table->getFilter('country')->isVisible())->toBeFalse();
+        ->and($table->getFilter('country'))->toBeNull();
 
     countryBranch(['country' => 'Chile']);
 
     $table = Livewire::test(ListBranches::class)->instance()->getTable();
     expect($table->getColumn('country')->isVisible())->toBeTrue()
-        ->and($table->getFilter('country')->isVisible())->toBeTrue();
+        ->and($table->getFilter('country'))->not->toBeNull();
 });
 
 it('la exportación suma la columna País solo con sucursales fuera de Paraguay', function () {
