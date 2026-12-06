@@ -426,6 +426,17 @@ Solo disponible cuando el fallo trae datos suficientes para reconstruir el event
 
 **Entrada tocada al irse.** Cuando un fallo de **Entrada** llega con el día ya abierto (la persona tiene entrada y no salida) y su hora está más cerca de la salida del horario que de la entrada, casi siempre fue la salida marcada con el botón equivocado. El modal de **Aprobar** abre con el tipo **Salida** preseleccionado y un aviso que dice a qué hora fue la entrada del día, y la columna **Qué hacer** muestra *Parece una salida tocada como entrada: aprobar como salida, o descartar*. Es solo una sugerencia: se puede cambiar el tipo antes de confirmar. No se sugiere nada si el día está vacío o cerrado, si hay marcaciones posteriores a la hora del fallo o si la persona no tiene horario ese día.
 
+### Limpiar los conflictos que ya no piden acción
+
+Con la cola de un terminal atrasada o con dos equipos en la misma sucursal, es habitual que queden conflictos de sincronización que ya no necesitan nada: la marcación real quedó registrada, o la persona está inactiva. Arriba a la derecha de la lista hay dos botones, que aparecen solo si hay conflictos pendientes:
+
+| Botón | Qué hace |
+|---|---|
+| **Recuperar conflictos** | Carga en orden cronológico las marcaciones que solo fueron rechazadas por llegar desordenadas, si el día completo queda con una secuencia válida, y las aprueba. Lo que no se puede recuperar solo queda para revisión manual |
+| **Descartar ruido** | Descarta los conflictos de empleados inactivos y los de una marcación que ya estaba registrada (doble toque, o salida cargada por otro equipo). Una salida sin entrada con el día vacío no se descarta: pide decisión |
+
+Los dos muestran antes de confirmar cuántos fallos se afectan, el motivo de cada grupo y, en el descarte, las primeras filas con el empleado y la hora. Ninguno borra marcaciones. Hacen lo mismo que los comandos `attendance:recover-sync-conflicts` y `attendance:dismiss-noise-failures`; y los fallos de más de 24 horas siguen descartándose solos cada madrugada. Exigen el mismo permiso que **Aprobar** y **Descartar**.
+
 ### Resolver varios a la vez
 
 ![Lista de fallos de marcación con dos filas seleccionadas](/docs-images/07-fallos-marcacion-lista.png)
