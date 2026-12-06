@@ -314,6 +314,17 @@ Schedule::command('terminals:evaluate-availability')
     });
 
 /**
+ * Avisar de los terminales que se cortan varias veces por día durante varios días seguidos
+ * Se ejecuta todos los días a las 08:35 sobre los últimos 5 días cerrados
+ */
+Schedule::command('terminals:notify-recurrent-outages')
+    ->dailyAt('08:35')
+    ->withoutOverlapping()
+    ->onFailure(function () {
+        Log::error('Falló la evaluación de cortes repetidos de terminales');
+    });
+
+/**
  * Descartar los fallos de marcación que son ruido evidente (marcación ya registrada, doble toque, empleado inactivo)
  * Se ejecuta todos los días a las 05:45 sobre fallos de más de 24 horas
  */
