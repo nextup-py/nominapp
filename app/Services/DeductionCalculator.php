@@ -21,6 +21,8 @@ class DeductionCalculator
      * @param  float|null  $ipsBase  Base cotizable IPS (base_salary + ips_perceptions).
      *                               Se usa como base del tope de embargo y del cálculo IPS.
      *                               Si es null se usa el salario contractual del empleado.
+     * Un concepto con asignaciones consecutivas en el período (monto ajustado a mitad de mes) se cobra por los
+     * días que rigió cada una (`SequentialAssignmentProrator`), en una sola línea.
      * Las asignaciones con saldo (`total_amount`) nunca descuentan más de lo que falta y se omiten al saldarse;
      * `applications` lista lo descontado por asignación para que PayrollService lo registre con el recibo.
      *
@@ -49,6 +51,9 @@ class DeductionCalculator
 
                 return false;
             });
+
+        $factors = app(SequentialAssignmentProrator::class)->factors($assignments, 'deduction_id', $period->start_date, $period->end_date);
+        $prorated = [];
 
         // Separar embargos con tope legal del resto para procesarlos en orden
         $limitedEmbargos = $assignments->filter(
@@ -106,10 +111,25 @@ class DeductionCalculator
             }
 
             $amount = $deduction->calculateAmount($salaryBase, $customAmount);
+
+            if (($factors[$assignment->id] ?? 1.0) < 1.0) {
+                $prorated[$deduction->id] ??= ['description' => $deduction->name, 'amount' => 0.0, 'deduction_type' => $deduction->type];
+                $prorated[$deduction->id]['amount'] += $amount * $factors[$assignment->id];
+
+                continue;
+            }
+
             $amount = $this->capToBalance($assignment, $amount, $applications);
             $description = $deduction->name;
             $total += $amount;
             $items[] = ['description' => $description, 'amount' => $amount, 'deduction_type' => $deduction->type];
+        }
+
+        // Un mismo concepto en varios tramos del período: una sola línea con el total, al guaraní entero.
+        foreach ($prorated as $line) {
+            $line['amount'] = round($line['amount']);
+            $total += $line['amount'];
+            $items[] = $line;
         }
 
         // ── Embargos con tope legal — en orden de start_date ───────────────
