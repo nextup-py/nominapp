@@ -86,7 +86,8 @@ it('cargar los fijos y copiarlos al próximo año respeta lo que ya hay en cada 
     expect(Holiday::whereDate('date', '2027-12-08')->count())->toBe(1);
 
     Holiday::create(['date' => '2026-09-29', 'name' => 'Boquerón', 'type' => 'national_fixed', 'branch_ids' => [$chile->id]]);
-    Holiday::create(['date' => '2027-09-29', 'name' => 'Ya cargado', 'type' => 'national_fixed']);
+    // La carga de 2027 ya dejó un feriado del 29/09 para todas las sucursales: el de Chile no se copia encima.
+    expect(Holiday::whereDate('date', '2027-09-29')->count())->toBe(1);
 
     expect(HolidayCatalog::copyFixed(2026)['created'])->toBe(0)
         ->and(Holiday::whereDate('date', '2027-09-29')->count())->toBe(1);
