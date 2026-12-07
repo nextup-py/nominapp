@@ -6,6 +6,7 @@ use App\Models\Absence;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceMarkFailure;
 use App\Models\Contract;
+use App\Models\Deduction;
 use App\Models\Employee;
 use App\Models\EmployeePerception;
 use App\Models\PayrollPeriod;
@@ -47,6 +48,8 @@ class PayrollPreflightService
             ['key' => 'pending_mark_failures', 'label' => 'fallos de marcación del período sin resolver', 'count' => $this->pendingMarkFailures($period)],
         ];
 
+        $checks = [...$checks, ...$this->missingMandatory($period)];
+
         return array_values(array_filter($checks, fn (array $check) => $check['count'] > 0));
     }
 
@@ -67,6 +70,32 @@ class PayrollPreflightService
     {
         return $this->employees($period)
             ->whereHas('activeContract', fn (Builder $q) => $q->where('payroll_type', $period->frequency)->whereNotNull('salary'));
+    }
+
+    /**
+     * Un aviso por deducción obligatoria activa (salvo la de IPS, que ya tiene el suyo) con empleados de la nómina
+     * que no la tienen vigente en el período: marcarla obligatoria no la asigna a los empleados ya existentes.
+     *
+     * @return array<int, array{key: string, label: string, count: int}>
+     */
+    private function missingMandatory(PayrollPeriod $period): array
+    {
+        $ipsCode = app(PayrollSettings::class)->ips_deduction_code;
+
+        return Deduction::mandatoryAssignable()
+            ->where('code', '!=', $ipsCode)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Deduction $deduction): array => [
+                'key' => "missing_mandatory_{$deduction->id}",
+                'label' => "empleados con contrato sin la deducción obligatoria «{$deduction->name}» vigente en el período",
+                'count' => $this->payrollEmployees($period)
+                    ->whereDoesntHave('employeeDeductions', fn (Builder $q) => $q
+                        ->forPeriod($period->start_date, $period->end_date)
+                        ->where('deduction_id', $deduction->id))
+                    ->count(),
+            ])
+            ->all();
     }
 
     private function withoutContract(PayrollPeriod $period): int

@@ -203,7 +203,9 @@ class DeductionResource extends Resource
                             ->label('Deducción Obligatoria')
                             ->helperText(fn (?Deduction $record) => $record?->isSystem()
                                 ? 'Deducción de sistema: la genera el módulo correspondiente por evento y no puede ser obligatoria.'
-                                : 'Indica que esta deducción debe aplicarse a todos los empleados.')
+                                : ($record?->is_mandatory && $record->is_active
+                                    ? 'Se asigna sola a los empleados nuevos. Hay '.app(\App\Services\CatalogAssignmentService::class)->missingEmployeesCount($record).' empleado(s) activo(s) sin ella: usar «Aplicar a los que faltan» en el listado.'
+                                    : 'Se asigna sola a los empleados nuevos; a los existentes hay que aplicarla con «Aplicar a los que faltan».'))
                             ->default(false)
                             ->inline(false)
                             ->disabled(fn (?Deduction $record) => $record?->isSystem() ?? false)
@@ -230,6 +232,9 @@ class DeductionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query
+                ->addSelect('deductions.*')
+                ->selectRaw("(SELECT COUNT(*) FROM employees WHERE employees.status = 'active' AND NOT EXISTS (SELECT 1 FROM employee_deductions WHERE employee_deductions.employee_id = employees.id AND employee_deductions.deduction_id = deductions.id AND (employee_deductions.end_date IS NULL OR employee_deductions.end_date >= CURDATE()))) AS missing_employees_count"))
             ->columns([
                 TextColumn::make('code')
                     ->label('Código')
@@ -289,6 +294,17 @@ class DeductionResource extends Resource
                     ->sortable()
                     ->toggleable(),
 
+                TextColumn::make('missing_employees_count')
+                    ->label('Sin asignar')
+                    ->state(fn (Deduction $record): ?int => $record->is_mandatory && $record->is_active && ! $record->isSystem()
+                        ? (int) ($record->missing_employees_count ?? app(\App\Services\CatalogAssignmentService::class)->missingEmployeesCount($record))
+                        : null)
+                    ->placeholder('—')
+                    ->badge()
+                    ->color(fn (?int $state): string => $state ? 'warning' : 'success')
+                    ->tooltip('Empleados activos que no tienen esta deducción obligatoria. «Aplicar a los que faltan» la asigna.')
+                    ->toggleable(),
+
                 TextColumn::make('is_active')
                     ->label('Estado')
                     ->formatStateUsing(fn ($state) => $state ? 'Activa' : 'Inactiva')
@@ -339,6 +355,7 @@ class DeductionResource extends Resource
             ])
             ->actions([
                 ActionGroup::make([
+                    CatalogAssignmentActions::applyMissing(),
                     CatalogAssignmentActions::assign('deducciones'),
                     CatalogAssignmentActions::remove('deducciones'),
                     CatalogStatusAction::duplicate(Action::class),

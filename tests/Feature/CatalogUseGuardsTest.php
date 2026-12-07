@@ -5,11 +5,14 @@ use App\Filament\Resources\DeductionResource\Pages\ListDeductions;
 use App\Filament\Resources\PerceptionResource\Pages\EditPerception;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Contract;
 use App\Models\Deduction;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeDeduction;
 use App\Models\EmployeePerception;
 use App\Models\Perception;
+use App\Models\Position;
 use App\Models\User;
 use App\Services\CatalogAssignmentService;
 use App\Settings\PayrollSettings;
@@ -116,17 +119,17 @@ it('asigna a todos por modelo, sin duplicar y con vista previa', function () {
     EmployeePerception::create(['employee_id' => $first->id, 'perception_id' => $perception->id, 'start_date' => now()->toDateString()]);
 
     $service = new CatalogAssignmentService;
-    $preview = $service->assignPreview($perception, null, $branch->id);
+    $preview = $service->assignPreview($perception, ['branch_id' => $branch->id]);
 
     expect($preview)->toMatchArray(['total' => 2, 'eligible' => 1, 'already' => 1]);
 
-    $result = $service->assign($perception, null, $branch->id, 'prueba');
+    $result = $service->assign($perception, ['branch_id' => $branch->id], 'prueba');
 
     expect($result)->toMatchArray(['assigned' => 1, 'already' => 1])
         ->and(EmployeePerception::where('perception_id', $perception->id)->count())->toBe(2)
         ->and(EmployeePerception::where('employee_id', $second->id)->first()->notes)->toBe('prueba');
 
-    $again = $service->assign($perception, null, $branch->id, 'prueba');
+    $again = $service->assign($perception, ['branch_id' => $branch->id], 'prueba');
     expect($again['assigned'])->toBe(0);
 });
 
@@ -140,8 +143,8 @@ it('remueve cerrando la vigencia hoy y no toca lo que empieza más adelante', fu
 
     $service = new CatalogAssignmentService;
 
-    expect($service->removePreview($deduction, null, $branch->id))->toBe(['current' => 1, 'scheduled' => 1]);
-    expect($service->remove($deduction, null, $branch->id, 'prueba'))->toBe(1);
+    expect($service->removePreview($deduction, ['branch_id' => $branch->id]))->toBe(['current' => 1, 'scheduled' => 1]);
+    expect($service->remove($deduction, ['branch_id' => $branch->id], 'prueba'))->toBe(1);
     expect($live->fresh()->end_date->toDateString())->toBe(now()->toDateString())
         ->and($scheduled->fresh()->end_date)->toBeNull();
 });
@@ -175,4 +178,88 @@ it('registra en el historial los cambios del catálogo', function () {
     $deduction->update(['amount' => 2500]);
 
     expect($deduction->audits()->where('event', 'updated')->count())->toBe(1);
+});
+
+/** Da un contrato vigente de cargo, departamento y tipo dados al empleado. */
+function catalogContract(Employee $employee, Position $position, string $type = 'indefinido'): void
+{
+    Contract::create([
+        'employee_id' => $employee->id, 'type' => $type, 'start_date' => '2025-01-01', 'salary_type' => 'mensual', 'salary' => 3_500_000,
+        'payroll_type' => 'monthly', 'payment_method' => 'cash', 'position_id' => $position->id, 'department_id' => $position->department_id, 'status' => 'active',
+    ]);
+}
+
+it('acota el alcance por cargo, departamento y tipo de contrato', function () {
+    $branch = catalogBranch();
+    $department = Department::create(['name' => 'Depto Alcance', 'company_id' => $branch->company_id]);
+    $other = Department::create(['name' => 'Otro Alcance', 'company_id' => $branch->company_id]);
+    $cashier = Position::create(['name' => 'Cajero Alcance', 'department_id' => $department->id]);
+    $driver = Position::create(['name' => 'Chofer Alcance', 'department_id' => $other->id]);
+    $a = catalogEmployee($branch);
+    $b = catalogEmployee($branch);
+    $c = catalogEmployee($branch);
+    catalogContract($a, $cashier);
+    catalogContract($b, $cashier, 'plazo_fijo');
+    catalogContract($c, $driver);
+    $deduction = catalogDeduction();
+    $service = new CatalogAssignmentService;
+
+    expect($service->assignPreview($deduction, ['branch_id' => $branch->id])['eligible'])->toBe(3)
+        ->and($service->assignPreview($deduction, ['branch_id' => $branch->id, 'position_ids' => [$cashier->id]])['eligible'])->toBe(2)
+        ->and($service->assignPreview($deduction, ['branch_id' => $branch->id, 'department_ids' => [$other->id]])['eligible'])->toBe(1)
+        ->and($service->assignPreview($deduction, ['branch_id' => $branch->id, 'position_ids' => [$cashier->id], 'contract_types' => ['plazo_fijo']])['eligible'])->toBe(1);
+
+    $service->assign($deduction, ['branch_id' => $branch->id, 'contract_types' => ['plazo_fijo']], 'prueba');
+
+    expect(EmployeeDeduction::where('deduction_id', $deduction->id)->pluck('employee_id')->all())->toBe([$b->id]);
+});
+
+it('asigna a empleados seleccionados con fechas y monto propio, omitiendo inactivos y repetidos', function () {
+    $branch = catalogBranch();
+    $active = catalogEmployee($branch);
+    $already = catalogEmployee($branch);
+    $inactive = catalogEmployee($branch);
+    $inactive->update(['status' => 'inactive']);
+    $perception = catalogPerception();
+    EmployeePerception::create(['employee_id' => $already->id, 'perception_id' => $perception->id, 'start_date' => now()->toDateString()]);
+
+    $result = (new CatalogAssignmentService)->assignToEmployees(
+        $perception, [$active->id, $already->id, $inactive->id], 'selección', '2026-12-01', '2026-12-31', 450000,
+    );
+
+    expect($result)->toMatchArray(['assigned' => 1, 'already' => 1]);
+
+    $created = EmployeePerception::where('employee_id', $active->id)->first();
+    expect($created->start_date->toDateString())->toBe('2026-12-01')
+        ->and($created->end_date->toDateString())->toBe('2026-12-31')
+        ->and((int) $created->custom_amount)->toBe(450000)
+        ->and(EmployeePerception::where('employee_id', $inactive->id)->exists())->toBeFalse();
+});
+
+it('aplica una deducción obligatoria solo a los activos que no la tienen', function () {
+    $branch = catalogBranch();
+    $with = catalogEmployee($branch);
+    $without = catalogEmployee($branch);
+    $deduction = catalogDeduction(['is_mandatory' => true]);
+    EmployeeDeduction::create(['employee_id' => $with->id, 'deduction_id' => $deduction->id, 'start_date' => now()->subMonth()->toDateString()]);
+    $service = new CatalogAssignmentService;
+
+    expect($service->missingEmployeesCount($deduction))->toBe(1);
+
+    $service->applyMissing($deduction, 'faltantes');
+
+    expect($service->missingEmployeesCount($deduction))->toBe(0)
+        ->and(EmployeeDeduction::where('employee_id', $without->id)->where('deduction_id', $deduction->id)->exists())->toBeTrue();
+});
+
+it('el listado de deducciones muestra cuántos activos no tienen la obligatoria', function () {
+    $this->actingAs(catalogAdmin());
+    $branch = catalogBranch();
+    catalogEmployee($branch);
+    $deduction = catalogDeduction(['is_mandatory' => true, 'name' => 'Seguro obligatorio']);
+
+    Livewire::test(ListDeductions::class)
+        ->assertTableActionVisible('applyMissing', $deduction)
+        ->callTableAction('applyMissing', $deduction)
+        ->assertTableActionHidden('applyMissing', $deduction);
 });

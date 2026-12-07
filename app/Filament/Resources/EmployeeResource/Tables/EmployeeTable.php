@@ -4,6 +4,7 @@ namespace App\Filament\Resources\EmployeeResource\Tables;
 
 use App\Filament\Actions\EmployeeRehireAction;
 use App\Filament\Actions\EmployeeTerminationAction;
+use App\Filament\Actions\CatalogAssignmentActions;
 use App\Filament\Actions\MobileMarkingFields;
 use App\Filament\Actions\ReportingLineActions;
 use App\Filament\Actions\ScheduleAssignmentActions;
@@ -581,6 +582,8 @@ final class EmployeeTable
                         ->deselectRecordsAfterCompletion(),
 
                     ReportingLineActions::bulkAssign(),
+
+                    CatalogAssignmentActions::bulkAssign(),
 
                     BulkAction::make('set_advance_percent')
                         ->label('Configurar adelanto automático')
