@@ -115,6 +115,11 @@ Schedule::command('attendance:notify-open-shifts')
     ->dailyAt('08:52')
     ->withoutOverlapping();
 
+/** Avisar de las deducciones con saldo por saldarse o recién saldadas (08:48). */
+Schedule::command('deductions:notify-balances')
+    ->dailyAt('08:48')
+    ->withoutOverlapping();
+
 /**
  * Cierre automático de jornadas sin salida y aviso del mismo día: corren a la hora configurada en Configuración
  * General (y solo si están activados). Se revisa cada minuto sin lanzar un proceso: el comando solo se ejecuta

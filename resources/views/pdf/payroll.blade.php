@@ -233,6 +233,7 @@
         $deductionTypeLabels  = ['legal' => 'Legales', 'judicial' => 'Judiciales', 'voluntary' => 'Voluntarias'];
         $perceptions = $payroll->items->where('type', 'perception');
         $deductions  = $payroll->items->where('type', 'deduction');
+        $balanceLines = $payroll->balanceLines();
         $isDayLaborer = $payroll->employee->employment_type === 'day_laborer';
         $perceptionGroups = $perceptions->groupBy('perception_type');
         $groupOrder = ['salary', 'other', 'viaticos', 'subsidy', null];
