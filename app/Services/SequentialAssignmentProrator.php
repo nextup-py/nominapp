@@ -14,6 +14,8 @@ use Illuminate\Support\Collection;
  * Cuando las asignaciones de un mismo concepto no coinciden entre sí en el tiempo (van una después de la
  * otra), cada una aporta solo los días calendario que rigió dentro del período. Si coinciden en el tiempo
  * (dos embargos distintos con el mismo concepto) o una lleva saldo, se cobran completas como siempre.
+ * Una asignación de un solo día (`start_date` = `end_date`) es un evento puntual (un día de suspensión, una
+ * cuota, una ausencia): nunca se prorratea ni cuenta como una versión del mismo concepto.
  */
 class SequentialAssignmentProrator
 {
@@ -28,6 +30,8 @@ class SequentialAssignmentProrator
     {
         $factors = [];
         $totalDays = $periodStart->copy()->startOfDay()->diffInDays($periodEnd->copy()->startOfDay()) + 1;
+
+        $assignments = $assignments->reject(fn (Model $a) => $this->isSingleDay($a));
 
         foreach ($assignments->groupBy($conceptKey) as $group) {
             if ($group->count() < 2) {
@@ -53,6 +57,12 @@ class SequentialAssignmentProrator
         }
 
         return $factors;
+    }
+
+    /** Evento puntual: empieza y termina el mismo día. */
+    private function isSingleDay(Model $assignment): bool
+    {
+        return $assignment->end_date !== null && $assignment->start_date->isSameDay($assignment->end_date);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Deduction;
 use App\Models\Employee;
 use App\Models\EmployeeDeduction;
 use App\Models\PayrollPeriod;
@@ -52,7 +53,12 @@ class DeductionCalculator
                 return false;
             });
 
-        $factors = app(SequentialAssignmentProrator::class)->factors($assignments, 'deduction_id', $period->start_date, $period->end_date);
+        $factors = app(SequentialAssignmentProrator::class)->factors(
+            $assignments->reject(fn ($a) => in_array($a->deduction->code, Deduction::SYSTEM_CODES, true)),
+            'deduction_id',
+            $period->start_date,
+            $period->end_date,
+        );
         $prorated = [];
 
         // Separar embargos con tope legal del resto para procesarlos en orden

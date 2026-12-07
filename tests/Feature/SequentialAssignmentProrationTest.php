@@ -117,3 +117,14 @@ it('las asignaciones con saldo no se prorratean', function () {
 
     expect(app(DeductionCalculator::class)->calculate($employee, $period)['total'])->toBe(300_000.0);
 });
+
+it('los eventos de un solo día del mismo concepto no se prorratean', function () {
+    [$employee, $period] = prorateCase();
+    $discount = prorateDiscount();
+    EmployeeDeduction::create(['employee_id' => $employee->id, 'deduction_id' => $discount->id, 'start_date' => '2026-03-03', 'end_date' => '2026-03-03', 'custom_amount' => 100_000]);
+    EmployeeDeduction::create(['employee_id' => $employee->id, 'deduction_id' => $discount->id, 'start_date' => '2026-03-04', 'end_date' => '2026-03-04', 'custom_amount' => 100_000]);
+
+    $result = app(DeductionCalculator::class)->calculate($employee, $period);
+
+    expect($result['items'])->toHaveCount(2)->and($result['total'])->toBe(200_000.0);
+});
