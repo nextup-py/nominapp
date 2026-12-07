@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\DeductionResource\Pages;
 
+use App\Filament\Actions\CatalogStatusAction;
 use App\Filament\Resources\DeductionResource;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -20,6 +23,15 @@ class ViewDeduction extends ViewRecord
                 ->label('Editar')
                 ->icon('heroicon-o-pencil-square')
                 ->color('primary'),
+
+            ActionGroup::make([
+                CatalogStatusAction::duplicate(Action::class),
+                CatalogStatusAction::make(Action::class),
+            ])
+                ->label('Más acciones')
+                ->icon('heroicon-m-ellipsis-vertical')
+                ->color('gray')
+                ->button(),
         ];
     }
 
@@ -30,6 +42,7 @@ class ViewDeduction extends ViewRecord
     {
         return [
             DeductionResource\RelationManagers\EmployeeDeductionsRelationManager::class,
+            DeductionResource\RelationManagers\AuditsRelationManager::class,
         ];
     }
 }

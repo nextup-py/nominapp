@@ -22,7 +22,8 @@ function modelSource(string $model): string
 function hasDeletingGuard(string $source): bool
 {
     return str_contains($source, '::deleting(')
-        || str_contains($source, 'GuardsPayrollHistory');
+        || str_contains($source, 'GuardsPayrollHistory')
+        || str_contains($source, 'GuardsCatalogUse');
 }
 
 /** Modelos que ya tuvieron efecto económico, de asistencia o de ficha: borrar sin guarda pierde historial. */
@@ -35,6 +36,7 @@ dataset('guarded models', [
     'EmployeeLeave', 'Vacation', 'EmployeeChild', 'EmployeeBankAccount',
     'Company', 'Branch', 'Department', 'Position', 'CompanyBankAccount',
     'Schedule', 'ShiftTemplate', 'RotationPattern',
+    'Deduction', 'Perception',
 ]);
 
 it('mantiene el hook deleting en los modelos protegidos', function (string $model) {
@@ -62,6 +64,10 @@ it('lanza una excepción desde los hooks deleting', function (string $model) {
 
     if (str_contains($source, 'GuardsPayrollHistory')) {
         $source .= file_get_contents(app_path('Models/Concerns/GuardsPayrollHistory.php'));
+    }
+
+    if (str_contains($source, 'GuardsCatalogUse')) {
+        $source .= file_get_contents(app_path('Models/Concerns/GuardsCatalogUse.php'));
     }
 
     expect($source)->toMatch('/throw new \\\\?(DomainException|Exception)\b/');

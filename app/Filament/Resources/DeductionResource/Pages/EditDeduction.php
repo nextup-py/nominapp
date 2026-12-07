@@ -15,7 +15,7 @@ class EditDeduction extends EditRecord
     protected static string $resource = DeductionResource::class;
 
     /**
-     * Acciones del encabezado: ver y eliminar.
+     * Acciones del encabezado: ver y eliminar (solo si nunca se usó).
      *
      * @return array<int, mixed>
      */
@@ -31,17 +31,16 @@ class EditDeduction extends EditRecord
                 ->label('Eliminar')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
+                ->visible(fn (Deduction $record): bool => $record->deletionBlockers() === [])
                 ->modalHeading('¿Eliminar deducción?')
-                ->modalDescription('Esta acción no se puede deshacer. Asegurate de que no haya empleados asignados antes de eliminarla.')
+                ->modalDescription('Esta acción no se puede deshacer. Solo se puede eliminar una deducción que nunca se asignó; para dejar de usarla, desactivarla.')
                 ->modalSubmitActionLabel('Sí, eliminar')
-                ->before(function (Deduction $record, DeleteAction $action) {
-                    $count = $record->activeEmployees()->count();
-
-                    if ($count > 0) {
+                ->before(function (Deduction $record, DeleteAction $action): void {
+                    if ($record->deletionBlockers() !== []) {
                         Notification::make()
                             ->danger()
-                            ->title('No se puede eliminar esta deducción')
-                            ->body("La deducción \"{$record->name}\" tiene {$count} empleado(s) con asignación activa. Primero remové todos los empleados desde \"Empleados Asignados\" o usá \"Remover de Todos\" en el listado.")
+                            ->title('No se puede eliminar la deducción')
+                            ->body(ucfirst($record->deletionBlockersSummary()).'.')
                             ->persistent()
                             ->send();
 
@@ -74,6 +73,7 @@ class EditDeduction extends EditRecord
     {
         return [
             DeductionResource\RelationManagers\EmployeeDeductionsRelationManager::class,
+            DeductionResource\RelationManagers\AuditsRelationManager::class,
         ];
     }
 }

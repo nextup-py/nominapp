@@ -2,12 +2,12 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\CatalogAssignmentActions;
+use App\Filament\Actions\CatalogStatusAction;
+use App\Filament\Actions\CatalogValueChangeFields;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\DeductionResource\Pages;
-use App\Models\Branch;
-use App\Models\Company;
 use App\Models\Deduction;
-use App\Models\Employee;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -20,15 +20,13 @@ use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\Section as InfoSection;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Infolist;
-use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
-use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\DB;
 
 /** Gestiona el catálogo de deducciones salariales. */
 class DeductionResource extends Resource
@@ -49,7 +47,35 @@ class DeductionResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-minus-circle';
 
+    protected static ?string $recordTitleAttribute = 'name';
+
+    protected static int $globalSearchResultsLimit = 8;
+
     protected static ?int $navigationSort = 2;
+
+    /**
+     * Campos de la búsqueda global: nombre y código.
+     *
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'code'];
+    }
+
+    /**
+     * Detalle de cada resultado: código, tipo y, si corresponde, que está inactiva.
+     *
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        return array_filter([
+            'Código' => $record->code,
+            'Tipo' => Deduction::getTypeLabels()[$record->type] ?? null,
+            'Estado' => $record->is_active ? null : 'Inactiva',
+        ]);
+    }
 
     /**
      * Define el formulario para crear y editar deducciones.
@@ -73,6 +99,10 @@ class DeductionResource extends Resource
                             ->required()
                             ->maxLength(10)
                             ->unique(ignoreRecord: true)
+                            ->validationMessages(['unique' => 'Ya existe un registro con este código.'])
+                            ->disabled(fn (?Deduction $record): bool => $record?->isCodeLocked() ?? false)
+                            ->dehydrated(fn (?Deduction $record): bool => ! ($record?->isCodeLocked() ?? false))
+                            ->helperText(fn (?Deduction $record): ?string => $record?->isCodeLocked() ? $record->codeLockReason() : null)
                             ->columnSpan(1),
 
                         Select::make('type')
@@ -108,7 +138,13 @@ class DeductionResource extends Resource
                             ->native(false)
                             ->live()
                             ->required()
-                            ->helperText('Define cómo se calculará esta deducción.')
+                            ->rules([
+                                fn (?Deduction $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($record): void {
+                                    if ($record?->isConfiguredIps() && $value !== 'percentage') {
+                                        $fail('La deducción de IPS de la configuración de nómina debe calcularse como porcentaje del salario.');
+                                    }
+                                },
+                            ])
                             ->columnSpan(1),
 
                         TextInput::make('amount')
@@ -121,8 +157,8 @@ class DeductionResource extends Resource
                             ->visible(fn (Get $get) => $get('calculation') === 'fixed')
                             ->required(fn (Get $get) => $get('calculation') === 'fixed' && $get('type') !== 'loan')
                             ->helperText(fn (Get $get) => $get('type') === 'loan'
-                                ? 'Dejar vacío — el monto se fija automáticamente por cada cuota/adelanto.'
-                                : 'Monto que se descontará del salario.')
+                                ? 'Dejar vacío: el monto se fija por cada cuota o adelanto.'
+                                : 'Monto que se descontará por nómina.')
                             ->columnSpan(1),
 
                         TextInput::make('percent')
@@ -134,10 +170,24 @@ class DeductionResource extends Resource
                             ->suffix('%')
                             ->visible(fn (Get $get) => $get('calculation') === 'percentage')
                             ->required(fn (Get $get) => $get('calculation') === 'percentage')
-                            ->helperText('Porcentaje del salario base que se descontará.')
+                            ->helperText('Del salario base.')
+                            ->hint(function (Get $get, ?Deduction $record): ?string {
+                                if (! $record?->isConfiguredIps()) {
+                                    return null;
+                                }
+
+                                $rate = app(\App\Settings\PayrollSettings::class)->ips_employee_rate;
+
+                                return (float) $get('percent') !== (float) $rate ? "La configuración de nómina define el aporte IPS en {$rate} %" : null;
+                            })
+                            ->hintColor('warning')
                             ->columnSpan(1),
                     ])
                     ->columns(2),
+
+                Section::make('Alcance del cambio')
+                    ->schema(CatalogValueChangeFields::make())
+                    ->visible(fn (?\Illuminate\Database\Eloquent\Model $record): bool => $record !== null && $record->currentAssignmentsCount() > 0),
 
                 Section::make('Configuración Adicional')
                     ->schema([
@@ -161,10 +211,13 @@ class DeductionResource extends Resource
                             ->columnSpan(1),
 
                         Toggle::make('is_active')
-                            ->label('Activo')
-                            ->helperText('Habilitar o deshabilitar esta deducción.')
+                            ->label('Activa')
+                            ->helperText(fn (?Deduction $record): string => $record && $record->is_active && $record->deactivationBlockers() !== []
+                                ? ucfirst($record->deactivationBlockersSummary()).'.'
+                                : 'Las inactivas no se ofrecen al asignar a empleados.')
                             ->default(true)
                             ->inline(false)
+                            ->disabled(fn (?Deduction $record): bool => $record !== null && $record->is_active && $record->deactivationBlockers() !== [])
                             ->columnSpan(1),
                     ])
                     ->columns(2),
@@ -228,25 +281,20 @@ class DeductionResource extends Resource
                     ->sortable()
                     ->toggleable(),
 
-                IconColumn::make('is_mandatory')
-                    ->label('Obligatorio')
-                    ->boolean()
-                    ->trueIcon('heroicon-o-check-circle')
-                    ->falseIcon('heroicon-o-x-circle')
-                    ->trueColor('success')
-                    ->falseColor('danger')
+                TextColumn::make('is_mandatory')
+                    ->label('Obligatoria')
+                    ->formatStateUsing(fn ($state) => $state ? 'Obligatoria' : 'Opcional')
+                    ->badge()
+                    ->color(fn ($state) => $state ? 'warning' : 'gray')
                     ->sortable()
                     ->toggleable(),
 
-                IconColumn::make('is_active')
+                TextColumn::make('is_active')
                     ->label('Estado')
-                    ->boolean()
-                    ->trueIcon('heroicon-o-check-circle')
-                    ->falseIcon('heroicon-o-x-circle')
-                    ->trueColor('success')
-                    ->falseColor('danger')
-                    ->sortable()
-                    ->toggleable(),
+                    ->formatStateUsing(fn ($state) => $state ? 'Activa' : 'Inactiva')
+                    ->badge()
+                    ->color(fn ($state) => $state ? 'success' : 'gray')
+                    ->sortable(),
 
                 TextColumn::make('active_employees_count')
                     ->label('Empleados')
@@ -288,212 +336,14 @@ class DeductionResource extends Resource
                     ->falseLabel('No Obligatorios')
                     ->native(false),
 
-                TernaryFilter::make('is_active')
-                    ->label('Estado')
-                    ->placeholder('Todos')
-                    ->trueLabel('Activos')
-                    ->falseLabel('Inactivos')
-                    ->native(false),
             ])
             ->actions([
-                Action::make('assignToAllEmployees')
-                    ->label('Asignar a Todos')
-                    ->icon('heroicon-o-users')
-                    ->color('success')
-                    ->visible(fn (Deduction $record) => $record->is_active)
-                    ->modalHeading('Asignar Deducción a Empleados')
-                    ->modalDescription(fn (Deduction $record) => "Asigna \"{$record->name}\" a todos los empleados activos que aún no la tienen. Filtrá opcionalmente por empresa o sucursal.")
-                    ->modalSubmitActionLabel('Sí, asignar')
-                    ->form([
-                        Select::make('company_id')
-                            ->label('Empresa')
-                            ->options(fn () => Company::active()->pluck('name', 'id'))
-                            ->native(false)
-                            ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('branch_id', null))
-                            ->placeholder('Todas las empresas'),
-
-                        Select::make('branch_id')
-                            ->label('Sucursal')
-                            ->options(fn (Get $get) => $get('company_id')
-                                ? Branch::where('company_id', $get('company_id'))->pluck('name', 'id')
-                                : [])
-                            ->native(false)
-                            ->placeholder('Todas las sucursales')
-                            ->disabled(fn (Get $get) => ! $get('company_id')),
-                    ])
-                    ->action(function (Deduction $record, array $data) {
-                        try {
-                            $query = Employee::where('status', 'active');
-
-                            if (! empty($data['branch_id'])) {
-                                $query->where('branch_id', $data['branch_id']);
-                            } elseif (! empty($data['company_id'])) {
-                                $query->whereHas('branch', fn ($q) => $q->where('company_id', $data['company_id']));
-                            }
-
-                            $allActiveIds = $query->pluck('id');
-
-                            if ($allActiveIds->isEmpty()) {
-                                Notification::make()
-                                    ->warning()
-                                    ->title('No hay empleados activos')
-                                    ->body('No hay empleados activos para el filtro seleccionado.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            $alreadyActiveIds = DB::table('employee_deductions')
-                                ->where('deduction_id', $record->id)
-                                ->where('start_date', '<=', now())
-                                ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()))
-                                ->whereIn('employee_id', $allActiveIds)
-                                ->pluck('employee_id');
-
-                            $toProcessIds = $allActiveIds->diff($alreadyActiveIds);
-                            $alreadyAssigned = $alreadyActiveIds->count();
-
-                            if ($toProcessIds->isEmpty()) {
-                                Notification::make()
-                                    ->info()
-                                    ->title('Sin cambios')
-                                    ->body('Todos los empleados activos ya tienen esta deducción asignada.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            DB::transaction(function () use ($record, $toProcessIds) {
-                                $now = now();
-                                $today = $now->toDateString();
-
-                                $reactivateIds = DB::table('employee_deductions')
-                                    ->where('deduction_id', $record->id)
-                                    ->whereIn('employee_id', $toProcessIds)
-                                    ->whereDate('start_date', $today)
-                                    ->pluck('employee_id');
-
-                                if ($reactivateIds->isNotEmpty()) {
-                                    DB::table('employee_deductions')
-                                        ->where('deduction_id', $record->id)
-                                        ->whereIn('employee_id', $reactivateIds)
-                                        ->whereDate('start_date', $today)
-                                        ->update([
-                                            'end_date' => null,
-                                            'notes' => 'Reasignado masivamente desde el panel de deducciones',
-                                            'updated_at' => $now,
-                                        ]);
-                                }
-
-                                $newIds = $toProcessIds->diff($reactivateIds);
-
-                                if ($newIds->isNotEmpty()) {
-                                    DB::table('employee_deductions')->insert(
-                                        $newIds->map(fn ($id) => [
-                                            'employee_id' => $id,
-                                            'deduction_id' => $record->id,
-                                            'start_date' => $today,
-                                            'end_date' => null,
-                                            'custom_amount' => null,
-                                            'notes' => 'Asignado masivamente desde el panel de deducciones',
-                                            'created_at' => $now,
-                                            'updated_at' => $now,
-                                        ])->values()->toArray()
-                                    );
-                                }
-                            });
-
-                            Notification::make()
-                                ->success()
-                                ->title('Deducción asignada exitosamente')
-                                ->body("La deducción \"{$record->name}\" fue asignada a {$toProcessIds->count()} empleado(s). {$alreadyAssigned} empleado(s) ya la tenían.")
-                                ->send();
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Error al asignar la deducción')
-                                ->body($e->getMessage())
-                                ->send();
-                        }
-                    }),
-
-                Action::make('removeFromAllEmployees')
-                    ->label('Remover de Todos')
-                    ->icon('heroicon-o-user-group')
-                    ->color('warning')
-                    ->modalHeading('Remover Deducción de Empleados')
-                    ->modalDescription(fn (Deduction $record) => "Remueve \"{$record->name}\" de todos los empleados que la tienen asignada. Filtrá opcionalmente por empresa o sucursal.")
-                    ->modalSubmitActionLabel('Sí, remover')
-                    ->form([
-                        Select::make('company_id')
-                            ->label('Empresa')
-                            ->options(fn () => Company::active()->pluck('name', 'id'))
-                            ->native(false)
-                            ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('branch_id', null))
-                            ->placeholder('Todas las empresas'),
-
-                        Select::make('branch_id')
-                            ->label('Sucursal')
-                            ->options(fn (Get $get) => $get('company_id')
-                                ? Branch::where('company_id', $get('company_id'))->pluck('name', 'id')
-                                : [])
-                            ->native(false)
-                            ->placeholder('Todas las sucursales')
-                            ->disabled(fn (Get $get) => ! $get('company_id')),
-                    ])
-                    ->action(function (Deduction $record, array $data) {
-                        try {
-                            $employeeIds = null;
-
-                            if (! empty($data['branch_id'])) {
-                                $employeeIds = Employee::where('branch_id', $data['branch_id'])->pluck('id');
-                            } elseif (! empty($data['company_id'])) {
-                                $employeeIds = Employee::whereHas('branch', fn ($q) => $q->where('company_id', $data['company_id']))->pluck('id');
-                            }
-
-                            $activeAssignments = DB::table('employee_deductions')
-                                ->where('deduction_id', $record->id)
-                                ->where('start_date', '<=', now())
-                                ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()))
-                                ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
-                                ->count();
-
-                            if ($activeAssignments === 0) {
-                                Notification::make()
-                                    ->info()
-                                    ->title('Sin asignaciones activas')
-                                    ->body('Esta deducción no está asignada a ningún empleado en el filtro seleccionado.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            DB::table('employee_deductions')
-                                ->where('deduction_id', $record->id)
-                                ->where('start_date', '<=', now())
-                                ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()))
-                                ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
-                                ->update([
-                                    'end_date' => now()->toDateString(),
-                                    'notes' => 'Removido masivamente desde el panel de deducciones',
-                                    'updated_at' => now(),
-                                ]);
-
-                            Notification::make()
-                                ->success()
-                                ->title('Deducción removida exitosamente')
-                                ->body("La deducción \"{$record->name}\" fue removida de {$activeAssignments} empleado(s).")
-                                ->send();
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Error al remover la deducción')
-                                ->body($e->getMessage())
-                                ->send();
-                        }
-                    }),
+                ActionGroup::make([
+                    CatalogAssignmentActions::assign('deducciones'),
+                    CatalogAssignmentActions::remove('deducciones'),
+                    CatalogStatusAction::duplicate(Action::class),
+                    CatalogStatusAction::make(Action::class),
+                ]),
             ])
             ->bulkActions([])
             ->emptyStateHeading('No hay deducciones registradas')
@@ -576,21 +426,17 @@ class DeductionResource extends Resource
                             ->visible(fn (Deduction $record) => $record->type === 'judicial')
                             ->columnSpanFull(),
 
-                        IconEntry::make('is_mandatory')
-                            ->label('Deducción Obligatoria')
-                            ->boolean()
-                            ->trueIcon('heroicon-o-check-circle')
-                            ->falseIcon('heroicon-o-x-circle')
-                            ->trueColor('success')
-                            ->falseColor('danger'),
+                        TextEntry::make('is_mandatory')
+                            ->label('Obligatoria')
+                            ->badge()
+                            ->formatStateUsing(fn ($state) => $state ? 'Obligatoria' : 'Opcional')
+                            ->color(fn ($state) => $state ? 'warning' : 'gray'),
 
-                        IconEntry::make('is_active')
+                        TextEntry::make('is_active')
                             ->label('Estado')
-                            ->boolean()
-                            ->trueIcon('heroicon-o-check-circle')
-                            ->falseIcon('heroicon-o-x-circle')
-                            ->trueColor('success')
-                            ->falseColor('danger'),
+                            ->badge()
+                            ->formatStateUsing(fn ($state) => $state ? 'Activa' : 'Inactiva')
+                            ->color(fn ($state) => $state ? 'success' : 'gray'),
                     ])
                     ->columns(2)
                     ->collapsible(),

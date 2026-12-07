@@ -157,7 +157,18 @@ class ManagePayrollSettings extends SettingsPage
                                     ->label('Código deducción IPS')
                                     ->required()
                                     ->maxLength(20)
-                                    ->helperText('Código del catálogo de deducciones (Default: IPS001)'),
+                                    ->rules([
+                                        fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                            $deduction = \App\Models\Deduction::query()->where('code', $value)->first();
+
+                                            if ($deduction === null) {
+                                                $fail('No existe una deducción con este código en el catálogo.');
+                                            } elseif (! $deduction->is_active) {
+                                                $fail('La deducción de este código está inactiva.');
+                                            }
+                                        },
+                                    ])
+                                    ->helperText('Código de la deducción de IPS del catálogo (Default: IPS001)'),
 
                                 // Días de indemnización por año con validación numérica
                                 TextInput::make('indemnizacion_days_per_year')

@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsCatalogUse;
+use App\Settings\PayrollSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\HtmlString;
+use OwenIt\Auditing\Auditable;
 
-class Deduction extends Model
+class Deduction extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+    use GuardsCatalogUse;
+
+    /** @var array<int, string> Campos que quedan en el historial de cambios. */
+    protected array $auditInclude = [
+        'name', 'code', 'type', 'apply_judicial_limit', 'description', 'calculation',
+        'amount', 'percent', 'is_mandatory', 'is_active', 'affects_irp',
+    ];
+
     /** Código de la deducción generada por suspensiones disciplinarias. */
     public const CODE_DISCIPLINARY_SUSPENSION = 'SUS-DIS';
 
@@ -239,5 +253,104 @@ class Deduction extends Model
                 'apply_judicial_limit' => false,
             ]
         );
+    }
+
+    /** Asignaciones de la deducción a empleados (historial completo). */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(EmployeeDeduction::class);
+    }
+
+    /** Nombre con artículo para los mensajes. */
+    public function entityLabel(): string
+    {
+        return 'la deducción';
+    }
+
+    /** Código de la deducción de IPS que usa la nómina, o null si no se puede leer la configuración. */
+    private static function configuredIpsCode(): ?string
+    {
+        try {
+            return app(PayrollSettings::class)->ips_deduction_code;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** Si es la deducción de IPS configurada en Configuración de nómina. */
+    public function isConfiguredIps(): bool
+    {
+        return $this->exists && self::configuredIpsCode() !== null && $this->getOriginal('code') === self::configuredIpsCode();
+    }
+
+    /**
+     * Las deducciones de sistema y la de IPS de nómina no se eliminan.
+     *
+     * @return array<string, int>
+     */
+    protected function extraDeletionBlockers(): array
+    {
+        return array_filter([
+            'deducción de sistema (la gestiona un módulo)|deducción de sistema (la gestiona un módulo)' => (int) $this->isSystem(),
+            'deducción de IPS configurada en nómina|deducción de IPS configurada en nómina' => (int) $this->isConfiguredIps(),
+        ]);
+    }
+
+    /**
+     * Las deducciones de sistema y la de IPS de nómina no se desactivan: los módulos y el cálculo dependen de ellas.
+     *
+     * @return array<string, int>
+     */
+    protected function extraDeactivationBlockers(): array
+    {
+        return $this->extraDeletionBlockers();
+    }
+
+    /**
+     * Motivos por los que el código queda fijo.
+     *
+     * @return array<int, string>
+     */
+    protected function extraCodeLockReasons(): array
+    {
+        return array_values(array_filter([
+            $this->isSystem() ? 'es una deducción de sistema' : null,
+            $this->isConfiguredIps() ? 'es la deducción de IPS de la configuración de nómina' : null,
+        ]));
+    }
+
+    /** Código y nombre de los campos auditados, con los valores legibles. */
+    public function formatAuditFieldsForPresentation(string $column, mixed $auditRecord): HtmlString
+    {
+        $values = $auditRecord->{$column} ?? [];
+
+        if (empty($values)) {
+            return new HtmlString('<span class="text-gray-400 text-xs">—</span>');
+        }
+
+        $labels = [
+            'name' => 'Nombre', 'code' => 'Código', 'type' => 'Tipo', 'apply_judicial_limit' => 'Tope legal Art. 245',
+            'description' => 'Descripción', 'calculation' => 'Cálculo', 'amount' => 'Monto', 'percent' => 'Porcentaje',
+            'is_mandatory' => 'Obligatoria', 'is_active' => 'Estado', 'affects_irp' => 'Afecta IRP',
+        ];
+
+        $html = '<ul class="space-y-0.5 text-sm">';
+
+        foreach ($values as $key => $value) {
+            $text = match (true) {
+                $value === null || $value === '' => '—',
+                $key === 'is_active' => (bool) $value ? 'Activa' : 'Inactiva',
+                in_array($key, ['is_mandatory', 'apply_judicial_limit', 'affects_irp'], true) => (bool) $value ? 'Sí' : 'No',
+                $key === 'type' => self::getTypeLabels()[$value] ?? $value,
+                $key === 'calculation' => $value === 'fixed' ? 'Monto fijo' : 'Porcentaje',
+                $key === 'amount' => 'Gs. '.number_format((float) $value, 0, ',', '.'),
+                $key === 'percent' => self::formatPercent($value) ?? $value,
+                default => $value,
+            };
+
+            $html .= '<li><span class="font-medium">'.e($labels[$key] ?? $key).':</span> '.e((string) $text).'</li>';
+        }
+
+        return new HtmlString($html.'</ul>');
     }
 }

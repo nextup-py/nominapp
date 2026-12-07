@@ -32,9 +32,19 @@ El catálogo de Percepciones y Deducciones define los conceptos que se pueden as
    - **Afecta IPS** (solo editable si el tipo es "Otro" — en los demás tipos el sistema lo fija automáticamente)
 4. Guardar
 
-### Activar / desactivar una percepción
+### Activar, desactivar, duplicar y eliminar una percepción
 
-Desde el listado o el detalle, usar el campo **Activo**. Una percepción inactiva no aparece en los formularios de asignación, pero sus registros históricos se conservan.
+El listado abre en la pestaña **Activas** (también hay **Inactivas** y **Todas**, con su conteo). En el menú de la fila, y en **Más acciones** del detalle:
+
+- **Desactivar / Activar:** una percepción inactiva no aparece al asignar a empleados, pero su historial se conserva. **No se puede desactivar mientras algún empleado la tenga asignada con vigencia actual o futura**: primero usar **Remover de Todos**.
+- **Duplicar:** crea una copia con otro nombre y código, sin asignaciones.
+- **Eliminar** (en Editar): solo aparece si la percepción **nunca se asignó**. Con cualquier asignación, vigente o ya finalizada, hay que desactivarla para conservar el historial de las nóminas.
+
+El **código** no se puede cambiar una vez que la percepción está asignada a empleados.
+
+### Cambiar el monto o el cálculo
+
+Si empleados la tienen asignada con vigencia actual o futura, el formulario de edición avisa a cuántos alcanza y pide confirmar el cambio de monto, porcentaje o tipo de cálculo. El cambio rige desde la próxima nómina de todos ellos; los recibos ya generados no se modifican. Cada cambio queda en la pestaña **Historial de cambios**.
 
 ---
 
@@ -51,6 +61,14 @@ Desde el listado o el detalle, usar el campo **Activo**. Una percepción inactiv
 | **Voluntaria** | Descuentos optativos acordados con el empleado (seguros, cooperativas, ej. `LIC001`) |
 | **Préstamo / Adelanto** | Cuotas de préstamos, adelantos de salario y retiros de mercadería (`PRE001`, `ADE001`, `MER001`) |
 | **Otros** | Cualquier otro descuento que no encaje en los tipos anteriores |
+
+### Activar, desactivar, duplicar y eliminar una deducción
+
+Funciona igual que en percepciones (pestañas **Activas / Inactivas / Todas**, **Duplicar**, **Historial de cambios**, aviso al cambiar monto o cálculo con empleados asignados). Además:
+
+- Las **deducciones de sistema** (`AUS-INJ`, `SUS-DIS`, `LIC001`, `PRE001`, `ADE001`, `MER001`) y la **deducción de IPS** configurada en Configuración de nómina no se desactivan ni se eliminan, y su código no se puede cambiar.
+- La deducción de IPS debe calcularse como **porcentaje**; si el porcentaje difiere del aporte definido en la configuración de nómina, el formulario lo advierte.
+- En **Configuración de nómina**, el código de la deducción de IPS debe existir en el catálogo y estar activo.
 
 ### Crear una deducción
 
@@ -85,13 +103,14 @@ Desde el perfil del empleado:
 
 ### Asignación masiva
 
-Desde el detalle de la percepción o deducción (acción disponible solo si el concepto está **Activo**):
+Desde el menú de la fila del listado (acción disponible solo si el concepto está **Activo**) y requiere permiso de edición de empleados:
 
 1. Clic en **Asignar a Todos**
-2. Filtrar opcionalmente por empresa y/o sucursal
-3. Confirmar
+2. Filtrar opcionalmente por empresa y/o sucursal (con una sola empresa activa solo se pide la sucursal)
+3. Revisar el **Alcance**: a cuántos empleados se asigna, cuántos ya la tienen vigente o programada y cuántos ya tienen el recibo del período generado (les rige desde la próxima nómina)
+4. Confirmar
 
-El sistema asigna el concepto a todos los empleados activos que aún no lo tengan. Si ya existe una asignación activa para ese empleado, se omite sin modificarla. La notificación final indica cuántos empleados fueron asignados y cuántos ya lo tenían.
+La asignación rige desde hoy y cada una queda en el historial de cambios.
 
 ### Remover masivamente
 
@@ -99,9 +118,10 @@ Desde el detalle de la percepción o deducción:
 
 1. Clic en **Remover de Todos**
 2. Filtrar opcionalmente por empresa y/o sucursal
-3. Confirmar
+3. Revisar el **Alcance**: a cuántos empleados se quita; las asignaciones que empiezan más adelante no se tocan (se gestionan desde la ficha del empleado)
+4. Confirmar
 
-El sistema marca la fecha de fin de todas las asignaciones activas con la fecha de hoy. Los registros históricos se conservan.
+El sistema marca la fecha de fin de las asignaciones vigentes con la fecha de hoy. Los recibos ya generados no cambian y los registros históricos se conservan.
 
 ---
 
@@ -133,7 +153,6 @@ El sistema usa códigos reservados para descuentos generados automáticamente. N
 | Tipo de Percepción | Salarial / Viáticos / Subsidio / Otro |
 | Tipo de Cálculo | Monto Fijo / Porcentaje |
 | Afecta IPS | Todos / Sí / No |
-| Estado | Todos / Activos / Inactivos |
 
 **Deducciones:**
 
@@ -142,4 +161,5 @@ El sistema usa códigos reservados para descuentos generados automáticamente. N
 | Tipo de Deducción | Legal / Judicial / Voluntaria / Préstamo-Adelanto / Otros |
 | Tipo de Cálculo | Monto Fijo / Porcentaje |
 | Obligatorio | Todos / Obligatorios / No Obligatorios |
-| Estado | Todos / Activos / Inactivos |
+
+El estado se elige con las pestañas **Activas / Inactivas / Todas**. La búsqueda global (`Ctrl+K`) también encuentra deducciones y percepciones por nombre o código.

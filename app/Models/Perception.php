@@ -2,11 +2,24 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsCatalogUse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\HtmlString;
+use OwenIt\Auditing\Auditable;
 
-class Perception extends Model
+class Perception extends Model implements \OwenIt\Auditing\Contracts\Auditable
 {
+    use Auditable;
+    use GuardsCatalogUse;
+
+    /** @var array<int, string> Campos que quedan en el historial de cambios. */
+    protected array $auditInclude = [
+        'name', 'code', 'type', 'description', 'calculation', 'amount', 'percent',
+        'is_taxable', 'affects_ips', 'affects_irp', 'is_active',
+    ];
+
     protected $fillable = [
         'name',
         'code',
@@ -227,5 +240,52 @@ class Perception extends Model
         }
 
         return $this->amount ?? 0;
+    }
+
+    /** Asignaciones de la percepción a empleados (historial completo). */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(EmployeePerception::class);
+    }
+
+    /** Nombre con artículo para los mensajes. */
+    public function entityLabel(): string
+    {
+        return 'la percepción';
+    }
+
+    /** Valores legibles de los campos auditados. */
+    public function formatAuditFieldsForPresentation(string $column, mixed $auditRecord): HtmlString
+    {
+        $values = $auditRecord->{$column} ?? [];
+
+        if (empty($values)) {
+            return new HtmlString('<span class="text-gray-400 text-xs">—</span>');
+        }
+
+        $labels = [
+            'name' => 'Nombre', 'code' => 'Código', 'type' => 'Tipo', 'description' => 'Descripción', 'calculation' => 'Cálculo',
+            'amount' => 'Monto', 'percent' => 'Porcentaje', 'is_taxable' => 'Gravada', 'affects_ips' => 'Afecta IPS',
+            'affects_irp' => 'Afecta IRP', 'is_active' => 'Estado',
+        ];
+
+        $html = '<ul class="space-y-0.5 text-sm">';
+
+        foreach ($values as $key => $value) {
+            $text = match (true) {
+                $value === null || $value === '' => '—',
+                $key === 'is_active' => (bool) $value ? 'Activa' : 'Inactiva',
+                in_array($key, ['is_taxable', 'affects_ips', 'affects_irp'], true) => (bool) $value ? 'Sí' : 'No',
+                $key === 'type' => self::getTypeLabels()[$value] ?? $value,
+                $key === 'calculation' => $value === 'fixed' ? 'Monto fijo' : 'Porcentaje',
+                $key === 'amount' => 'Gs. '.number_format((float) $value, 0, ',', '.'),
+                $key === 'percent' => self::formatPercent($value) ?? $value,
+                default => $value,
+            };
+
+            $html .= '<li><span class="font-medium">'.e($labels[$key] ?? $key).':</span> '.e((string) $text).'</li>';
+        }
+
+        return new HtmlString($html.'</ul>');
     }
 }
