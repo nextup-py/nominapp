@@ -243,7 +243,7 @@ El detalle incluye la sección **Estado del dispositivo** con lo que el terminal
 | **ID del dispositivo** | Identificador aleatorio que genera el propio equipo (se muestran los primeros 8 caracteres). Sirve para distinguir dos equipos con la misma IP y navegador |
 | **Sistema y navegador** | Sistema operativo y navegador del dispositivo vinculado (por ejemplo *Windows · Chrome 120*), tomados de lo que informa el navegador al vincularse |
 | **Equipo** | Memoria aproximada, núcleos y plataforma, para diagnosticar equipos lentos o poco aptos como terminal. Solo lo informan algunos navegadores |
-| **Conexión y pantalla** | Tipo de conexión (4G, 3G...), resolución de pantalla, idioma y zona horaria |
+| **Conexión y pantalla** | Velocidad de la conexión (4G, 3G...), por dónde sale (Wi-Fi o datos móviles, solo si el navegador lo informa), si el ahorro de datos está activo, resolución de pantalla, idioma y zona horaria. El 4G es una medida de velocidad: un Wi-Fi rápido también figura como 4G |
 
 ### Detalle del terminal
 

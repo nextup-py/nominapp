@@ -55,7 +55,7 @@ class TerminalHeartbeatController extends Controller
         'camera', 'cached_employees', 'clock_skew_seconds', 'storage_used_mb', 'storage_quota_mb', 'wake_lock', 'wake_lock_error',
         'display_mode', 'visible', 'identification_median_ms', 'identification_p90_ms', 'identification_samples',
         'identification_attempts', 'identification_failures', 'identification_successes', 'identification_ms_total',
-        'device_memory_gb', 'cpu_cores', 'connection_type', 'screen', 'language', 'timezone', 'platform',
+        'device_memory_gb', 'cpu_cores', 'connection_type', 'network_type', 'save_data', 'screen', 'language', 'timezone', 'platform',
         'location', 'location_error',
     ];
 
@@ -92,6 +92,8 @@ class TerminalHeartbeatController extends Controller
             'device.device_memory_gb' => ['nullable', 'numeric', 'min:0', 'max:1024'],
             'device.cpu_cores' => ['nullable', 'integer', 'min:1', 'max:512'],
             'device.connection_type' => ['nullable', 'string', 'in:slow-2g,2g,3g,4g'],
+            'device.network_type' => ['nullable', 'string', 'in:wifi,cellular,ethernet,other'],
+            'device.save_data' => ['nullable', 'boolean'],
             'device.screen' => ['nullable', 'string', 'regex:/^\d{2,5}x\d{2,5}$/'],
             'device.language' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9_-]+$/'],
             'device.timezone' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9_\/+-]+$/'],
