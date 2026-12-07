@@ -375,6 +375,20 @@ class ManagePayrollSettings extends SettingsPage
                             ]),
                     ]),
 
+                Section::make('Neto bajo')
+                    ->description('Marca los recibos cuyo neto quedaría muy bajo por las deducciones. Solo informa: no cambia ningún monto.')
+                    ->icon('heroicon-o-exclamation-triangle')
+                    ->schema([
+                        TextInput::make('low_net_percent')
+                            ->label('Neto bajo el')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(100)
+                            ->required()
+                            ->suffix('% del bruto')
+                            ->helperText('Bruto = salario base más percepciones. El neto negativo siempre se marca. 0 = marcar solo el neto negativo.'),
+                    ]),
+
                 // Nueva sección para configuración de vacaciones
                 Section::make('Vacaciones')
                     ->description('Parámetros generales de vacaciones')

@@ -82,7 +82,9 @@ Para ensayar un mes, o compararlo contra un cálculo manual, ir a **Nóminas →
 
 La simulación usa el mismo cálculo que **Generar Recibos**, con la asistencia tal como está hoy, pero **no guarda nada**: no crea recibos ni planillas y no marca cuotas, adelantos ni vacaciones como pagados. Muestra los avisos previos (los de **Revisar antes de generar**), los totales (salario base, percepciones, IPS, otros descuentos, neto por transferencia y en efectivo), los empleados omitidos con su motivo y el resumen por empleado.
 
-**Descargar Excel** trae dos hojas: **Resumen** (una fila por empleado, con la cédula para cruzar con el cálculo del cliente) y **Detalle** (cada percepción y deducción de cada recibo).
+Si algún empleado queda con el neto negativo o bajo, aparece la sección **Neto bajo o negativo** con el bruto, los descuentos, el neto, los tres descuentos de mayor monto (para saber cuál revisar primero) y el enlace **Ver ficha** para ajustar sus deducciones. Un neto es bajo cuando es menor al porcentaje configurado del bruto (salario base más percepciones); el neto negativo siempre se marca. El porcentaje se define en **Ajustes → Nómina**, sección **Neto bajo** (50% de fábrica; 0 = marcar solo el neto negativo). La marca solo informa: no cambia ningún monto.
+
+**Descargar Excel** trae dos hojas: **Resumen** (una fila por empleado, con la cédula para cruzar con el cálculo del cliente y la columna **Alerta de neto**) y **Detalle** (cada percepción y deducción de cada recibo).
 
 > A mitad de mes la simulación es parcial: toma las asistencias registradas hasta hoy. Un período que ya tiene recibos generados no se puede simular. Quien tiene **Ver listado** de Períodos de Nómina puede simular.
 
@@ -103,6 +105,8 @@ El botón **Cerrar Planilla** solo está habilitado cuando **no** quedan recibos
 Cada recibo corresponde a la liquidación de un empleado en una planilla.
 
 ![Detalle de una planilla con sus recibos](/docs-images/12-planilla-detalle.png)
+
+**Neto bajo o negativo:** en el listado de **Recibos**, el salario neto lleva la leyenda **Neto negativo** (rojo) o **Neto bajo** (amarillo) cuando las deducciones lo dejaron por debajo del porcentaje configurado del bruto (ver [Simular la nómina sin guardar](#simular-la-nomina-sin-guardar)). El filtro **Neto bajo o negativo** muestra solo esos recibos para revisarlos antes de aprobarlos. Es solo un aviso: el recibo no se modifica.
 
 ### Flujo de estados
 

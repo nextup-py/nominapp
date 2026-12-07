@@ -6,6 +6,7 @@ use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\PayrollResource\Pages;
 use App\Filament\Resources\PayrollResource\RelationManagers;
 use App\Models\Payroll;
+use App\Services\LowNetService;
 use App\Services\PayrollService;
 use Filament\Infolists\Components\Group;
 use Filament\Infolists\Components\Section as InfolistSection;
@@ -135,7 +136,8 @@ class PayrollResource extends Resource
                     ->money('PYG', locale: 'es_PY')
                     ->sortable()
                     ->weight('bold')
-                    ->color('success'),
+                    ->color(fn (Payroll $record) => LowNetService::colors()[$record->lowNetLevel()] ?? 'success')
+                    ->description(fn (Payroll $record) => LowNetService::labels()[$record->lowNetLevel()] ?? null),
 
                 TextColumn::make('approvedBy.name')
                     ->label('Aprobado por')
@@ -193,6 +195,10 @@ class PayrollResource extends Resource
                     ->label('Método de pago')
                     ->options(Payroll::getPaymentMethodOptions())
                     ->native(false),
+
+                Filter::make('low_net')
+                    ->label('Neto bajo o negativo')
+                    ->query(fn ($query) => $query->lowNet()),
 
                 Filter::make('current_year')
                     ->label('Año Actual')

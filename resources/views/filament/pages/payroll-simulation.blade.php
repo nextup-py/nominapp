@@ -81,6 +81,45 @@
             </x-filament::section>
         @endif
 
+        {{-- Neto bajo --}}
+        @php($lowNetRows = collect($result['rows'])->whereNotNull('low_net'))
+        @if ($lowNetRows->isNotEmpty())
+            <x-filament::section heading="Neto bajo o negativo ({{ $lowNetRows->count() }})" description="Neto negativo o menor al {{ $result['low_net_percent'] }}% del bruto (salario base más percepciones). Solo informa: no cambia ningún monto." icon="heroicon-o-exclamation-triangle" icon-color="warning" collapsible>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:.8125rem;">
+                        <thead>
+                            <tr style="text-align:left; border-bottom:1px solid rgba(128,128,128,.35);">
+                                <th style="padding:.4rem;">Empleado</th>
+                                <th style="padding:.4rem; text-align:right;">Bruto</th>
+                                <th style="padding:.4rem; text-align:right;">Descuentos</th>
+                                <th style="padding:.4rem; text-align:right;">Neto</th>
+                                <th style="padding:.4rem;">Mayores descuentos</th>
+                                <th style="padding:.4rem;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($lowNetRows as $row)
+                                <tr style="border-bottom:1px solid rgba(128,128,128,.15);" wire:key="low-net-{{ $row['employee_id'] }}">
+                                    <td style="padding:.4rem;">{{ $row['name'] }} <span style="opacity:.7;">(CI {{ $row['ci'] }})</span></td>
+                                    <td style="padding:.4rem; text-align:right;">{{ number_format($row['base_salary'] + $row['perceptions'], 0, ',', '.') }}</td>
+                                    <td style="padding:.4rem; text-align:right;">{{ number_format($row['deductions'], 0, ',', '.') }}</td>
+                                    <td style="padding:.4rem; text-align:right; font-weight:600; color:rgb(var(--{{ $row['low_net'] === 'negative' ? 'danger' : 'warning' }}-600));">{{ number_format($row['net'], 0, ',', '.') }}</td>
+                                    <td style="padding:.4rem;">
+                                        @foreach ($row['top_deductions'] as $deduction)
+                                            <div>{{ $deduction['description'] }}: {{ number_format($deduction['amount'], 0, ',', '.') }}</div>
+                                        @endforeach
+                                    </td>
+                                    <td style="padding:.4rem;">
+                                        <a href="{{ \App\Filament\Resources\EmployeeResource::getUrl('view', ['record' => $row['employee_id']]) }}" target="_blank" style="color:rgb(var(--primary-600));">Ver ficha</a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-filament::section>
+        @endif
+
         {{-- Resumen por empleado --}}
         <x-filament::section heading="Resumen por empleado">
             <div style="overflow-x:auto;">

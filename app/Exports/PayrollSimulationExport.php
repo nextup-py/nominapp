@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Services\LowNetService;
 use Maatwebsite\Excel\Concerns\Exportable;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
@@ -22,6 +23,7 @@ class PayrollSimulationExport implements WithMultipleSheets
         $summary = collect($this->simulation['rows'])->map(fn (array $row) => [
             $row['ci'], $row['name'], $row['branch'], $row['payment_method'] === 'cash' ? 'Efectivo' : 'Transferencia',
             $row['base_salary'], $row['perceptions'], $row['ips'], $row['other_deductions'], $row['deductions'], $row['net'],
+            $row['low_net'] ? LowNetService::labels()[$row['low_net']] : '',
         ])->all();
 
         $detail = collect($this->simulation['rows'])->flatMap(fn (array $row) => collect($row['items'])->map(fn (array $item) => [
@@ -29,7 +31,7 @@ class PayrollSimulationExport implements WithMultipleSheets
         ]))->all();
 
         return [
-            new ArraySheet($summary, ['CI', 'Empleado', 'Sucursal', 'Forma de pago', 'Salario base', 'Percepciones', 'IPS', 'Otros descuentos', 'Total descuentos', 'Neto'], 'Resumen'),
+            new ArraySheet($summary, ['CI', 'Empleado', 'Sucursal', 'Forma de pago', 'Salario base', 'Percepciones', 'IPS', 'Otros descuentos', 'Total descuentos', 'Neto', 'Alerta de neto'], 'Resumen'),
             new ArraySheet($detail, ['CI', 'Empleado', 'Tipo', 'Concepto', 'Monto'], 'Detalle'),
         ];
     }
