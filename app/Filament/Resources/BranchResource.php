@@ -174,7 +174,8 @@ class BranchResource extends Resource
                     Select::make('timezone')
                         ->label('Zona horaria')
                         ->options(fn (Get $get, ?Branch $record): array => Branch::timezoneOptions($get('timezone') ?: $record?->timezone))
-                        ->default(Branch::DEFAULT_TIMEZONE)
+                        ->default(config('app.timezone'))
+                        ->afterStateHydrated(fn (Select $component, ?string $state) => $component->state($state ?: config('app.timezone')))
                         ->required()
                         ->native(false)
                         ->live()
@@ -375,7 +376,7 @@ class BranchResource extends Resource
 
                     TextEntry::make('timezone')
                         ->label('Zona horaria')
-                        ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state)[$state] ?? (string) $state)
+                        ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state ?: config('app.timezone'))[$state ?: config('app.timezone')] ?? (string) $state)
                         ->visible(fn (Branch $record): bool => $record->hasOwnTimezone()),
 
                     TextEntry::make('phone')
@@ -435,7 +436,7 @@ class BranchResource extends Resource
 
                 TextColumn::make('timezone')
                     ->label('Zona horaria')
-                    ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state)[$state] ?? (string) $state)
+                    ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state ?: config('app.timezone'))[$state ?: config('app.timezone')] ?? (string) $state)
                     ->sortable()
                     ->toggleable()
                     ->visible(fn (): bool => Branch::anyOwnTimezone()),

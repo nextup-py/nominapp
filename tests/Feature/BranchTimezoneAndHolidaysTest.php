@@ -54,14 +54,14 @@ function tzEmployee(Branch $branch): Employee
     return $employee->fresh();
 }
 
-it('una sucursal nueva usa la zona de Asunción y una zona inválida vuelve a ella', function () {
+it('una sucursal nueva usa la zona de la app y una zona inválida vuelve a ella', function () {
     $branch = tzBranch();
-    expect($branch->fresh()->timezone)->toBe('America/Asuncion')
+    expect($branch->fresh()->timezone)->toBeNull()
         ->and($branch->hasOwnTimezone())->toBeFalse();
 
     $branch->update(['timezone' => 'Mars/Olympus']);
 
-    expect($branch->fresh()->timezone)->toBe('America/Asuncion');
+    expect($branch->fresh()->timezone)->toBeNull();
 });
 
 it('la hora local de una sucursal de Chile va una hora atrás de Asunción en invierno', function () {

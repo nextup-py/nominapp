@@ -67,7 +67,7 @@ class Branch extends Model implements Auditable
     /** País por defecto: el catálogo de departamentos y ciudades solo existe para Paraguay. */
     public const DEFAULT_COUNTRY = 'Paraguay';
 
-    /** Zona horaria por defecto: la de la app (Paraguay). */
+    /** Zona horaria de Paraguay (la de la app en producción; en la base, null = la zona de la app). */
     public const DEFAULT_TIMEZONE = 'America/Asuncion';
 
     /** @var array<int, string> Países que ofrece el selector; cualquier otro se carga con «Otro país». */
@@ -77,7 +77,6 @@ class Branch extends Model implements Auditable
     protected $attributes = [
         'is_active' => true,
         'country' => self::DEFAULT_COUNTRY,
-        'timezone' => self::DEFAULT_TIMEZONE,
     ];
 
     protected $casts = [
@@ -102,7 +101,8 @@ class Branch extends Model implements Auditable
 
         static::saving(function (Branch $branch): void {
             $branch->country = filled($branch->country) ? trim((string) $branch->country) : self::DEFAULT_COUNTRY;
-            $branch->timezone = static::isValidTimezone($branch->timezone) ? $branch->timezone : self::DEFAULT_TIMEZONE;
+            $timezone = static::isValidTimezone($branch->timezone) ? $branch->timezone : null;
+            $branch->timezone = $timezone === config('app.timezone') ? null : $timezone;
             $branch->phone = static::cleanPhone($branch->phone, $branch->isForeign());
             $days = collect($branch->watch_days ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
             $branch->watch_days = $days === [] ? null : $days;
@@ -468,7 +468,7 @@ class Branch extends Model implements Auditable
     public static function timezoneOptions(?string $current = null): array
     {
         $options = [
-            'America/Asuncion' => 'Paraguay (Asunción)',
+            config('app.timezone') => config('app.timezone') === self::DEFAULT_TIMEZONE ? 'Paraguay (Asunción)' : config('app.timezone'),
             'America/Santiago' => 'Chile (Santiago)',
             'America/Argentina/Buenos_Aires' => 'Argentina (Buenos Aires)',
             'America/Montevideo' => 'Uruguay (Montevideo)',
@@ -492,7 +492,7 @@ class Branch extends Model implements Auditable
             'uruguay' => 'America/Montevideo',
             'brasil', 'brazil' => 'America/Sao_Paulo',
             'bolivia' => 'America/La_Paz',
-            default => self::DEFAULT_TIMEZONE,
+            default => config('app.timezone'),
         };
     }
 
@@ -517,7 +517,7 @@ class Branch extends Model implements Auditable
     /** Indica si existe alguna sucursal con una zona horaria distinta de la de la app (muestra la zona en listado y filtros). */
     public static function anyOwnTimezone(): bool
     {
-        return static::query()->where('timezone', '!=', config('app.timezone'))->exists();
+        return static::query()->whereNotNull('timezone')->exists();
     }
 
     /**
