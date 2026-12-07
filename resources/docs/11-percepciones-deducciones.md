@@ -70,6 +70,14 @@ Funciona igual que en percepciones (pestañas **Activas / Inactivas / Todas**, *
 - La deducción de IPS debe calcularse como **porcentaje**; si el porcentaje difiere del aporte definido en la configuración de nómina, el formulario lo advierte.
 - En **Configuración de nómina**, el código de la deducción de IPS debe existir en el catálogo y estar activo.
 
+### Deducciones obligatorias
+
+Marcar una deducción como **Obligatoria** la asigna sola a los empleados **nuevos**, pero no a los que ya existen. Para que no queden diferencias sin notar:
+
+- La columna **Sin asignar** del listado cuenta los empleados activos que no la tienen, y el formulario de edición lo repite.
+- La acción **Aplicar a los que faltan** (menú de la fila) la asigna desde hoy a esos empleados, con confirmación. Nunca se asigna sola al guardar.
+- El verificador previo de **Generar Recibos** avisa, por cada deducción obligatoria (salvo IPS, que tiene su propio aviso), cuántos empleados de la nómina no la tienen vigente en el período. Solo informa, no bloquea.
+
 ### Crear una deducción
 
 1. Ir a **Nóminas → Deducciones**
@@ -106,18 +114,28 @@ Desde el perfil del empleado:
 Desde el menú de la fila del listado (acción disponible solo si el concepto está **Activo**) y requiere permiso de edición de empleados:
 
 1. Clic en **Asignar a Todos**
-2. Filtrar opcionalmente por empresa y/o sucursal (con una sola empresa activa solo se pide la sucursal)
+2. Acotar opcionalmente por empresa, sucursal, **departamento**, **cargo** y **tipo de contrato** (los tres últimos según el contrato vigente; se combinan; con una sola empresa activa no se pide la empresa)
 3. Revisar el **Alcance**: a cuántos empleados se asigna, cuántos ya la tienen vigente o programada y cuántos ya tienen el recibo del período generado (les rige desde la próxima nómina)
 4. Confirmar
 
 La asignación rige desde hoy y cada una queda en el historial de cambios.
+
+### Asignar a empleados seleccionados
+
+Desde el listado de **Empleados**, seleccionar las filas y elegir **Asignar percepción o deducción** (requiere permiso de edición de empleados):
+
+1. Elegir el **tipo** (percepción o deducción) y el **concepto** (solo activos; las deducciones de sistema no se ofrecen)
+2. Definir **Desde**, **Hasta** (opcional) y **Monto propio** (opcional; vacío usa el monto o porcentaje del catálogo)
+3. Confirmar
+
+Los empleados inactivos se omiten y a quienes ya tienen el concepto vigente o programado no se les duplica; la notificación indica cuántos se asignaron y cuántos ya lo tenían.
 
 ### Remover masivamente
 
 Desde el detalle de la percepción o deducción:
 
 1. Clic en **Remover de Todos**
-2. Filtrar opcionalmente por empresa y/o sucursal
+2. Acotar opcionalmente con los mismos filtros (empresa, sucursal, departamento, cargo y tipo de contrato)
 3. Revisar el **Alcance**: a cuántos empleados se quita; las asignaciones que empiezan más adelante no se tocan (se gestionan desde la ficha del empleado)
 4. Confirmar
 

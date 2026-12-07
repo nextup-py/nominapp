@@ -292,3 +292,15 @@ it('no avisa de rachas si las ausencias ya están resueltas', function () {
 
     expect(pfChecks($period))->not->toHaveKey('long_absence_runs');
 });
+
+it('avisa por cada deducción obligatoria que falta en empleados de la nómina', function () {
+    $ctx = pfCompany();
+    $with = pfEmployee($ctx);
+    $without = pfEmployee($ctx);
+    pfAssignIps($with);
+    pfAssignIps($without);
+    $mandatory = Deduction::create(['name' => 'Seguro obligatorio', 'code' => 'SEGOBL', 'type' => 'voluntary', 'calculation' => 'fixed', 'amount' => 5000, 'is_mandatory' => true, 'is_active' => true]);
+    EmployeeDeduction::create(['employee_id' => $with->id, 'deduction_id' => $mandatory->id, 'start_date' => '2026-01-01']);
+
+    expect(pfChecks(pfPeriod($ctx['company'])))->toBe(["missing_mandatory_{$mandatory->id}" => 1]);
+});
