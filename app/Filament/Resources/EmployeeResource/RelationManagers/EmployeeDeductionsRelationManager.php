@@ -6,6 +6,7 @@ use App\Filament\Actions\AssignmentDeletion;
 use App\Filament\Traits\HasVigenciaActions;
 use App\Models\EmployeeDeduction;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Set;
 use Filament\Notifications\Notification;
@@ -86,6 +87,13 @@ class EmployeeDeductionsRelationManager extends RelationManager
                     ->helperText('Solo se pueden asignar deducciones que estén activas en el sistema.'),
 
                 ...$this->vigenciaFormSchema(),
+
+                TextInput::make('total_amount')
+                    ->label('Monto total a descontar (opcional)')
+                    ->numeric()
+                    ->minValue(1)
+                    ->prefix('₲')
+                    ->helperText('Para embargos, seguros o cooperativas: se descuenta hasta cubrir este monto (cuota × cantidad de cuotas) y el saldo baja con cada recibo.'),
             ])
             ->columns(2);
     }
@@ -96,7 +104,7 @@ class EmployeeDeductionsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('deduction'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('deduction')->withSum('applications', 'amount'))
             ->columns([
                 TextColumn::make('deduction.code')
                     ->label('Código')
@@ -116,6 +124,17 @@ class EmployeeDeductionsRelationManager extends RelationManager
 
                 $this->vigenciaCalculationColumn(),
                 $this->vigenciaAmountColumn(),
+                TextColumn::make('balance_display')
+                    ->label('Saldo')
+                    ->getStateUsing(fn (EmployeeDeduction $record) => $record->tracksBalance()
+                        ? ($record->isSettled() ? 'Saldada' : '₲ '.number_format((float) $record->balance(), 0, ',', '.'))
+                        : null)
+                    ->placeholder('Sin saldo')
+                    ->badge()
+                    ->color(fn (EmployeeDeduction $record) => $record->isSettled() ? 'success' : 'warning')
+                    ->tooltip(fn (EmployeeDeduction $record) => $record->tracksBalance()
+                        ? 'Total ₲ '.number_format((float) $record->total_amount, 0, ',', '.').' · descontado ₲ '.number_format($record->appliedAmount(), 0, ',', '.')
+                        : null),
                 ...$this->vigenciaDateColumns(),
             ])
             ->filters([$this->vigenciaEstadoFilter()])

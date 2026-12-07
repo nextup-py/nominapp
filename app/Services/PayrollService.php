@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeDeduction;
 use App\Models\LoanInstallment;
 use App\Models\MerchandiseWithdrawalInstallment;
+use App\Models\EmployeeDeductionApplication;
 use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
@@ -202,6 +203,8 @@ class PayrollService
                     ]);
                 }
 
+                $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
+
                 // Marcar cuotas de préstamos como pagadas
                 if ($loanInstallments['installments']->isNotEmpty()) {
                     $installmentIds = $loanInstallments['installments']->pluck('id')->toArray();
@@ -379,6 +382,8 @@ class PayrollService
                 ]);
             }
 
+            $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
+
             if ($loanInstallments['installments']->isNotEmpty()) {
                 $installmentIds = $loanInstallments['installments']->pluck('id')->toArray();
                 $this->loanInstallmentCalculator->markInstallmentsAsPaid($installmentIds, $payroll->id);
@@ -528,6 +533,9 @@ class PayrollService
             // Eliminar ítems existentes
             $payroll->items()->delete();
 
+            // Devolver el saldo de las deducciones con saldo que este recibo había descontado: se vuelven a calcular abajo.
+            EmployeeDeductionApplication::where('payroll_id', $payroll->id)->delete();
+
             // El PDF anterior se borra después de confirmar la transacción (ver más abajo) —
             // así, si la recalculación falla y hace rollback, el PDF viejo sigue disponible.
 
@@ -621,6 +629,8 @@ class PayrollService
                 ]);
             }
 
+            $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
+
             // Marcar cuotas de préstamos como pagadas
             if ($loanInstallments['installments']->isNotEmpty()) {
                 $installmentIds = $loanInstallments['installments']->pluck('id')->toArray();
@@ -685,6 +695,21 @@ class PayrollService
      *
      * @return array{total: float, items: array, vacations: Collection}
      */
+    /**
+     * Registra lo que el recibo descontó de las asignaciones con saldo (idempotente por recibo y asignación).
+     *
+     * @param  list<array{employee_deduction_id: int, amount: float}>  $applications
+     */
+    private function recordDeductionApplications(Payroll $payroll, array $applications): void
+    {
+        foreach ($applications as $application) {
+            EmployeeDeductionApplication::updateOrCreate(
+                ['employee_deduction_id' => $application['employee_deduction_id'], 'payroll_id' => $payroll->id],
+                ['amount' => $application['amount']],
+            );
+        }
+    }
+
     private function resolveVacationPays(Employee $employee, PayrollPeriod $period): array
     {
         $vacations = Vacation::where('employee_id', $employee->id)
