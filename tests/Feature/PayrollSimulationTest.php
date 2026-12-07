@@ -186,7 +186,7 @@ it('un neto sano no se marca y con el porcentaje en cero solo se marca el negati
     $result = app(PayrollSimulationService::class)->simulate($company->id, 'monthly', Carbon::create(2026, 3, 1), Carbon::create(2026, 3, 31));
     expect($result['rows'][0]['low_net'])->toBeNull()->and($result['rows'][0]['top_deductions'])->toBe([]);
 
-    psimLowNetPercent(0);
+    app(App\Settings\PayrollSettings::class)->low_net_percent = 0;
     $service = app(App\Services\LowNetService::class);
     expect($service->level(3_000_000, 100_000))->toBeNull()
         ->and($service->level(3_000_000, -1))->toBe('negative');
