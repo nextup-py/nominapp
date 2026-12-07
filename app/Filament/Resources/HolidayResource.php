@@ -5,15 +5,16 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\HolidayResource\Pages;
 use App\Models\AttendanceDay;
+use App\Models\Branch;
 use App\Models\Holiday;
 use App\Services\HolidayWorkforce;
 use Carbon\Carbon;
-use App\Models\Branch;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -58,7 +59,15 @@ class HolidayResource extends Resource
                             ->displayFormat('d/m/Y')
                             ->native(false)
                             ->closeOnDateSelection()
-                            ->unique(ignoreRecord: true)
+                            ->rules([
+                                fn (Get $get, ?Holiday $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
+                                    $conflict = Holiday::conflictFor($value, $get('branch_ids'), $record?->id);
+
+                                    if ($conflict !== null) {
+                                        $fail("Ya hay un feriado ese día para {$conflict->branchesLabel()}: «{$conflict->name}». Cada sucursal tiene a lo sumo un feriado por día.");
+                                    }
+                                },
+                            ])
                             ->required()
                             ->columnSpan(1),
 
@@ -83,7 +92,7 @@ class HolidayResource extends Resource
                             ->multiple()
                             ->options(fn (): array => Branch::query()->active()->orderBy('name')->pluck('name', 'id')->all())
                             ->placeholder('Todas las sucursales')
-                            ->helperText('Vacío = aplica a todas. Elegir sucursales solo si el feriado no rige en todas (por ejemplo, un feriado de otro país). Una fecha admite un único feriado: si rige en varios países, dejarlo en todas.')
+                            ->helperText('Vacío = aplica a todas. Elegir sucursales solo si el feriado no rige en todas (por ejemplo, un feriado de otro país). Una fecha admite varios feriados mientras no compartan sucursales.')
                             ->native(false)
                             ->columnSpanFull(),
                     ])
@@ -155,14 +164,6 @@ class HolidayResource extends Resource
                     ->label('Tipo')
                     ->options(Holiday::getTypeOptions()),
 
-                Filter::make('current_year')
-                    ->label('Año Actual')
-                    ->query(fn (Builder $query) => $query->whereYear('date', now()->year)),
-
-                Filter::make('next_year')
-                    ->label('Próximo Año')
-                    ->query(fn (Builder $query) => $query->whereYear('date', now()->addYear()->year)),
-
                 Filter::make('upcoming')
                     ->label('Próximos Feriados')
                     ->query(fn (Builder $query) => $query->where('date', '>=', now()->startOfDay())),
@@ -177,6 +178,16 @@ class HolidayResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
                     ->modalContent(fn (Holiday $record) => view('filament.holidays.workforce', ['data' => HolidayWorkforce::forDate($record->date, $record->branch_ids)])),
+                Action::make('history')
+                    ->label('Historial')
+                    ->icon('heroicon-o-clock')
+                    ->color('gray')
+                    ->modalHeading(fn (Holiday $record): string => 'Historial: '.$record->name)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->modalContent(fn (Holiday $record) => view('filament.holidays.history', [
+                        'audits' => $record->audits()->with('user')->latest()->get(),
+                    ])),
                 EditAction::make()
                     ->label('Editar')
                     ->icon('heroicon-o-pencil-square')

@@ -4,9 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use OwenIt\Auditing\Contracts\Auditable;
 
-class Holiday extends Model
+/** Feriado: fecha en que no se trabaja, para todas las sucursales o solo para algunas. */
+class Holiday extends Model implements Auditable
 {
+    use \OwenIt\Auditing\Auditable;
+
+    /** @var array<int, string> Campos auditados en el historial de cambios. */
+    protected array $auditInclude = ['date', 'name', 'type', 'branch_ids'];
+
     // Campos asignables
     protected $fillable = [
         'date',
@@ -134,5 +141,58 @@ class Holiday extends Model
     public static function forDate(\DateTimeInterface|string $date, ?int $branchId = null)
     {
         return static::where('date', $date)->appliesToBranch($branchId)->first();
+    }
+
+    /**
+     * Feriado de esa fecha que ya cubre alguna de las sucursales indicadas (`null`/vacío = todas). Una sucursal tiene a
+     * lo sumo un feriado por día: dos feriados el mismo día chocan si alguno rige en todas las sucursales o si
+     * comparten alguna.
+     *
+     * @param  array<int, int|string>|null  $branchIds
+     */
+    public static function conflictFor(\DateTimeInterface|string $date, ?array $branchIds, ?int $ignoreId = null): ?self
+    {
+        $ids = collect($branchIds)->filter(fn ($id) => filled($id))->map(fn ($id) => (int) $id)->all();
+
+        return static::query()
+            ->whereDate('date', $date)
+            ->when($ignoreId, fn (Builder $q) => $q->where('id', '!=', $ignoreId))
+            ->get()
+            ->first(fn (self $other): bool => $ids === [] || empty($other->branch_ids) || array_intersect($ids, array_map('intval', $other->branch_ids)) !== []);
+    }
+
+    /** Etiquetas de los campos auditados. */
+    public static function auditFieldLabels(): array
+    {
+        return ['date' => 'Fecha', 'name' => 'Nombre', 'type' => 'Tipo', 'branch_ids' => 'Sucursales'];
+    }
+
+    /**
+     * Describe en texto los valores de un evento de auditoría (fecha, nombre, tipo y sucursales).
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public static function describeAuditValues(array $values): string
+    {
+        $parts = [];
+
+        foreach (self::auditFieldLabels() as $field => $label) {
+            if (! array_key_exists($field, $values)) {
+                continue;
+            }
+
+            $value = $values[$field];
+
+            $text = match ($field) {
+                'type' => self::getTypeLabels()[$value] ?? (string) $value,
+                'branch_ids' => empty($value) ? 'Todas las sucursales' : Branch::query()->whereIn('id', is_string($value) ? (json_decode($value, true) ?? []) : $value)->orderBy('name')->pluck('name')->implode(', '),
+                'date' => substr((string) $value, 0, 10),
+                default => (string) $value,
+            };
+
+            $parts[] = "{$label}: {$text}";
+        }
+
+        return $parts === [] ? '—' : implode(' · ', $parts);
     }
 }

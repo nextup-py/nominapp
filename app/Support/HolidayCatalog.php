@@ -42,7 +42,7 @@ class HolidayCatalog
         foreach (self::fixed() as [$month, $day, $name]) {
             $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
 
-            if (! Holiday::where('date', $date)->exists()) {
+            if (Holiday::conflictFor($date, null) === null) {
                 Holiday::create(['date' => $date, 'name' => $name, 'type' => Holiday::TYPE_FIXED]);
                 $created++;
             }
@@ -63,7 +63,7 @@ class HolidayCatalog
         foreach (Holiday::whereYear('date', $fromYear)->where('type', Holiday::TYPE_FIXED)->get() as $holiday) {
             $newDate = $holiday->date->copy()->addYear();
 
-            if (! Holiday::where('date', $newDate->toDateString())->exists()) {
+            if (Holiday::conflictFor($newDate->toDateString(), $holiday->branch_ids) === null) {
                 Holiday::create(['date' => $newDate->toDateString(), 'name' => $holiday->name, 'type' => Holiday::TYPE_FIXED, 'branch_ids' => $holiday->branch_ids]);
                 $created++;
             }
