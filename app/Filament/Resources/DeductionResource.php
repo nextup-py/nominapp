@@ -358,6 +358,7 @@ class DeductionResource extends Resource
                     CatalogAssignmentActions::applyMissing(),
                     CatalogAssignmentActions::assign('deducciones'),
                     CatalogAssignmentActions::remove('deducciones'),
+                    CatalogAssignmentActions::adjust('deducciones'),
                     CatalogStatusAction::duplicate(Action::class),
                     CatalogStatusAction::make(Action::class),
                 ]),

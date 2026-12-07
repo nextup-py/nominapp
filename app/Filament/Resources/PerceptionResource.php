@@ -313,6 +313,7 @@ class PerceptionResource extends Resource
                 ActionGroup::make([
                     CatalogAssignmentActions::assign('percepciones'),
                     CatalogAssignmentActions::remove('percepciones'),
+                    CatalogAssignmentActions::adjust('percepciones'),
                     CatalogStatusAction::duplicate(Action::class),
                     CatalogStatusAction::make(Action::class),
                 ]),
