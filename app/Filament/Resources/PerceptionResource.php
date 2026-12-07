@@ -2,11 +2,11 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\CatalogAssignmentActions;
+use App\Filament\Actions\CatalogStatusAction;
+use App\Filament\Actions\CatalogValueChangeFields;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\PerceptionResource\Pages;
-use App\Models\Branch;
-use App\Models\Company;
-use App\Models\Employee;
 use App\Models\Perception;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -16,19 +16,16 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
-use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\Section as InfoSection;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Infolist;
-use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
-use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\DB;
 
 /** Gestiona el catálogo de percepciones salariales y no salariales. */
 class PerceptionResource extends Resource
@@ -49,7 +46,35 @@ class PerceptionResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-plus-circle';
 
+    protected static ?string $recordTitleAttribute = 'name';
+
+    protected static int $globalSearchResultsLimit = 8;
+
     protected static ?int $navigationSort = 1;
+
+    /**
+     * Campos de la búsqueda global: nombre y código.
+     *
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'code'];
+    }
+
+    /**
+     * Detalle de cada resultado: código, tipo y, si corresponde, que está inactiva.
+     *
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        return array_filter([
+            'Código' => $record->code,
+            'Tipo' => Perception::getTypeLabels()[$record->type] ?? null,
+            'Estado' => $record->is_active ? null : 'Inactiva',
+        ]);
+    }
 
     /**
      * Define el formulario para crear y editar percepciones.
@@ -73,6 +98,10 @@ class PerceptionResource extends Resource
                             ->required()
                             ->maxLength(10)
                             ->unique(ignoreRecord: true)
+                            ->validationMessages(['unique' => 'Ya existe un registro con este código.'])
+                            ->disabled(fn (?Perception $record): bool => $record?->isCodeLocked() ?? false)
+                            ->dehydrated(fn (?Perception $record): bool => ! ($record?->isCodeLocked() ?? false))
+                            ->helperText(fn (?Perception $record): ?string => $record?->isCodeLocked() ? $record->codeLockReason() : null)
                             ->columnSpan(1),
 
                         Textarea::make('description')
@@ -96,7 +125,6 @@ class PerceptionResource extends Resource
                             ->native(false)
                             ->live()
                             ->required()
-                            ->helperText('Define cómo se calculará esta percepción.')
                             ->columnSpan(1),
 
                         TextInput::make('amount')
@@ -108,7 +136,7 @@ class PerceptionResource extends Resource
                             ->prefix('₲')
                             ->visible(fn (Get $get) => $get('calculation') === 'fixed')
                             ->required(fn (Get $get) => $get('calculation') === 'fixed')
-                            ->helperText('Monto que se agregará al salario.')
+                            ->helperText('Monto que se suma por nómina.')
                             ->columnSpan(1),
 
                         TextInput::make('percent')
@@ -120,10 +148,14 @@ class PerceptionResource extends Resource
                             ->suffix('%')
                             ->visible(fn (Get $get) => $get('calculation') === 'percentage')
                             ->required(fn (Get $get) => $get('calculation') === 'percentage')
-                            ->helperText('Porcentaje del salario base que se agregará.')
+                            ->helperText('Del salario base.')
                             ->columnSpan(1),
                     ])
                     ->columns(2),
+
+                Section::make('Alcance del cambio')
+                    ->schema(CatalogValueChangeFields::make())
+                    ->visible(fn (?\Illuminate\Database\Eloquent\Model $record): bool => $record !== null && $record->currentAssignmentsCount() > 0),
 
                 Section::make('Configuración Adicional')
                     ->schema([
@@ -140,22 +172,25 @@ class PerceptionResource extends Resource
                                 }
                             })
                             ->required()
-                            ->helperText('Determina automáticamente si la percepción aplica a IPS.')
+                            ->helperText('Los tipos Salarial, Viáticos y Subsidio fijan si afecta IPS; solo «Otro» lo deja elegir.')
                             ->columnSpanFull(),
 
                         Toggle::make('affects_ips')
                             ->label('Afecta IPS')
-                            ->helperText('Solo editable para el tipo "Otro". Para los demás tipos se asigna automáticamente.')
+                            
                             ->default(true)
                             ->inline(false)
                             ->disabled(fn (Get $get) => $get('type') !== 'other')
                             ->columnSpan(1),
 
                         Toggle::make('is_active')
-                            ->label('Activo')
-                            ->helperText('Habilitar o deshabilitar esta percepción.')
+                            ->label('Activa')
+                            ->helperText(fn (?Perception $record): string => $record && $record->is_active && $record->deactivationBlockers() !== []
+                                ? ucfirst($record->deactivationBlockersSummary()).'.'
+                                : 'Las inactivas no se ofrecen al asignar a empleados.')
                             ->default(true)
                             ->inline(false)
+                            ->disabled(fn (?Perception $record): bool => $record !== null && $record->is_active && $record->deactivationBlockers() !== [])
                             ->columnSpan(1),
                     ])
                     ->columns(2),
@@ -219,24 +254,19 @@ class PerceptionResource extends Resource
                     ->sortable()
                     ->toggleable(),
 
-                IconColumn::make('affects_ips')
+                TextColumn::make('affects_ips')
                     ->label('IPS')
-                    ->boolean()
-                    ->trueIcon('heroicon-o-check-circle')
-                    ->falseIcon('heroicon-o-x-circle')
-                    ->trueColor('success')
-                    ->falseColor('danger')
+                    ->formatStateUsing(fn ($state) => $state ? 'Afecta IPS' : 'No afecta')
+                    ->badge()
+                    ->color(fn ($state) => $state ? 'success' : 'gray')
                     ->sortable(),
 
-                IconColumn::make('is_active')
+                TextColumn::make('is_active')
                     ->label('Estado')
-                    ->boolean()
-                    ->trueIcon('heroicon-o-check-circle')
-                    ->falseIcon('heroicon-o-x-circle')
-                    ->trueColor('success')
-                    ->falseColor('danger')
-                    ->sortable()
-                    ->toggleable(),
+                    ->formatStateUsing(fn ($state) => $state ? 'Activa' : 'Inactiva')
+                    ->badge()
+                    ->color(fn ($state) => $state ? 'success' : 'gray')
+                    ->sortable(),
 
                 TextColumn::make('active_employees_count')
                     ->label('Empleados')
@@ -278,209 +308,14 @@ class PerceptionResource extends Resource
                     ->falseLabel('No Afecta IPS')
                     ->native(false),
 
-                TernaryFilter::make('is_active')
-                    ->label('Estado')
-                    ->placeholder('Todos')
-                    ->trueLabel('Activos')
-                    ->falseLabel('Inactivos')
-                    ->native(false),
             ])
             ->actions([
-                Action::make('assignToAllEmployees')
-                    ->label('Asignar a Todos')
-                    ->icon('heroicon-o-users')
-                    ->color('success')
-                    ->visible(fn (Perception $record) => $record->is_active)
-                    ->modalHeading('Asignar Percepción a Empleados')
-                    ->modalDescription(fn (Perception $record) => "Asigna \"{$record->name}\" a todos los empleados activos que aún no la tienen. Filtrá opcionalmente por empresa o sucursal.")
-                    ->modalSubmitActionLabel('Sí, asignar')
-                    ->form([
-                        Select::make('company_id')
-                            ->label('Empresa')
-                            ->options(fn () => Company::active()->pluck('name', 'id'))
-                            ->native(false)
-                            ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('branch_id', null))
-                            ->placeholder('Todas las empresas'),
-
-                        Select::make('branch_id')
-                            ->label('Sucursal')
-                            ->options(fn (Get $get) => $get('company_id')
-                                ? Branch::where('company_id', $get('company_id'))->pluck('name', 'id')
-                                : [])
-                            ->native(false)
-                            ->placeholder('Todas las sucursales')
-                            ->disabled(fn (Get $get) => ! $get('company_id')),
-                    ])
-                    ->action(function (Perception $record, array $data) {
-                        try {
-                            $query = Employee::where('status', 'active');
-
-                            if (! empty($data['branch_id'])) {
-                                $query->where('branch_id', $data['branch_id']);
-                            } elseif (! empty($data['company_id'])) {
-                                $query->whereHas('branch', fn ($q) => $q->where('company_id', $data['company_id']));
-                            }
-
-                            $allActiveIds = $query->pluck('id');
-
-                            if ($allActiveIds->isEmpty()) {
-                                Notification::make()
-                                    ->warning()
-                                    ->title('No hay empleados activos')
-                                    ->body('No hay empleados activos para el filtro seleccionado.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            $alreadyActiveIds = DB::table('employee_perceptions')
-                                ->where('perception_id', $record->id)
-                                ->whereNull('end_date')
-                                ->whereIn('employee_id', $allActiveIds)
-                                ->pluck('employee_id');
-
-                            $toProcessIds = $allActiveIds->diff($alreadyActiveIds);
-                            $alreadyAssigned = $alreadyActiveIds->count();
-
-                            if ($toProcessIds->isEmpty()) {
-                                Notification::make()
-                                    ->info()
-                                    ->title('Sin cambios')
-                                    ->body('Todos los empleados activos ya tienen esta percepción asignada.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            DB::transaction(function () use ($record, $toProcessIds) {
-                                $now = now();
-                                $today = $now->toDateString();
-
-                                $reactivateIds = DB::table('employee_perceptions')
-                                    ->where('perception_id', $record->id)
-                                    ->whereIn('employee_id', $toProcessIds)
-                                    ->whereDate('start_date', $today)
-                                    ->pluck('employee_id');
-
-                                if ($reactivateIds->isNotEmpty()) {
-                                    DB::table('employee_perceptions')
-                                        ->where('perception_id', $record->id)
-                                        ->whereIn('employee_id', $reactivateIds)
-                                        ->whereDate('start_date', $today)
-                                        ->update([
-                                            'end_date' => null,
-                                            'notes' => 'Reasignado masivamente desde el panel de percepciones',
-                                            'updated_at' => $now,
-                                        ]);
-                                }
-
-                                $newIds = $toProcessIds->diff($reactivateIds);
-
-                                if ($newIds->isNotEmpty()) {
-                                    DB::table('employee_perceptions')->insert(
-                                        $newIds->map(fn ($id) => [
-                                            'employee_id' => $id,
-                                            'perception_id' => $record->id,
-                                            'start_date' => $today,
-                                            'end_date' => null,
-                                            'custom_amount' => null,
-                                            'notes' => 'Asignado masivamente desde el panel de percepciones',
-                                            'created_at' => $now,
-                                            'updated_at' => $now,
-                                        ])->values()->toArray()
-                                    );
-                                }
-                            });
-
-                            Notification::make()
-                                ->success()
-                                ->title('Percepción asignada exitosamente')
-                                ->body("La percepción \"{$record->name}\" fue asignada a {$toProcessIds->count()} empleado(s). {$alreadyAssigned} empleado(s) ya la tenían.")
-                                ->send();
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Error al asignar la percepción')
-                                ->body($e->getMessage())
-                                ->send();
-                        }
-                    }),
-
-                Action::make('removeFromAllEmployees')
-                    ->label('Remover de Todos')
-                    ->icon('heroicon-o-user-group')
-                    ->color('warning')
-                    ->modalHeading('Remover Percepción de Empleados')
-                    ->modalDescription(fn (Perception $record) => "Remueve \"{$record->name}\" de todos los empleados que la tienen asignada. Filtrá opcionalmente por empresa o sucursal.")
-                    ->modalSubmitActionLabel('Sí, remover')
-                    ->form([
-                        Select::make('company_id')
-                            ->label('Empresa')
-                            ->options(fn () => Company::active()->pluck('name', 'id'))
-                            ->native(false)
-                            ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('branch_id', null))
-                            ->placeholder('Todas las empresas'),
-
-                        Select::make('branch_id')
-                            ->label('Sucursal')
-                            ->options(fn (Get $get) => $get('company_id')
-                                ? Branch::where('company_id', $get('company_id'))->pluck('name', 'id')
-                                : [])
-                            ->native(false)
-                            ->placeholder('Todas las sucursales')
-                            ->disabled(fn (Get $get) => ! $get('company_id')),
-                    ])
-                    ->action(function (Perception $record, array $data) {
-                        try {
-                            $employeeIds = null;
-
-                            if (! empty($data['branch_id'])) {
-                                $employeeIds = Employee::where('branch_id', $data['branch_id'])->pluck('id');
-                            } elseif (! empty($data['company_id'])) {
-                                $employeeIds = Employee::whereHas('branch', fn ($q) => $q->where('company_id', $data['company_id']))->pluck('id');
-                            }
-
-                            $activeAssignments = DB::table('employee_perceptions')
-                                ->where('perception_id', $record->id)
-                                ->whereNull('end_date')
-                                ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
-                                ->count();
-
-                            if ($activeAssignments === 0) {
-                                Notification::make()
-                                    ->info()
-                                    ->title('Sin asignaciones activas')
-                                    ->body('Esta percepción no está asignada a ningún empleado en el filtro seleccionado.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            DB::table('employee_perceptions')
-                                ->where('perception_id', $record->id)
-                                ->whereNull('end_date')
-                                ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
-                                ->update([
-                                    'end_date' => now()->toDateString(),
-                                    'notes' => 'Removido masivamente desde el panel de percepciones',
-                                    'updated_at' => now(),
-                                ]);
-
-                            Notification::make()
-                                ->success()
-                                ->title('Percepción removida exitosamente')
-                                ->body("La percepción \"{$record->name}\" fue removida de {$activeAssignments} empleado(s).")
-                                ->send();
-                        } catch (\Exception $e) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Error al remover la percepción')
-                                ->body($e->getMessage())
-                                ->send();
-                        }
-                    }),
+                ActionGroup::make([
+                    CatalogAssignmentActions::assign('percepciones'),
+                    CatalogAssignmentActions::remove('percepciones'),
+                    CatalogStatusAction::duplicate(Action::class),
+                    CatalogStatusAction::make(Action::class),
+                ]),
             ])
             ->bulkActions([])
             ->emptyStateHeading('No hay percepciones registradas')
@@ -553,21 +388,17 @@ class PerceptionResource extends Resource
                             ->formatStateUsing(fn ($state) => Perception::getTypeLabels()[$state] ?? $state)
                             ->color(fn ($state) => Perception::getTypeColors()[$state] ?? 'gray'),
 
-                        IconEntry::make('affects_ips')
+                        TextEntry::make('affects_ips')
                             ->label('Afecta IPS')
-                            ->boolean()
-                            ->trueIcon('heroicon-o-check-circle')
-                            ->falseIcon('heroicon-o-x-circle')
-                            ->trueColor('success')
-                            ->falseColor('danger'),
+                            ->badge()
+                            ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No')
+                            ->color(fn ($state) => $state ? 'success' : 'gray'),
 
-                        IconEntry::make('is_active')
+                        TextEntry::make('is_active')
                             ->label('Estado')
-                            ->boolean()
-                            ->trueIcon('heroicon-o-check-circle')
-                            ->falseIcon('heroicon-o-x-circle')
-                            ->trueColor('success')
-                            ->falseColor('danger'),
+                            ->badge()
+                            ->formatStateUsing(fn ($state) => $state ? 'Activa' : 'Inactiva')
+                            ->color(fn ($state) => $state ? 'success' : 'gray'),
                     ])
                     ->columns(3)
                     ->collapsible(),

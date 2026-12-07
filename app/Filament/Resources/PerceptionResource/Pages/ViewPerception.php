@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\PerceptionResource\Pages;
 
+use App\Filament\Actions\CatalogStatusAction;
 use App\Filament\Resources\PerceptionResource;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -20,6 +23,15 @@ class ViewPerception extends ViewRecord
                 ->label('Editar')
                 ->icon('heroicon-o-pencil-square')
                 ->color('primary'),
+
+            ActionGroup::make([
+                CatalogStatusAction::duplicate(Action::class),
+                CatalogStatusAction::make(Action::class),
+            ])
+                ->label('Más acciones')
+                ->icon('heroicon-m-ellipsis-vertical')
+                ->color('gray')
+                ->button(),
         ];
     }
 
@@ -30,6 +42,7 @@ class ViewPerception extends ViewRecord
     {
         return [
             PerceptionResource\RelationManagers\EmployeePerceptionsRelationManager::class,
+            PerceptionResource\RelationManagers\AuditsRelationManager::class,
         ];
     }
 }

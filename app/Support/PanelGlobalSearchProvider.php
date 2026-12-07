@@ -4,7 +4,9 @@ namespace App\Support;
 
 use App\Filament\Pages\ReportsIndex;
 use App\Filament\Resources\AttendanceEventResource;
+use App\Filament\Resources\DeductionResource;
 use App\Filament\Resources\EmployeeResource;
+use App\Filament\Resources\PerceptionResource;
 use App\Filament\Resources\RotationPatternResource;
 use App\Filament\Resources\ScheduleResource;
 use App\Filament\Resources\ShiftTemplateResource;
@@ -79,6 +81,22 @@ class PanelGlobalSearchProvider implements GlobalSearchProvider
 
             if ($patterns->isNotEmpty()) {
                 $builder->category('Patrones de rotación', $patterns);
+            }
+        }
+
+        if (mb_strlen($query) >= self::MIN_EMPLOYEE_LENGTH && DeductionResource::canGloballySearch()) {
+            $deductions = DeductionResource::getGlobalSearchResults($query);
+
+            if ($deductions->isNotEmpty()) {
+                $builder->category('Deducciones', $deductions);
+            }
+        }
+
+        if (mb_strlen($query) >= self::MIN_EMPLOYEE_LENGTH && PerceptionResource::canGloballySearch()) {
+            $perceptions = PerceptionResource::getGlobalSearchResults($query);
+
+            if ($perceptions->isNotEmpty()) {
+                $builder->category('Percepciones', $perceptions);
             }
         }
 

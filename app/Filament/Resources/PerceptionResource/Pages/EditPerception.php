@@ -15,7 +15,7 @@ class EditPerception extends EditRecord
     protected static string $resource = PerceptionResource::class;
 
     /**
-     * Acciones del encabezado: ver y eliminar.
+     * Acciones del encabezado: ver y eliminar (solo si nunca se usó).
      *
      * @return array<int, mixed>
      */
@@ -31,17 +31,16 @@ class EditPerception extends EditRecord
                 ->label('Eliminar')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
+                ->visible(fn (Perception $record): bool => $record->deletionBlockers() === [])
                 ->modalHeading('¿Eliminar percepción?')
-                ->modalDescription('Esta acción no se puede deshacer. Asegurate de que no haya empleados asignados antes de eliminarla.')
+                ->modalDescription('Esta acción no se puede deshacer. Solo se puede eliminar una percepción que nunca se asignó; para dejar de usarla, desactivarla.')
                 ->modalSubmitActionLabel('Sí, eliminar')
-                ->before(function (Perception $record, DeleteAction $action) {
-                    $count = $record->activeEmployees()->count();
-
-                    if ($count > 0) {
+                ->before(function (Perception $record, DeleteAction $action): void {
+                    if ($record->deletionBlockers() !== []) {
                         Notification::make()
                             ->danger()
-                            ->title('No se puede eliminar esta percepción')
-                            ->body("La percepción \"{$record->name}\" tiene {$count} empleado(s) con asignación activa. Primero remové todos los empleados desde \"Empleados Asignados\" o usá \"Remover de Todos\" en el listado.")
+                            ->title('No se puede eliminar la percepción')
+                            ->body(ucfirst($record->deletionBlockersSummary()).'.')
                             ->persistent()
                             ->send();
 
@@ -74,6 +73,7 @@ class EditPerception extends EditRecord
     {
         return [
             PerceptionResource\RelationManagers\EmployeePerceptionsRelationManager::class,
+            PerceptionResource\RelationManagers\AuditsRelationManager::class,
         ];
     }
 }
