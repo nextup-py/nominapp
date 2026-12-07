@@ -1001,7 +1001,7 @@ Reglas para todo formulario del panel (campos, `helperText`, `hint`, mensajes de
 - **Secciones opcionales con datos** (lugar de trabajo propio, protección de maternidad) arrancan colapsadas y se abren solas si el registro ya tiene valores: `->collapsed(fn (?Model $record) => blank($record?->campo))`.
 - **Select con muchos registros** (empleados, por ejemplo) busca en servidor con `getSearchResultsUsing()` + `getOptionLabelUsing()` y un tope de resultados, y ofrece solo candidatos válidos.
 
-Aplicado a Empleados (alta y edición). Pendiente: revisar el resto de los formularios del panel con estas reglas, módulo por módulo y en PRs separados.
+Aplicado a Empleados (alta y edición). Pendiente: revisar el resto de los formularios del panel con estas reglas, módulo por módulo y en PRs separados. **Próximos a revisar (pedido de dic. 2026): los recursos Deducciones y Percepciones** (catálogos, formularios, asignaciones a empleados, textos y bloqueos de eliminación), con el mismo molde que Horarios y Feriados.
 
 ### Evitar hardcoding de labels, colores y opciones
 
