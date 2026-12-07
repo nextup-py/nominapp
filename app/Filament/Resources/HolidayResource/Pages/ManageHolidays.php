@@ -5,6 +5,7 @@ namespace App\Filament\Resources\HolidayResource\Pages;
 use App\Exports\HolidaysExport;
 use App\Filament\Resources\HolidayResource;
 use App\Models\Holiday;
+use App\Services\HolidayService;
 use App\Support\HolidayCatalog;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -167,7 +168,10 @@ class ManageHolidays extends ManageRecords
             CreateAction::make()
                 ->label('Nuevo Feriado')
                 ->icon('heroicon-o-plus')
-                ->successNotificationTitle('Feriado agregado exitosamente'),
+                ->successNotificationTitle('Feriado agregado exitosamente')
+                ->after(function (Holiday $record): void {
+                    HolidayResource::notifyRecalculated(app(HolidayService::class)->recalculateHoliday($record));
+                }),
         ];
     }
 }

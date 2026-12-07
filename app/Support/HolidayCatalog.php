@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Holiday;
+use App\Services\HolidayService;
 
 /**
  * Feriados nacionales de fecha fija de Paraguay. Los móviles (Jueves y Viernes Santo, traslados a lunes, días no
@@ -43,7 +44,8 @@ class HolidayCatalog
             $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
 
             if (Holiday::conflictFor($date, null) === null) {
-                Holiday::create(['date' => $date, 'name' => $name, 'type' => Holiday::TYPE_FIXED]);
+                $holiday = Holiday::create(['date' => $date, 'name' => $name, 'type' => Holiday::TYPE_FIXED]);
+                app(HolidayService::class)->recalculateHoliday($holiday);
                 $created++;
             }
         }
@@ -64,7 +66,8 @@ class HolidayCatalog
             $newDate = $holiday->date->copy()->addYear();
 
             if (Holiday::conflictFor($newDate->toDateString(), $holiday->branch_ids) === null) {
-                Holiday::create(['date' => $newDate->toDateString(), 'name' => $holiday->name, 'type' => Holiday::TYPE_FIXED, 'branch_ids' => $holiday->branch_ids]);
+                $copy = Holiday::create(['date' => $newDate->toDateString(), 'name' => $holiday->name, 'type' => Holiday::TYPE_FIXED, 'branch_ids' => $holiday->branch_ids]);
+                app(HolidayService::class)->recalculateHoliday($copy);
                 $created++;
             }
         }
