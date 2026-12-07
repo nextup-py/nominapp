@@ -196,7 +196,7 @@ class AttendanceCalculator
         $day->is_weekend = $date->isSunday();
 
         // Verificar si es feriado
-        $day->is_holiday = Holiday::whereDate('date', $date->toDateString())->exists();
+        $day->is_holiday = Holiday::isHoliday($date->toDateString(), $day->employee?->branch_id);
     }
 
     /**

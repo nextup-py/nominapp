@@ -8,6 +8,7 @@ use App\Models\AttendanceDay;
 use App\Models\Holiday;
 use App\Services\HolidayWorkforce;
 use Carbon\Carbon;
+use App\Models\Branch;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -76,6 +77,15 @@ class HolidayResource extends Resource
                             ->required()
                             ->maxLength(255)
                             ->columnSpan(1),
+
+                        Select::make('branch_ids')
+                            ->label('Sucursales')
+                            ->multiple()
+                            ->options(fn (): array => Branch::query()->active()->orderBy('name')->pluck('name', 'id')->all())
+                            ->placeholder('Todas las sucursales')
+                            ->helperText('Vacío = aplica a todas. Elegir sucursales solo si el feriado no rige en todas (por ejemplo, un feriado de otro país). Una fecha admite un único feriado: si rige en varios países, dejarlo en todas.')
+                            ->native(false)
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
             ]);
@@ -106,6 +116,13 @@ class HolidayResource extends Resource
                     ->formatStateUsing(fn (?string $state): string => Holiday::getTypeLabels()[$state] ?? (string) $state)
                     ->color(fn (?string $state): string => Holiday::getTypeColors()[$state] ?? 'gray')
                     ->sortable(),
+
+                TextColumn::make('branch_ids')
+                    ->label('Aplica a')
+                    ->state(fn (Holiday $record): string => $record->branchesLabel())
+                    ->color(fn (Holiday $record): string => empty($record->branch_ids) ? 'gray' : 'warning')
+                    ->wrap()
+                    ->visible(fn (): bool => Branch::query()->count() > 1),
 
                 TextColumn::make('worked')
                     ->label('Trabajaron')
@@ -159,7 +176,7 @@ class HolidayResource extends Resource
                     ->modalWidth('3xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
-                    ->modalContent(fn (Holiday $record) => view('filament.holidays.workforce', ['data' => HolidayWorkforce::forDate($record->date)])),
+                    ->modalContent(fn (Holiday $record) => view('filament.holidays.workforce', ['data' => HolidayWorkforce::forDate($record->date, $record->branch_ids)])),
                 EditAction::make()
                     ->label('Editar')
                     ->icon('heroicon-o-pencil-square')

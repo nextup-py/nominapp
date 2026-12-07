@@ -100,7 +100,7 @@ class EmployeeLeaveDeductionService
         $dates = collect();
 
         for ($cursor = $leave->start_date->copy()->startOfDay(); $cursor->lte($leave->end_date); $cursor->addDay()) {
-            if (Holiday::isHoliday($cursor->toDateString())) {
+            if (Holiday::isHoliday($cursor->toDateString(), $leave->employee?->branch_id)) {
                 continue;
             }
 

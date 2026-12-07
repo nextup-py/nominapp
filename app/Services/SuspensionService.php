@@ -42,7 +42,7 @@ class SuspensionService
         $cursor = $start->copy()->startOfDay();
 
         for ($i = 0; $i < self::MAX_CALENDAR_SCAN_DAYS && $dates->count() < $days; $i++, $cursor->addDay()) {
-            if (Holiday::isHoliday($cursor->toDateString())) {
+            if (Holiday::isHoliday($cursor->toDateString(), $employee->branch_id)) {
                 continue;
             }
 

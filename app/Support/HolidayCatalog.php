@@ -64,7 +64,7 @@ class HolidayCatalog
             $newDate = $holiday->date->copy()->addYear();
 
             if (! Holiday::where('date', $newDate->toDateString())->exists()) {
-                Holiday::create(['date' => $newDate->toDateString(), 'name' => $holiday->name, 'type' => Holiday::TYPE_FIXED]);
+                Holiday::create(['date' => $newDate->toDateString(), 'name' => $holiday->name, 'type' => Holiday::TYPE_FIXED, 'branch_ids' => $holiday->branch_ids]);
                 $created++;
             }
         }

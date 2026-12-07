@@ -93,10 +93,7 @@ class VacationService
     private static function createAttendanceDays(Vacation $vacation): void
     {
         $period = CarbonPeriod::create($vacation->start_date, $vacation->end_date);
-        $holidays = Holiday::whereBetween('date', [$vacation->start_date, $vacation->end_date])
-            ->pluck('date')
-            ->map(fn ($d) => $d->format('Y-m-d'))
-            ->toArray();
+        $holidays = Holiday::datesBetween($vacation->start_date, $vacation->end_date, $vacation->employee?->branch_id);
 
         $now = now();
 
@@ -381,10 +378,7 @@ class VacationService
     public static function breakdown(Employee $employee, Carbon $startDate, Carbon $endDate): array
     {
         $settings = app(PayrollSettings::class);
-        $holidays = Holiday::whereBetween('date', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()])
-            ->pluck('date')
-            ->map(fn ($date) => $date->format('Y-m-d'))
-            ->all();
+        $holidays = Holiday::datesBetween($startDate->copy()->startOfDay(), $endDate->copy()->endOfDay(), $employee->branch_id);
         $days = [];
 
         foreach (CarbonPeriod::create($startDate->copy()->startOfDay(), $endDate->copy()->startOfDay()) as $date) {
@@ -459,7 +453,7 @@ class VacationService
         $candidate = $endDate->copy()->addDay()->startOfDay();
 
         for ($i = 0; $i < 30; $i++) {
-            $holidays = Holiday::isHoliday($candidate) ? [$candidate->format('Y-m-d')] : [];
+            $holidays = Holiday::isHoliday($candidate, $employee->branch_id) ? [$candidate->format('Y-m-d')] : [];
 
             if (self::classifyDay($employee, $candidate, $holidays, $settings)['counts']) {
                 return $candidate;

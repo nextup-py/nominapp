@@ -254,6 +254,10 @@ Los feriados se usan para:
 
 Cada feriado tiene un **tipo**: **Nacional fijo** (misma fecha cada año), **Nacional móvil** (cambia cada año, como Jueves y Viernes Santo o los trasladados a lunes) y **Día no laborable o puente** (decretado por el gobierno). El listado muestra el tipo en una etiqueta y se puede filtrar por tipo.
 
+### Feriados por sucursal
+
+El campo **Sucursales** del formulario limita a qué sucursales rige el feriado; vacío significa **todas** (así quedan los ya cargados). Sirve para el personal de otro país, que no tiene los feriados de Paraguay: cargar el feriado solo en las sucursales donde corresponde. El listado muestra la columna **Aplica a** y **Quién trabaja** considera solo esas sucursales. Una fecha admite un único feriado: si un día rige en varios países, dejarlo en todas las sucursales. **Copiar al próximo año** conserva las sucursales de cada feriado fijo.
+
 ### Cargar Feriados Nacionales
 
 El botón **Cargar Feriados Nacionales** pide el **año** y agrega los feriados de fecha fija (no duplica los que ya existan). Conviene verificar esta lista contra el calendario oficial vigente:

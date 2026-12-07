@@ -159,9 +159,10 @@ class BranchResource extends Resource
                         ->searchable()
                         ->native(false)
                         ->live()
-                        ->afterStateUpdated(function (Set $set): void {
+                        ->afterStateUpdated(function (Set $set, ?string $state): void {
                             $set('department', null);
                             $set('city', null);
+                            $set('timezone', Branch::suggestedTimezoneFor($state));
                         })
                         ->createOptionForm([
                             TextInput::make('name')->label('País')->required()->maxLength(60),
@@ -169,6 +170,17 @@ class BranchResource extends Resource
                         ->createOptionUsing(fn (array $data): string => trim($data['name']))
                         ->createOptionAction(fn (FormAction $action) => $action->modalHeading('Otro país')->modalSubmitActionLabel('Usar este país'))
                         ->helperText('Con un país distinto de Paraguay, la ciudad se escribe a mano.'),
+
+                    Select::make('timezone')
+                        ->label('Zona horaria')
+                        ->options(fn (Get $get, ?Branch $record): array => Branch::timezoneOptions($get('timezone') ?: $record?->timezone))
+                        ->default(Branch::DEFAULT_TIMEZONE)
+                        ->required()
+                        ->native(false)
+                        ->live()
+                        ->helperText(fn (Get $get, ?Branch $record): string => $record?->exists && filled($record->timezone) && $get('timezone') !== $record->timezone
+                            ? 'Las jornadas ya calculadas no se recalculan: la zona rige para las marcaciones y los cálculos desde ahora. Recalcular a mano lo anterior si hace falta.'
+                            : 'Hora con la que se interpretan las marcaciones, los horarios y las ausencias de esta sucursal.'),
 
                     Select::make('department')
                         ->label('Departamento')
@@ -361,6 +373,11 @@ class BranchResource extends Resource
                         ->label('País')
                         ->visible(fn (Branch $record): bool => $record->isForeign()),
 
+                    TextEntry::make('timezone')
+                        ->label('Zona horaria')
+                        ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state)[$state] ?? (string) $state)
+                        ->visible(fn (Branch $record): bool => $record->hasOwnTimezone()),
+
                     TextEntry::make('phone')
                         ->label('Teléfono')
                         ->icon('heroicon-o-phone')
@@ -415,6 +432,13 @@ class BranchResource extends Resource
                     ->sortable()
                     ->toggleable()
                     ->visible(fn (): bool => Branch::anyForeign()),
+
+                TextColumn::make('timezone')
+                    ->label('Zona horaria')
+                    ->formatStateUsing(fn (?string $state): string => Branch::timezoneOptions($state)[$state] ?? (string) $state)
+                    ->sortable()
+                    ->toggleable()
+                    ->visible(fn (): bool => Branch::anyOwnTimezone()),
 
                 TextColumn::make('contact_info')
                     ->label('Contacto')
@@ -496,6 +520,13 @@ class BranchResource extends Resource
                     ->placeholder('Todos los países')
                     ->native(false)
                     ->visible(fn (): bool => Branch::anyForeign()),
+
+                SelectFilter::make('timezone')
+                    ->label('Zona horaria')
+                    ->options(fn () => Branch::timezoneOptions())
+                    ->placeholder('Todas las zonas')
+                    ->native(false)
+                    ->visible(fn (): bool => Branch::anyOwnTimezone()),
 
                 SelectFilter::make('city')
                     ->label('Ciudad')
