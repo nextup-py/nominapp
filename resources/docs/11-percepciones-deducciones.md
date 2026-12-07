@@ -181,3 +181,18 @@ El sistema usa códigos reservados para descuentos generados automáticamente. N
 | Obligatorio | Todos / Obligatorios / No Obligatorios |
 
 El estado se elige con las pestañas **Activas / Inactivas / Todas**. La búsqueda global (`Ctrl+K`) también encuentra deducciones y percepciones por nombre o código.
+
+---
+
+## Reporte de percepciones y deducciones
+
+Ir a **Reportes → Percepciones y deducciones** (requiere ver períodos de nómina, porque muestra montos). Compara, para un rango de fechas, lo **estimado** con las asignaciones vigentes frente a lo **pagado** en los recibos de los períodos de nómina que tocan ese rango.
+
+| Pestaña | Qué muestra |
+|---------|-------------|
+| **Por concepto** | Una fila por percepción o deducción: empleados y monto estimados, empleados y monto pagados, y la diferencia. |
+| **Por empleado** | Una fila por empleado con sus totales estimados y pagados de percepciones y deducciones, y la lista de sus conceptos. |
+
+Filtros: **Desde / Hasta** (por defecto el mes en curso), empresa (solo con más de una activa), sucursal, departamento, cargo, percepciones o deducciones, y tipo de deducción. **Exportar a Excel** genera tres hojas: **Por concepto**, **Por empleado** y **Matriz** (empleado × concepto, con lo pagado y, si no hay recibo, lo estimado).
+
+> El monto estimado usa el salario mensual del contrato (un jornal con porcentaje no se estima y queda en cero). El pagado agrupa por el nombre del concepto tal como figura en el recibo: los conceptos que el sistema calcula solo, como horas extra o bonificación familiar, aparecen únicamente en lo pagado.
