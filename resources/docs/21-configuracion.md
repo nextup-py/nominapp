@@ -290,7 +290,9 @@ El botón **Cargar Feriados Nacionales** pide el **año** y agrega los feriados 
 
 - **Eliminar Feriados Pasados** — borra todos los feriados anteriores al año actual (acción irreversible, útil para limpiar el historial).
 - **Copiar al Próximo Año** — copia al año siguiente **solo los feriados de tipo «Nacional fijo»** (misma fecha, un año después), sin duplicar los que ya existan. Los móviles y los días no laborables no se copian porque cambian de fecha; la notificación lista cuáles hay que cargar a mano.
-- **Calendario** — muestra los 12 meses del año actual y del siguiente, con los feriados resaltados por tipo y los domingos en gris.
+- **Cargar varios** — pega una lista (una línea por feriado: `fecha;nombre;tipo;sucursales`, por ejemplo `02/04/2026;Jueves Santo;móvil`) y muestra una vista previa de qué se carga y qué se omite (fecha o sucursal no válida, día ya ocupado). Si hay jornadas ya calculadas que se rehacen, pide confirmarlo antes de cargar.
+- **Calendario** — muestra los 12 meses del año actual y del siguiente, con los feriados resaltados por tipo y los domingos en gris. Con más de una sucursal permite filtrar por sucursal, y los feriados que rigen solo en algunas se marcan con un borde.
+- **Aviso de feriados móviles** — RR.HH. recibe un aviso cuando faltan Jueves o Viernes Santo (desde 60 días antes) o, desde noviembre, los traslados del año siguiente.
 - **Quién trabaja** (por fila) — lista a los empleados que marcaron ese día (fechas pasadas) o que tienen turno según su horario (fechas futuras), por sucursal. La columna **Trabajaron** del listado muestra la cantidad en las fechas ya pasadas.
 
 ### Aviso de feriados faltantes

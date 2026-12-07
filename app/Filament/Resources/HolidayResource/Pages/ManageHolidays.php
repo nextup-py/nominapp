@@ -5,15 +5,22 @@ namespace App\Filament\Resources\HolidayResource\Pages;
 use App\Exports\HolidaysExport;
 use App\Filament\Resources\HolidayResource;
 use App\Models\Holiday;
+use App\Models\Branch;
+use App\Services\HolidayBulkImport;
 use App\Services\HolidayService;
 use App\Support\HolidayCatalog;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords\Tab;
 use Filament\Resources\Pages\ManageRecords;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 use Maatwebsite\Excel\Facades\Excel;
 
 /** Listado de feriados con pestañas por año, carga de los fijos, copia al próximo año, calendario y exportación. */
@@ -73,6 +80,25 @@ class ManageHolidays extends ManageRecords
         ];
     }
 
+    /**
+     * Vista previa de la lista: una línea por feriado con su estado (se carga o el motivo por el que se omite).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private static function previewHtml(array $rows): HtmlString
+    {
+        $lines = collect($rows)->map(function (array $row): string {
+            $label = $row['date'] ? $row['date']->format('d/m/Y') : '—';
+            $text = e("Línea {$row['line']}: {$label} · {$row['name']}");
+
+            return $row['error'] === null
+                ? "<li>{$text} — <strong>se carga</strong> (".e(Holiday::getTypeLabels()[$row['type']]).', '.e($row['branch_ids'] ? Branch::whereIn('id', $row['branch_ids'])->orderBy('name')->pluck('name')->implode(', ') : 'todas las sucursales').')</li>'
+                : "<li>{$text} — <strong>se omite:</strong> ".e($row['error']).'</li>';
+        })->implode('');
+
+        return new HtmlString("<ul class=\"list-disc ps-5 text-sm\">{$lines}</ul>");
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -113,6 +139,51 @@ class ManageHolidays extends ManageRecords
                     Notification::make()
                         ->title($imported > 0 ? "Se agregaron {$imported} feriados de {$data['year']}" : 'Todos los feriados fijos ya existen')
                         ->body('Recordá cargar a mano los móviles: Jueves y Viernes Santo, traslados a lunes y días no laborables.')
+                        ->success()
+                        ->send();
+                }),
+
+            Action::make('import_list')
+                ->label('Cargar varios')
+                ->authorize(fn (): bool => (bool) auth()->user()?->can('create_holiday'))
+                ->icon('heroicon-o-queue-list')
+                ->color('info')
+                ->modalHeading('Cargar varios feriados')
+                ->modalDescription('Una línea por feriado: fecha;nombre;tipo;sucursales. La fecha en dd/mm/aaaa o aaaa-mm-dd; el tipo (fijo, móvil o no laborable) y las sucursales (separadas por coma, vacío = todas) son opcionales. Sin tipo se carga como móvil.')
+                ->modalSubmitActionLabel('Cargar feriados')
+                ->modalWidth('3xl')
+                ->form([
+                    Textarea::make('lines')
+                        ->label('Lista de feriados')
+                        ->placeholder("02/04/2026;Jueves Santo\n03/04/2026;Viernes Santo;móvil\n11/05/2026;Traslado Independencia;no laborable;Casa Central")
+                        ->rows(6)
+                        ->live(debounce: 600)
+                        ->required()
+                        ->rules([
+                            fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                if (collect(app(HolidayBulkImport::class)->parse($value))->whereNull('error')->isEmpty()) {
+                                    $fail('No hay ninguna línea válida para cargar.');
+                                }
+                            },
+                        ]),
+                    Placeholder::make('preview')
+                        ->label('Vista previa')
+                        ->content(fn (Get $get): HtmlString => self::previewHtml(app(HolidayBulkImport::class)->parse($get('lines'))))
+                        ->visible(fn (Get $get): bool => filled($get('lines'))),
+                    Toggle::make('confirm_recalculation')
+                        ->label(fn (Get $get): string => 'Confirmo que se rehacen '.app(HolidayBulkImport::class)->recalculable(app(HolidayBulkImport::class)->parse($get('lines'))).' jornada(s) ya calculadas')
+                        ->dehydrated(false)
+                        ->accepted()
+                        ->validationMessages(['accepted' => 'Confirmar que se rehacen las jornadas ya calculadas.'])
+                        ->visible(fn (Get $get): bool => filled($get('lines')) && app(HolidayBulkImport::class)->recalculable(app(HolidayBulkImport::class)->parse($get('lines'))) > 0),
+                ])
+                ->action(function (array $data): void {
+                    $importer = app(HolidayBulkImport::class);
+                    $result = $importer->apply($importer->parse($data['lines']));
+
+                    Notification::make()
+                        ->title("Se agregaron {$result['created']} feriado(s)")
+                        ->body($result['recalculated'] > 0 || $result['skipped'] > 0 ? "{$result['recalculated']} jornada(s) recalculada(s); {$result['skipped']} omitida(s) por nómina o decisiones de RR.HH." : null)
                         ->success()
                         ->send();
                 }),
@@ -162,7 +233,12 @@ class ManageHolidays extends ManageRecords
                 ->modalCancelActionLabel('Cerrar')
                 ->modalContent(fn () => view('filament.holidays.calendar', [
                     'years' => [now()->year, now()->year + 1],
-                    'holidays' => Holiday::whereYear('date', '>=', now()->year)->whereYear('date', '<=', now()->year + 1)->get()->keyBy(fn (Holiday $h): string => $h->date->toDateString()),
+                    'colors' => ['national_fixed' => 'rgba(var(--primary-500), .25)', 'national_moving' => 'rgba(var(--warning-500), .30)', 'non_working' => 'rgba(var(--info-500), .25)'],
+                    'branches' => Branch::query()->active()->orderBy('name')->pluck('name', 'id')->all(),
+                    'entries' => Holiday::whereYear('date', '>=', now()->year)->whereYear('date', '<=', now()->year + 1)->orderBy('date')->get()
+                        ->groupBy(fn (Holiday $h): string => $h->date->toDateString())
+                        ->map(fn ($group) => $group->map(fn (Holiday $h): array => ['name' => $h->name, 'type' => $h->type, 'branches' => array_map('intval', $h->branch_ids ?? [])])->values()->all())
+                        ->all(),
                 ])),
 
             CreateAction::make()
