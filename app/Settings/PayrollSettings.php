@@ -72,6 +72,9 @@ class PayrollSettings extends Settings
     /** Días de anticipación para avisar que alguien cumple su primer año (0 = no avisar). */
     public int $vacation_alert_anniversary_days;
 
+    /** Porcentaje del bruto bajo el cual el neto de un recibo se marca como bajo (0 = solo el neto negativo). */
+    public int $low_net_percent;
+
     // IRP — Impuesto a la Renta Personal (Ley 2421/04)
     public int $irp_annual_threshold;   // Umbral anual a partir del cual aplica IRP (Gs.)
 

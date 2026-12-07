@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\LowNetService;
 use Carbon\Carbon;
 use Database\Factories\PayrollFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -200,6 +202,20 @@ class Payroll extends Model implements Auditable
     /**
      * Relación con el modelo PayrollItem, una nómina tiene muchos items
      */
+    /** Recibos con neto negativo o bajo (la definición es `LowNetService`). */
+    public function scopeLowNet(Builder $query): Builder
+    {
+        [$sql, $bindings] = app(LowNetService::class)->sqlCondition();
+
+        return $query->whereRaw('('.$sql.')', $bindings);
+    }
+
+    /** Nivel de alerta del neto de este recibo (`negative`, `low` o null). */
+    public function lowNetLevel(): ?string
+    {
+        return app(LowNetService::class)->level((float) $this->base_salary + (float) $this->total_perceptions, (float) $this->net_salary);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(PayrollItem::class);

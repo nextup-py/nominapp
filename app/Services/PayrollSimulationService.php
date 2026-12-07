@@ -21,6 +21,7 @@ class PayrollSimulationService
     public function __construct(
         private readonly PayrollService $payrollService,
         private readonly PayrollPreflightService $preflight,
+        private readonly LowNetService $lowNet,
     ) {}
 
     /**
@@ -28,7 +29,7 @@ class PayrollSimulationService
      *
      * @return array{
      *     period: array{start: string, end: string, frequency: string, company_id: int|null},
-     *     rows: list<array{ci: string, name: string, branch: string, payment_method: string, base_salary: float, perceptions: float, ips: float, other_deductions: float, deductions: float, net: float, items: list<array{type: string, description: string, amount: float}>}>,
+     *     rows: list<array{employee_id: int, low_net: string|null, top_deductions: list<array{description: string, amount: float}>, ci: string, name: string, branch: string, payment_method: string, base_salary: float, perceptions: float, ips: float, other_deductions: float, deductions: float, net: float, items: list<array{type: string, description: string, amount: float}>}>,
      *     totals: array{employees: int, base_salary: float, perceptions: float, ips: float, other_deductions: float, deductions: float, net: float, net_cash: float, net_transfer: float},
      *     skipped: list<array{name: string, ci: int|string, reason: string}>,
      *     warnings: array<int, array{key: string, label: string, count: int}>
@@ -68,7 +69,16 @@ class PayrollSimulationService
                     $ips = (float) $deductionItems->where('description', $ipsName)->sum('amount');
                     $deductions = (float) $payroll->total_deductions;
 
+                    $items = $payroll->items
+                        ->map(fn ($item) => ['type' => (string) $item->type, 'description' => (string) $item->description, 'amount' => (float) $item->amount])
+                        ->values()
+                        ->all();
+                    $lowNet = $this->lowNet->level((float) $payroll->base_salary + (float) $payroll->total_perceptions, (float) $payroll->net_salary);
+
                     return [
+                        'employee_id' => (int) $payroll->employee_id,
+                        'low_net' => $lowNet,
+                        'top_deductions' => $lowNet ? $this->lowNet->topDeductions($items) : [],
                         'ci' => (string) $payroll->employee->ci,
                         'name' => trim($payroll->employee->last_name.', '.$payroll->employee->first_name),
                         'branch' => (string) ($payroll->employee->branch?->name ?? ''),
@@ -79,10 +89,7 @@ class PayrollSimulationService
                         'other_deductions' => round($deductions - $ips, 2),
                         'deductions' => $deductions,
                         'net' => (float) $payroll->net_salary,
-                        'items' => $payroll->items
-                            ->map(fn ($item) => ['type' => (string) $item->type, 'description' => (string) $item->description, 'amount' => (float) $item->amount])
-                            ->values()
-                            ->all(),
+                        'items' => $items,
                     ];
                 })
                 ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
@@ -93,6 +100,7 @@ class PayrollSimulationService
                 'period' => ['start' => $start->toDateString(), 'end' => $end->toDateString(), 'frequency' => $frequency, 'company_id' => $companyId],
                 'rows' => $rows,
                 'totals' => $this->totals($rows),
+                'low_net_percent' => $this->lowNet->percent(),
                 'skipped' => $result['skipped'],
                 'warnings' => $warnings,
             ];

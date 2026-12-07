@@ -158,3 +158,74 @@ it('el Excel de la simulación pide el permiso y se descarga con él', function 
 
     Excel::assertDownloaded('simulacion_nomina_2026-03-01_2026-03-31.xlsx');
 });
+
+/** Fija el porcentaje de «neto bajo» en los ajustes de nómina. */
+function psimLowNetPercent(int $percent): void
+{
+    DB::table('settings')->updateOrInsert(['group' => 'payroll', 'name' => 'low_net_percent'], ['payload' => json_encode($percent)]);
+}
+
+it('la simulación marca el neto bajo con sus mayores descuentos', function () {
+    psimLowNetPercent(50);
+    [$company, , $advance] = psimEmployee();
+    $advance->update(['amount' => 2_000_000]);
+
+    $result = app(PayrollSimulationService::class)->simulate($company->id, 'monthly', Carbon::create(2026, 3, 1), Carbon::create(2026, 3, 31));
+    $row = $result['rows'][0];
+
+    expect($row['low_net'])->toBe('low')
+        ->and($row['top_deductions'])->not->toBeEmpty()
+        ->and($row['top_deductions'][0]['description'])->toBe('Adelanto de Salario')
+        ->and($row['top_deductions'][0]['amount'])->toBe(2_000_000.0)
+        ->and($result['low_net_percent'])->toBe(50);
+});
+
+it('un neto sano no se marca y con el porcentaje en cero solo se marca el negativo', function () {
+    psimLowNetPercent(50);
+    [$company] = psimEmployee();
+    $result = app(PayrollSimulationService::class)->simulate($company->id, 'monthly', Carbon::create(2026, 3, 1), Carbon::create(2026, 3, 31));
+    expect($result['rows'][0]['low_net'])->toBeNull()->and($result['rows'][0]['top_deductions'])->toBe([]);
+
+    app(App\Settings\PayrollSettings::class)->low_net_percent = 0;
+    $service = app(App\Services\LowNetService::class);
+    expect($service->level(3_000_000, 100_000))->toBeNull()
+        ->and($service->level(3_000_000, -1))->toBe('negative');
+});
+
+it('el neto negativo se marca y el filtro del listado usa la misma definición', function (float $base, float $perceptions, float $net, ?string $expected) {
+    psimLowNetPercent(50);
+    [$company, $employee] = psimEmployee();
+    $period = PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'Neto', 'start_date' => '2026-04-01', 'end_date' => '2026-04-30',
+        'frequency' => 'monthly', 'status' => 'draft',
+    ]);
+    $payroll = Payroll::create([
+        'payroll_period_id' => $period->id, 'employee_id' => $employee->id, 'base_salary' => $base, 'gross_salary' => $base + $perceptions,
+        'total_perceptions' => $perceptions, 'total_deductions' => $base + $perceptions - $net, 'net_salary' => $net,
+        'status' => 'draft', 'generated_at' => now(), 'payment_method' => 'cash',
+    ]);
+
+    expect(app(App\Services\LowNetService::class)->level($base + $perceptions, $net))->toBe($expected)
+        ->and($payroll->lowNetLevel())->toBe($expected)
+        ->and(Payroll::lowNet()->whereKey($payroll->id)->exists())->toBe($expected !== null);
+})->with([
+    'negativo' => [3_000_000, 0, -50_000, 'negative'],
+    'bajo del 50%' => [3_000_000, 500_000, 1_000_000, 'low'],
+    'justo en el 50%' => [3_000_000, 0, 1_500_000, null],
+    'sano' => [3_000_000, 0, 2_500_000, null],
+]);
+
+it('la pantalla de simulación muestra la sección de neto bajo', function () {
+    psimLowNetPercent(50);
+    [$company, , $advance] = psimEmployee();
+    $advance->update(['amount' => 2_000_000]);
+    $admin = User::factory()->create();
+    $admin->assignRole('Super Admin');
+    $this->actingAs($admin);
+
+    Livewire::test(PayrollSimulation::class)
+        ->fillForm(['company_id' => $company->id, 'frequency' => 'monthly', 'from' => '2026-03-01', 'to' => '2026-03-31'])
+        ->call('simulate')
+        ->assertSee('Neto bajo o negativo (1)')
+        ->assertSee('Adelanto de Salario');
+});
