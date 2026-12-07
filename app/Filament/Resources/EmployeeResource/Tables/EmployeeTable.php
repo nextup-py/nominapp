@@ -585,6 +585,8 @@ final class EmployeeTable
 
                     CatalogAssignmentActions::bulkAssign(),
 
+                    CatalogAssignmentActions::bulkAdjust(),
+
                     BulkAction::make('set_advance_percent')
                         ->label('Configurar adelanto automático')
                         ->icon('heroicon-o-banknotes')

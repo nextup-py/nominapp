@@ -9,6 +9,7 @@ use App\Models\Deduction;
 use App\Models\Department;
 use App\Models\Perception;
 use App\Models\Position;
+use App\Services\CatalogAdjustmentService;
 use App\Services\CatalogAssignmentService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -208,6 +209,188 @@ class CatalogAssignmentActions
 
                 Notification::make()->success()->title('Asignada a '.($result['assigned'] + $result['reactivated']).' empleado(s)')->send();
             });
+    }
+
+    /** Campos del ajuste de montos: modo, valor y fecha desde la que rige. */
+    private static function adjustFields(): array
+    {
+        return [
+            Select::make('mode')
+                ->label('Cambio')
+                ->options(CatalogAdjustmentService::modeOptions())
+                ->native(false)
+                ->live()
+                ->default(CatalogAdjustmentService::MODE_PERCENT)
+                ->required(),
+
+            TextInput::make('value')
+                ->label(fn (Get $get): string => match ($get('mode')) {
+                    CatalogAdjustmentService::MODE_PERCENT => 'Porcentaje (use un signo menos para bajar)',
+                    CatalogAdjustmentService::MODE_ADD => 'Monto a sumar (negativo para restar)',
+                    default => 'Monto nuevo',
+                })
+                ->numeric()
+                ->live(onBlur: true)
+                ->prefix(fn (Get $get): string => $get('mode') === CatalogAdjustmentService::MODE_PERCENT ? '%' : '₲')
+                ->minValue(fn (Get $get): ?int => $get('mode') === CatalogAdjustmentService::MODE_SET ? 0 : null)
+                ->required(),
+
+            DatePicker::make('from')
+                ->label('Rige desde')
+                ->native(false)
+                ->displayFormat('d/m/Y')
+                ->default(today()->toDateString())
+                ->live()
+                ->required(),
+        ];
+    }
+
+    /**
+     * Vista previa del ajuste en texto.
+     *
+     * @param  array<string, mixed>  $selection
+     */
+    private static function adjustPreviewText(Deduction|Perception $catalog, array $selection, Get $get): HtmlString
+    {
+        if (! filled($get('value')) || ! filled($get('from')) || ! filled($get('mode'))) {
+            return new HtmlString(e('Completar el cambio y la fecha para ver el alcance.'));
+        }
+
+        $p = app(CatalogAdjustmentService::class)->preview($catalog, $selection, $get('mode'), (float) $get('value'), $get('from'));
+        $parts = ["Cambia el monto de {$p['change']} asignación(es)."];
+
+        foreach ($p['rows'] as $row) {
+            $parts[] = "{$row['employee']}: Gs. ".number_format($row['from'], 0, ',', '.').' pasa a Gs. '.number_format($row['to'], 0, ',', '.').'.';
+        }
+
+        $skips = array_filter([
+            $p['with_payroll'] > 0 ? "{$p['with_payroll']} con recibo generado desde esa fecha (no se tocan)" : null,
+            $p['with_balance'] > 0 ? "{$p['with_balance']} con saldo (se ajustan desde la ficha)" : null,
+            $p['percent_based'] > 0 ? "{$p['percent_based']} calculadas por porcentaje sin monto propio (se cambian desde el catálogo)" : null,
+            $p['no_change'] > 0 ? "{$p['no_change']} sin cambio de monto" : null,
+            $p['conflict'] > 0 ? "{$p['conflict']} con otra asignación que empieza ese día" : null,
+        ]);
+
+        if ($skips !== []) {
+            $parts[] = 'Se omiten: '.implode('; ', $skips).'.';
+        }
+
+        return new HtmlString(implode('<br>', array_map('e', $parts)));
+    }
+
+    /**
+     * Notificación con el resultado del ajuste.
+     *
+     * @param  array{applied: int, no_change: int, with_payroll: int, with_balance: int, percent_based: int, conflict: int}  $r
+     */
+    private static function notifyAdjusted(array $r): void
+    {
+        $skipped = $r['no_change'] + $r['with_payroll'] + $r['with_balance'] + $r['percent_based'] + $r['conflict'];
+
+        Notification::make()
+            ->{$r['applied'] > 0 ? 'success' : 'warning'}()
+            ->title($r['applied'] > 0 ? "Monto ajustado en {$r['applied']} asignación(es)" : 'Sin cambios')
+            ->body($skipped > 0 ? "{$skipped} asignación(es) omitidas (recibo generado, saldo, porcentaje, sin cambio o conflicto de fecha)." : null)
+            ->send();
+    }
+
+    /** Acción «Ajustar montos» para la fila del catálogo. */
+    public static function adjust(string $noun): Action
+    {
+        return Action::make('adjustAmounts')
+            ->label('Ajustar montos')
+            ->icon('heroicon-o-arrow-trending-up')
+            ->color('info')
+            ->authorize(fn (): bool => (bool) auth()->user()?->can('update_employee'))
+            ->visible(fn (Deduction|Perception $record): bool => $record->is_active && ! ($record instanceof Deduction && $record->isSystem()))
+            ->modalHeading("Ajustar montos de {$noun}")
+            ->modalDescription(fn (Deduction|Perception $record): string => "Cambia el monto de las asignaciones vigentes de «{$record->name}» desde la fecha elegida. La asignación actual termina el día anterior y se abre una nueva con el monto resultante: el historial se conserva y los recibos ya generados no cambian.")
+            ->modalSubmitActionLabel('Sí, ajustar')
+            ->form([
+                ...self::scopeFields(),
+                ...self::adjustFields(),
+                Placeholder::make('preview')
+                    ->label('Alcance')
+                    ->content(fn (Get $get, Deduction|Perception $record): HtmlString => self::adjustPreviewText($record, self::scope($get), $get)),
+            ])
+            ->action(function (Deduction|Perception $record, array $data) use ($noun): void {
+                self::notifyAdjusted(app(CatalogAdjustmentService::class)->apply(
+                    $record,
+                    self::scopeFromData($data),
+                    $data['mode'],
+                    (float) $data['value'],
+                    $data['from'],
+                    "Ajuste masivo de montos desde el catálogo de {$noun}",
+                ));
+            });
+    }
+
+    /** Acción masiva de Empleados: ajustar el monto de un concepto en los empleados seleccionados. */
+    public static function bulkAdjust(): BulkAction
+    {
+        return BulkAction::make('adjust_catalog_amounts')
+            ->label('Ajustar monto de percepción o deducción')
+            ->icon('heroicon-o-arrow-trending-up')
+            ->color('info')
+            ->authorize(fn (): bool => (bool) auth()->user()?->can('update_employee'))
+            ->modalHeading('Ajustar el monto de un concepto en los empleados seleccionados')
+            ->modalDescription('La asignación vigente termina el día anterior a la fecha elegida y se abre una nueva con el monto resultante. Los recibos ya generados no cambian.')
+            ->modalSubmitActionLabel('Sí, ajustar')
+            ->form(fn (Collection $records): array => [
+                Select::make('kind')
+                    ->label('Tipo')
+                    ->options(['perception' => 'Percepción', 'deduction' => 'Deducción'])
+                    ->native(false)
+                    ->live()
+                    ->afterStateUpdated(fn (Set $set) => $set('concept_id', null))
+                    ->required(),
+
+                Select::make('concept_id')
+                    ->label('Concepto')
+                    ->options(fn (Get $get): array => match ($get('kind')) {
+                        'perception' => Perception::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
+                        'deduction' => Deduction::query()->where('is_active', true)->whereNotIn('code', Deduction::SYSTEM_CODES)->orderBy('name')->pluck('name', 'id')->all(),
+                        default => [],
+                    })
+                    ->native(false)
+                    ->searchable()
+                    ->live()
+                    ->required()
+                    ->disabled(fn (Get $get): bool => blank($get('kind'))),
+
+                ...self::adjustFields(),
+
+                Placeholder::make('preview')
+                    ->label('Alcance')
+                    ->content(function (Get $get) use ($records): HtmlString {
+                        $concept = filled($get('concept_id'))
+                            ? ($get('kind') === 'perception' ? Perception::find($get('concept_id')) : Deduction::find($get('concept_id')))
+                            : null;
+
+                        return $concept === null
+                            ? new HtmlString(e('Elegir el concepto para ver el alcance.'))
+                            : self::adjustPreviewText($concept, ['employee_ids' => $records->pluck('id')->all()], $get);
+                    }),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $concept = $data['kind'] === 'perception' ? Perception::find($data['concept_id']) : Deduction::find($data['concept_id']);
+
+                if ($concept === null || ! $concept->is_active) {
+                    Notification::make()->danger()->title('El concepto no está disponible')->send();
+
+                    return;
+                }
+
+                self::notifyAdjusted(app(CatalogAdjustmentService::class)->apply(
+                    $concept,
+                    ['employee_ids' => $records->pluck('id')->all()],
+                    $data['mode'],
+                    (float) $data['value'],
+                    $data['from'],
+                    'Ajuste masivo de montos desde la selección de empleados',
+                ));
+            })
+            ->deselectRecordsAfterCompletion();
     }
 
     /** Acción masiva de Empleados: asignar un concepto a los empleados seleccionados. */

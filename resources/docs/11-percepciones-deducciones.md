@@ -130,6 +130,21 @@ Desde el listado de **Empleados**, seleccionar las filas y elegir **Asignar perc
 
 Los empleados inactivos se omiten y a quienes ya tienen el concepto vigente o programado no se les duplica; la notificación indica cuántos se asignaron y cuántos ya lo tenían.
 
+### Ajustar montos masivamente
+
+Para cambiar el monto de un concepto en muchos empleados a la vez, sin editar una por una:
+
+- **Desde el catálogo:** en **Percepciones** o **Deducciones**, menú de la fila → **Ajustar montos**. Se puede acotar por empresa, sucursal, departamento, cargo o tipo de contrato.
+- **Desde Empleados:** seleccionar empleados → **Ajustar monto de percepción o deducción**, elegir el tipo y el concepto.
+
+Se elige el cambio (**Aumentar o bajar un porcentaje**, **Sumar o restar un monto** o **Monto nuevo fijo**) y la fecha **Rige desde**. La vista previa muestra cuántas asignaciones cambian, ejemplos de montos y cuáles se omiten.
+
+- La asignación actual termina el día anterior a la fecha elegida y se abre una nueva con el monto resultante (si empezaba justo ese día, solo se cambia el monto). El historial se conserva.
+- El monto se redondea al guaraní entero. Si la asignación no tenía monto propio, el cálculo parte del monto del concepto y la nueva queda con monto propio.
+- **Se omiten:** empleados con recibo generado desde esa fecha, deducciones con saldo (se ajustan desde la ficha), conceptos calculados por porcentaje sin monto propio (el porcentaje se cambia desde el catálogo, salvo con **Monto nuevo fijo**), asignaciones que no cambian de monto y casos con otra asignación que empieza ese día.
+
+> Los recibos ya generados no cambian: para que tomen el monto nuevo hay que regenerarlos.
+
 ### Remover masivamente
 
 Desde el detalle de la percepción o deducción:

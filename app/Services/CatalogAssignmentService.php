@@ -48,7 +48,7 @@ class CatalogAssignmentService
      *
      * @param  array<string, mixed>  $scope
      */
-    private function applyScope(Builder $query, array $scope): Builder
+    public function applyScope(Builder $query, array $scope): Builder
     {
         $branchId = $scope['branch_id'] ?? null;
         $companyId = $scope['company_id'] ?? null;
