@@ -141,6 +141,7 @@ Se elige el cambio (**Aumentar o bajar un porcentaje**, **Sumar o restar un mont
 
 - La asignación actual termina el día anterior a la fecha elegida y se abre una nueva con el monto resultante (si empezaba justo ese día, solo se cambia el monto). El historial se conserva.
 - El monto se redondea al guaraní entero. Si la asignación no tenía monto propio, el cálculo parte del monto del concepto y la nueva queda con monto propio.
+- **Si la fecha cae a mitad de un período** que aún no tiene recibo, ese recibo cobra el monto anterior por los días que rigió y el nuevo por el resto (días calendario del período, redondeado al guaraní entero), en una sola línea. Lo mismo vale para cualquier concepto cuyas asignaciones se suceden una a otra dentro del período. Si dos asignaciones del mismo concepto coinciden en el tiempo, o llevan saldo, se cobran completas cada una. Una asignación única que empieza o termina a mitad de período se cobra completa, como siempre.
 - **Se omiten:** empleados con recibo generado desde esa fecha, deducciones con saldo (se ajustan desde la ficha), conceptos calculados por porcentaje sin monto propio (el porcentaje se cambia desde el catálogo, salvo con **Monto nuevo fijo**), asignaciones que no cambian de monto y casos con otra asignación que empieza ese día.
 
 > Los recibos ya generados no cambian: para que tomen el monto nuevo hay que regenerarlos.

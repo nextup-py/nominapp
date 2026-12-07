@@ -11,6 +11,9 @@ class PerceptionCalculator
     /**
      * Calcula las percepciones del empleado para el período dado.
      *
+     * Un concepto con asignaciones consecutivas en el período (monto ajustado a mitad de mes) se paga por los
+     * días que rigió cada una (`SequentialAssignmentProrator`), en una sola línea.
+     *
      * Retorna:
      *   - total:     suma de todas las percepciones (base para salario neto).
      *   - ips_total: suma solo de percepciones con affects_ips = true (base legal para IPS y aguinaldo).
@@ -30,6 +33,9 @@ class PerceptionCalculator
             ->with('perception')
             ->withSum('applications', 'amount')
             ->get();
+
+        $factors = app(SequentialAssignmentProrator::class)->factors($assignments, 'perception_id', $period->start_date, $period->end_date);
+        $prorated = [];
 
         foreach ($assignments as $assignment) {
             if ($assignment->isSettled()) {
@@ -76,6 +82,18 @@ class PerceptionCalculator
 
             $amount = $perception->calculateAmount($salaryBase, $customAmount);
 
+            if (($factors[$assignment->id] ?? 1.0) < 1.0) {
+                $prorated[$perception->id] ??= [
+                    'description' => $perception->name,
+                    'amount' => 0.0,
+                    'affects_ips' => $perception->affects_ips,
+                    'perception_type' => $perception->type,
+                ];
+                $prorated[$perception->id]['amount'] += $amount * $factors[$assignment->id];
+
+                continue;
+            }
+
             if ($assignment->tracksBalance()) {
                 $amount = min($amount, (int) $assignment->balance());
                 $applications[] = ['employee_perception_id' => $assignment->id, 'amount' => $amount];
@@ -93,6 +111,18 @@ class PerceptionCalculator
                 'affects_ips' => $perception->affects_ips,
                 'perception_type' => $perception->type,
             ];
+        }
+
+        // Un mismo concepto en varios tramos del período: una sola línea con el total, al guaraní entero.
+        foreach ($prorated as $line) {
+            $line['amount'] = (int) round($line['amount']);
+            $total += $line['amount'];
+
+            if ($line['affects_ips']) {
+                $ipsTotal += $line['amount'];
+            }
+
+            $items[] = $line;
         }
 
         return [
