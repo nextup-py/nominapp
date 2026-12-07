@@ -90,6 +90,7 @@ class NotificationCatalog
             'terminal.not_installed' => ['Terminal en una pestaña del navegador', 'Un terminal lleva horas funcionando en una pestaña del navegador, sin instalar como app ni en modo kiosko.', 'terminal_health', 'update_terminal'],
             'terminal.low_availability' => ['Terminales con poca disponibilidad', 'Resumen semanal de los terminales que estuvieron en línea menos del mínimo configurado en Configuración General.', 'terminal_health', 'update_terminal', ['digestable' => false]],
             'terminal.sync_conflicts' => ['Terminal con marcaciones en conflicto', 'Un terminal acumuló 5 o más marcaciones rechazadas por conflicto de sincronización en el día. Una vez por terminal y por día.', 'terminal_health', 'update_terminal', ['digestable' => false]],
+            'terminal.recurrent_outages' => ['Terminal que se corta todos los días', 'Un terminal se cortó 3 o más veces por día en al menos 3 de los últimos 5 días (típico de un equipo que se suspende). Lleva las recomendaciones del equipo y su responsable. Una vez por terminal cada 7 días.', 'terminal_health', 'update_terminal', ['digestable' => false]],
             'terminal.tab_hidden' => ['Pestaña del terminal oculta', 'La pestaña de un terminal lleva horas oculta o minimizada: el navegador la frena y el equipo puede suspenderse.', 'terminal_health', 'update_terminal'],
 
             'terminal.pairing_requested' => ['Solicitud de vinculación', 'Un dispositivo pidió vincularse a un terminal con un código y espera aprobación.', 'terminal_linking', 'update_terminal'],

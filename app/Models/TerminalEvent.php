@@ -73,6 +73,7 @@ class TerminalEvent extends Model
             'device_replaced' => 'Dispositivo reemplazado',
             'multiple_devices' => 'Dos equipos usan el mismo terminal',
             'sync_conflicts' => 'Marcaciones en conflicto',
+            'recurrent_outages' => 'Se corta todos los días',
             'health_offline_reminder' => 'Sigue sin conexión',
             'health_no_charger' => 'Sin cargador',
             'health_charger_ok' => 'Cargador conectado',
@@ -130,6 +131,7 @@ class TerminalEvent extends Model
             'device_replaced' => 'warning',
             'multiple_devices' => 'warning',
             'sync_conflicts' => 'danger',
+            'recurrent_outages' => 'warning',
             'health_offline_reminder' => 'danger',
             'health_no_charger' => 'warning',
             'health_charger_ok' => 'success',
@@ -185,6 +187,9 @@ class TerminalEvent extends Model
         }
         if (isset($payload['reason'])) {
             $parts[] = 'Motivo: '.(['manual' => 'cerrada a mano', 'auto_approved' => 'la aprovechó un dispositivo', 'claimed' => 'se entregó el acceso', 'expired' => 'venció sin usarse'][$payload['reason']] ?? $payload['reason']);
+        }
+        if (isset($payload['bad_days'], $payload['window_days'])) {
+            $parts[] = "Cortes repetidos en {$payload['bad_days']} de los últimos {$payload['window_days']} días".(isset($payload['max_outages']) ? " (hasta {$payload['max_outages']} en un día)" : '');
         }
         if (! empty($payload['late'])) {
             $parts[] = 'Confirmado con retraso';
