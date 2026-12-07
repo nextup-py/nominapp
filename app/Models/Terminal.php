@@ -1211,6 +1211,13 @@ class Terminal extends Model implements AuthenticatableContract
             ];
         }
 
+        if (($report['save_data'] ?? false) === true) {
+            $recommendations[] = [
+                'title' => 'Desactivar el ahorro de datos',
+                'text' => 'El equipo tiene activado el ahorro de datos: el sistema puede frenar la conexión de la app en segundo plano y causar cortes. Desactivarlo para el navegador o la app en los ajustes de datos del equipo.',
+            ];
+        }
+
         if ($this->reportedHidden() === true) {
             $recommendations[] = [
                 'title' => 'Dejar la app visible',

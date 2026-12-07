@@ -171,6 +171,22 @@ describe('collectDeviceReport', () => {
 });
 
 describe('datos del equipo (readDeviceInfo) y device_id', () => {
+    it('informa por dónde sale la conexión y si el ahorro de datos está activo', async () => {
+        const nav = { connection: { effectiveType: '4g', type: 'cellular', saveData: true } };
+
+        const report = await collectDeviceReport({ nav, win: {} });
+
+        expect(report).toMatchObject({ connection_type: '4g', network_type: 'cellular', save_data: true });
+    });
+
+    it('agrupa los tipos raros y omite lo que el navegador no informa', async () => {
+        expect((await collectDeviceReport({ nav: { connection: { type: 'bluetooth' } }, win: {} })).network_type).toBe('other');
+
+        const report = await collectDeviceReport({ nav: { connection: { effectiveType: '4g', type: 'unknown' } }, win: {} });
+        expect(report).not.toHaveProperty('network_type');
+        expect(report).not.toHaveProperty('save_data');
+    });
+
     it('incluye memoria, núcleos, conexión, pantalla, idioma, zona y plataforma cuando el navegador los informa', async () => {
         const nav = { deviceMemory: 8, hardwareConcurrency: 4, connection: { effectiveType: '4g' }, language: 'es-PY', userAgentData: { platform: 'Windows' } };
         const win = { screen: { width: 1366, height: 768 } };

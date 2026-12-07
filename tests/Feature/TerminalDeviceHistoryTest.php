@@ -167,6 +167,20 @@ it('el heartbeat aprende el identificador de un dispositivo vinculado antes de q
         ->and(TerminalResource::describeSystem($terminal))->toBe('Windows · Chrome 120');
 });
 
+it('el heartbeat guarda el tipo de red y el ahorro de datos, y la ficha los muestra', function () {
+    $terminal = historyTerminal();
+    $terminal->claimSanctumToken(WIN_UA, null, '10.0.0.1', 'pairing', DEVICE_A);
+
+    Sanctum::actingAs($terminal->fresh(), [Terminal::SYNC_ABILITY]);
+    $this->postJson('/api/v1/terminal/heartbeat', ['device' => ['connection_type' => '4g', 'network_type' => 'cellular', 'save_data' => true]])->assertOk();
+    $this->postJson('/api/v1/terminal/heartbeat', ['device' => ['network_type' => 'satelite']])->assertUnprocessable();
+
+    $terminal = $terminal->fresh();
+    expect($terminal->device_report)->toMatchArray(['network_type' => 'cellular', 'save_data' => true])
+        ->and(TerminalResource::describeConnection($terminal))->toContain('Datos móviles')->toContain('Ahorro de datos activo')
+        ->and(collect($terminal->recommendations())->pluck('title'))->toContain('Desactivar el ahorro de datos');
+});
+
 it('el heartbeat no pisa un identificador ya conocido y valida los datos del equipo', function () {
     $terminal = historyTerminal();
     $terminal->claimSanctumToken(WIN_UA, null, '10.0.0.1', 'pairing', DEVICE_A);

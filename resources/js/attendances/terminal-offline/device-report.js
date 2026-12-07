@@ -72,7 +72,7 @@ async function readStorage(nav) {
  * persona. Cada uno se omite si el navegador no lo informa (`deviceMemory` y `connection` solo existen en Chromium).
  * @param {Navigator} nav
  * @param {Window} win
- * @returns {{device_memory_gb?: number, cpu_cores?: number, connection_type?: string, screen?: string, language?: string, timezone?: string, platform?: string}}
+ * @returns {{device_memory_gb?: number, cpu_cores?: number, connection_type?: string, network_type?: string, save_data?: boolean, screen?: string, language?: string, timezone?: string, platform?: string}}
  */
 export function readDeviceInfo(nav, win) {
     const info = {};
@@ -82,6 +82,13 @@ export function readDeviceInfo(nav, win) {
 
     const connection = nav?.connection?.effectiveType;
     if (['slow-2g', '2g', '3g', '4g'].includes(connection)) info.connection_type = connection;
+
+    // `effectiveType` mide la velocidad (un Wi-Fi rápido también es «4g»); `type` dice por dónde sale (Wi-Fi o datos
+    // móviles) pero solo algunos navegadores Android lo informan. `saveData` es el ahorro de datos del sistema.
+    const networkType = nav?.connection?.type;
+    if (['wifi', 'cellular', 'ethernet'].includes(networkType)) info.network_type = networkType;
+    else if (['bluetooth', 'wimax', 'other'].includes(networkType)) info.network_type = 'other';
+    if (typeof nav?.connection?.saveData === 'boolean') info.save_data = nav.connection.saveData;
 
     const width = win?.screen?.width;
     const height = win?.screen?.height;

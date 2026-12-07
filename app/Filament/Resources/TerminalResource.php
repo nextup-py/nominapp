@@ -1120,6 +1120,8 @@ class TerminalResource extends Resource
         $report = $record->device_report ?? [];
         $parts = array_filter([
             isset($report['connection_type']) ? 'Conexión '.strtoupper($report['connection_type']) : null,
+            isset($report['network_type']) ? ['wifi' => 'Wi-Fi', 'cellular' => 'Datos móviles', 'ethernet' => 'Cable', 'other' => 'Otra red'][$report['network_type']] ?? null : null,
+            ($report['save_data'] ?? false) === true ? 'Ahorro de datos activo' : null,
             $report['screen'] ?? null ? 'Pantalla '.$report['screen'] : null,
             $report['language'] ?? null,
             $report['timezone'] ?? null,
