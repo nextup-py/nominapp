@@ -256,7 +256,11 @@ Cada feriado tiene un **tipo**: **Nacional fijo** (misma fecha cada año), **Nac
 
 ### Feriados por sucursal
 
-El campo **Sucursales** del formulario limita a qué sucursales rige el feriado; vacío significa **todas** (así quedan los ya cargados). Sirve para el personal de otro país, que no tiene los feriados de Paraguay: cargar el feriado solo en las sucursales donde corresponde. El listado muestra la columna **Aplica a** y **Quién trabaja** considera solo esas sucursales. Una fecha admite un único feriado: si un día rige en varios países, dejarlo en todas las sucursales. **Copiar al próximo año** conserva las sucursales de cada feriado fijo.
+El campo **Sucursales** del formulario limita a qué sucursales rige el feriado; vacío significa **todas** (así quedan los ya cargados). Sirve para el personal de otro país, que no tiene los feriados de Paraguay: cargar el feriado solo en las sucursales donde corresponde. El listado muestra la columna **Aplica a** y **Quién trabaja** considera solo esas sucursales. Una misma fecha admite varios feriados (por ejemplo, uno solo de Chile y otro solo de Paraguay), pero **cada sucursal tiene a lo sumo uno por día**: el formulario rechaza un feriado que rija en todas las sucursales o que comparta alguna con otro de esa fecha. **Copiar al próximo año** y **Cargar Feriados Nacionales** conservan las sucursales y omiten las fechas que ya tienen un feriado para esas sucursales.
+
+### Pestañas, historial y exportación
+
+El listado abre en el **año en curso** y tiene pestañas para el año siguiente, el anterior y **Todos**, cada una con su cantidad. El menú de cada feriado suma **Historial** (quién lo creó o cambió, cuándo y qué cambió) y el botón **Exportar** del encabezado descarga a Excel los feriados que se están viendo (según pestaña, filtros y búsqueda), con la columna **Aplica a**. Cargar, copiar y eliminar feriados exige los permisos de crear y eliminar feriados.
 
 ### Cargar Feriados Nacionales
 
