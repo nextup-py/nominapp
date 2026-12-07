@@ -18,6 +18,7 @@ class EmployeePerception extends Pivot implements \OwenIt\Auditing\Contracts\Aud
         'start_date',
         'end_date',
         'custom_amount',
+        'total_amount',
         'notes',
     ];
 
@@ -33,6 +34,8 @@ class EmployeePerception extends Pivot implements \OwenIt\Auditing\Contracts\Aud
         'start_date',
         'end_date',
         'custom_amount',
+        'total_amount',
+        'settled_at',
         'notes',
         'deactivated_by_system',
     ];
@@ -41,6 +44,8 @@ class EmployeePerception extends Pivot implements \OwenIt\Auditing\Contracts\Aud
         'start_date' => 'date',
         'end_date' => 'date',
         'custom_amount' => 'integer',
+        'total_amount' => 'decimal:2',
+        'settled_at' => 'date',
         'deactivated_by_system' => 'boolean',
     ];
 
@@ -127,6 +132,62 @@ class EmployeePerception extends Pivot implements \OwenIt\Auditing\Contracts\Aud
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /** Pagos que los recibos hicieron de esta asignación (solo si lleva saldo). */
+    public function applications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EmployeePerceptionApplication::class, 'employee_perception_id');
+    }
+
+    /** ¿La asignación tiene un monto total a pagar (bono en cuotas o tope acumulado)? */
+    public function tracksBalance(): bool
+    {
+        return $this->total_amount !== null;
+    }
+
+    /** Monto ya pagado en recibos (usa `applications_sum_amount` si el listado lo precargó). */
+    public function appliedAmount(): float
+    {
+        return array_key_exists('applications_sum_amount', $this->attributes)
+            ? (float) $this->attributes['applications_sum_amount']
+            : (float) $this->applications()->sum('amount');
+    }
+
+    /** Saldo pendiente de pagar, o null si la asignación no lleva saldo. */
+    public function balance(): ?float
+    {
+        return $this->tracksBalance() ? max(0.0, round((float) $this->total_amount - $this->appliedAmount(), 2)) : null;
+    }
+
+    /** ¿Ya se pagó todo el monto total? */
+    public function isSettled(): bool
+    {
+        return $this->tracksBalance() && $this->balance() <= 0;
+    }
+
+    /** Cierra la asignación al completar el total: `settled_at` y, si no tenía fin, `end_date` = fecha del último pago. */
+    public function closeIfSettled(\Carbon\CarbonInterface $date): void
+    {
+        if ($this->settled_at !== null || ! $this->isSettled()) {
+            return;
+        }
+
+        $this->settled_at = $date->toDateString();
+        $this->end_date ??= $date->toDateString();
+        $this->save();
+    }
+
+    /** Reabre una asignación cerrada por saldo cuando un recibo borrado o regenerado le devolvió saldo. */
+    public function reopenIfBalance(): void
+    {
+        if ($this->settled_at === null || $this->isSettled()) {
+            return;
+        }
+
+        $this->end_date = $this->end_date?->toDateString() === $this->settled_at->toDateString() ? null : $this->end_date;
+        $this->settled_at = null;
+        $this->save();
+    }
 
     /**
      * Verificar si la asignación está activa: ya inició y sin fecha de fin o con fecha de fin futura.

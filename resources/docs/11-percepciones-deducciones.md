@@ -214,6 +214,17 @@ Filtros: **Desde / Hasta** (por defecto el mes en curso), empresa (solo con más
 
 ---
 
+## Percepciones con saldo (bonos en cuotas y topes)
+
+Al asignar una percepción a un empleado (pestaña **Percepciones** de su ficha) se puede completar **Monto total a pagar**. Sirve para dos casos:
+
+- **Bono en cuotas:** un bono de Gs. 1.200.000 en 6 cuotas de Gs. 200.000 (monto propio de la asignación o el del concepto, y total = cuota × cantidad de cuotas).
+- **Tope acumulado:** una percepción variable (por ejemplo un porcentaje del salario) que se paga cada mes hasta alcanzar el total.
+
+En cada recibo se paga el monto habitual, **nunca más de lo que falta**: la última cuota se recorta al saldo. La columna **Saldo** muestra lo que resta (al pasar el cursor, el total y lo ya pagado) y, al completarse, figura **Completada**, la asignación se cierra sola con la fecha del último pago y ya no aparece en los recibos. La base del IPS usa el monto efectivamente pagado.
+
+Si un mes no se paga (no hubo recibo o la percepción se omitió), la cuota queda en el saldo y se paga en el próximo recibo. Si un recibo se elimina o se regenera, el saldo se recalcula y la asignación se reabre. El recibo en PDF muestra la sección **Saldos pendientes** con el total, lo acumulado y el saldo. El **Ajuste masivo de montos** omite estas asignaciones: se ajustan desde la ficha del empleado.
+
 ## Deducciones con saldo (embargos, seguros y cooperativas)
 
 Al asignar una deducción a un empleado (pestaña **Deducciones** de su ficha) se puede completar **Monto total a descontar**. Con ese dato:

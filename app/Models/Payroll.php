@@ -78,6 +78,7 @@ class Payroll extends Model implements Auditable
 
             // Devolver el saldo de las deducciones con saldo: el borrado es lógico (SoftDeletes) y la FK en cascada no se dispara.
             EmployeeDeductionApplication::releaseForPayroll($payroll->id);
+            EmployeePerceptionApplication::releaseForPayroll($payroll->id);
 
             $period = $payroll->period;
             if ($period) {
@@ -205,35 +206,63 @@ class Payroll extends Model implements Auditable
     }
 
     /**
-     * Saldos de las deducciones con saldo que este recibo descontó (para el PDF).
-     * El saldo es el que queda después de este recibo, sin contar descuentos posteriores.
+     * Saldos de las deducciones y percepciones con saldo que este recibo descontó o pagó (para el PDF).
+     * El saldo es el que queda después de este recibo, sin contar movimientos posteriores.
      *
-     * @return \Illuminate\Support\Collection<int, array{name: string, applied: float, total: float, paid: float, balance: float}>
+     * @return \Illuminate\Support\Collection<int, array{name: string, kind: string, applied: float, total: float, paid: float, balance: float}>
      */
     public function balanceLines(): \Illuminate\Support\Collection
     {
-        return EmployeeDeductionApplication::query()
+        $deductions = EmployeeDeductionApplication::query()
             ->where('payroll_id', $this->id)
             ->with('assignment.deduction')
             ->get()
             ->filter(fn ($application) => $application->assignment?->tracksBalance())
-            ->map(function ($application) {
-                $assignment = $application->assignment;
-                $paid = (float) EmployeeDeductionApplication::query()
-                    ->where('employee_deduction_id', $assignment->id)
+            ->map(fn ($application) => $this->balanceLine(
+                $application,
+                $application->assignment->deduction?->name ?? 'Deducción',
+                'deduction',
+                (float) EmployeeDeductionApplication::query()
+                    ->where('employee_deduction_id', $application->assignment->id)
                     ->where('id', '<=', $application->id)
-                    ->sum('amount');
-                $total = (float) $assignment->total_amount;
+                    ->sum('amount'),
+            ));
 
-                return [
-                    'name' => $assignment->deduction?->name ?? 'Deducción',
-                    'applied' => (float) $application->amount,
-                    'total' => $total,
-                    'paid' => $paid,
-                    'balance' => max(0.0, round($total - $paid, 2)),
-                ];
-            })
-            ->values();
+        $perceptions = EmployeePerceptionApplication::query()
+            ->where('payroll_id', $this->id)
+            ->with('assignment.perception')
+            ->get()
+            ->filter(fn ($application) => $application->assignment?->tracksBalance())
+            ->map(fn ($application) => $this->balanceLine(
+                $application,
+                $application->assignment->perception?->name ?? 'Percepción',
+                'perception',
+                (float) EmployeePerceptionApplication::query()
+                    ->where('employee_perception_id', $application->assignment->id)
+                    ->where('id', '<=', $application->id)
+                    ->sum('amount'),
+            ));
+
+        return $perceptions->concat($deductions)->values();
+    }
+
+    /**
+     * Arma una línea de saldo a partir de un renglón de aplicación.
+     *
+     * @return array{name: string, kind: string, applied: float, total: float, paid: float, balance: float}
+     */
+    private function balanceLine(Model $application, string $name, string $kind, float $paid): array
+    {
+        $total = (float) $application->assignment->total_amount;
+
+        return [
+            'name' => $name,
+            'kind' => $kind,
+            'applied' => (float) $application->amount,
+            'total' => $total,
+            'paid' => $paid,
+            'balance' => max(0.0, round($total - $paid, 2)),
+        ];
     }
 
     /**

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  * La asignación vigente se cierra el día anterior y se abre una nueva con el monto resultante (queda el historial);
  * si empieza justo en la fecha elegida solo se le cambia el monto. Se omiten, y la vista previa los cuenta aparte,
- * los empleados con recibo generado desde esa fecha, las deducciones con saldo, las asignaciones calculadas por
+ * los empleados con recibo generado desde esa fecha, las asignaciones con saldo, las asignaciones calculadas por
  * porcentaje sin monto propio (se cambian desde el catálogo) y las que no cambian de monto. Los alcances son los de
  * {@see CatalogAssignmentService}: filtros por empresa, sucursal, cargo, departamento y contrato, o una selección de
  * empleados (`employee_ids`).
@@ -107,7 +107,6 @@ class CatalogAdjustmentService
      */
     private function plan(Deduction|Perception $catalog, array $selection, string $mode, float $value, string $from): array
     {
-        $isDeduction = $catalog instanceof Deduction;
         $date = Carbon::parse($from)->startOfDay();
         $assignments = $this->targets($catalog, $selection, $date)->with('employee')->get();
         $withPayroll = $this->employeesWithPayrollFrom($assignments->pluck('employee_id')->unique()->all(), $date);
@@ -122,7 +121,7 @@ class CatalogAdjustmentService
                 continue;
             }
 
-            if ($isDeduction && $assignment->tracksBalance()) {
+            if ($assignment->tracksBalance()) {
                 $summary['with_balance']++;
 
                 continue;

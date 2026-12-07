@@ -16,20 +16,26 @@ class PerceptionCalculator
      *   - ips_total: suma solo de percepciones con affects_ips = true (base legal para IPS y aguinaldo).
      *   - items:     desglose con descripción, monto y flag affects_ips.
      *
-     * @return array{total: int, ips_total: int, items: array}
+     * @return array{total: int, ips_total: int, items: array, applications: list<array{employee_perception_id: int, amount: int}>}
      */
     public function calculate(Employee $employee, PayrollPeriod $period): array
     {
         $items = [];
         $total = 0;
         $ipsTotal = 0;
+        $applications = [];
 
         $assignments = $employee->employeePerceptions()
             ->forPeriod($period->start_date, $period->end_date)
             ->with('perception')
+            ->withSum('applications', 'amount')
             ->get();
 
         foreach ($assignments as $assignment) {
+            if ($assignment->isSettled()) {
+                continue;
+            }
+
             $perception = $assignment->perception;
             $customAmount = $assignment->custom_amount;
             $salaryBase = 0;
@@ -69,6 +75,12 @@ class PerceptionCalculator
             }
 
             $amount = $perception->calculateAmount($salaryBase, $customAmount);
+
+            if ($assignment->tracksBalance()) {
+                $amount = min($amount, (int) $assignment->balance());
+                $applications[] = ['employee_perception_id' => $assignment->id, 'amount' => $amount];
+            }
+
             $total += $amount;
 
             if ($perception->affects_ips) {
@@ -87,6 +99,7 @@ class PerceptionCalculator
             'total' => $total,
             'ips_total' => $ipsTotal,
             'items' => $items,
+            'applications' => $applications,
         ];
     }
 }

@@ -6,6 +6,7 @@ use App\Filament\Actions\AssignmentDeletion;
 use App\Filament\Traits\HasVigenciaActions;
 use App\Models\EmployeePerception;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Set;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -83,6 +84,13 @@ class EmployeePerceptionsRelationManager extends RelationManager
                     ->helperText('Solo se pueden asignar percepciones que estén activas en el sistema.'),
 
                 ...$this->vigenciaFormSchema(),
+
+                TextInput::make('total_amount')
+                    ->label('Monto total a pagar (opcional)')
+                    ->numeric()
+                    ->minValue(1)
+                    ->prefix('₲')
+                    ->helperText('Para un bono en cuotas o con tope: se paga hasta completar este monto y el saldo baja con cada recibo.'),
             ])
             ->columns(2);
     }
@@ -93,7 +101,7 @@ class EmployeePerceptionsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('perception'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('perception')->withSum('applications', 'amount'))
             ->columns([
                 TextColumn::make('perception.code')
                     ->label('Código')
@@ -113,6 +121,17 @@ class EmployeePerceptionsRelationManager extends RelationManager
 
                 $this->vigenciaCalculationColumn(),
                 $this->vigenciaAmountColumn(),
+                TextColumn::make('balance_display')
+                    ->label('Saldo')
+                    ->getStateUsing(fn (EmployeePerception $record) => $record->tracksBalance()
+                        ? ($record->isSettled() ? 'Completada' : '₲ '.number_format((float) $record->balance(), 0, ',', '.'))
+                        : null)
+                    ->placeholder('Sin saldo')
+                    ->badge()
+                    ->color(fn (EmployeePerception $record) => $record->isSettled() ? 'success' : 'warning')
+                    ->tooltip(fn (EmployeePerception $record) => $record->tracksBalance()
+                        ? 'Total ₲ '.number_format((float) $record->total_amount, 0, ',', '.').' · pagado ₲ '.number_format($record->appliedAmount(), 0, ',', '.')
+                        : null),
                 ...$this->vigenciaDateColumns(),
             ])
             ->filters([$this->vigenciaEstadoFilter()])
