@@ -9,6 +9,8 @@ use App\Models\EmployeeDeduction;
 use App\Models\LoanInstallment;
 use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\EmployeeDeductionApplication;
+use App\Models\EmployeePerception;
+use App\Models\EmployeePerceptionApplication;
 use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
@@ -203,6 +205,8 @@ class PayrollService
                     ]);
                 }
 
+                $this->recordPerceptionApplications($payroll, $perceptions['applications'] ?? []);
+
                 $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
 
                 // Marcar cuotas de préstamos como pagadas
@@ -382,6 +386,8 @@ class PayrollService
                 ]);
             }
 
+            $this->recordPerceptionApplications($payroll, $perceptions['applications'] ?? []);
+
             $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
 
             if ($loanInstallments['installments']->isNotEmpty()) {
@@ -535,6 +541,7 @@ class PayrollService
 
             // Devolver el saldo de las deducciones con saldo que este recibo había descontado: se vuelven a calcular abajo.
             EmployeeDeductionApplication::releaseForPayroll($payroll->id);
+            EmployeePerceptionApplication::releaseForPayroll($payroll->id);
 
             // El PDF anterior se borra después de confirmar la transacción (ver más abajo) —
             // así, si la recalculación falla y hace rollback, el PDF viejo sigue disponible.
@@ -629,6 +636,8 @@ class PayrollService
                 ]);
             }
 
+            $this->recordPerceptionApplications($payroll, $perceptions['applications'] ?? []);
+
             $this->recordDeductionApplications($payroll, $deductions['applications'] ?? []);
 
             // Marcar cuotas de préstamos como pagadas
@@ -695,6 +704,28 @@ class PayrollService
      *
      * @return array{total: float, items: array, vacations: Collection}
      */
+    /**
+     * Registra lo que el recibo pagó de las asignaciones de percepción con saldo y cierra las que completaron el total.
+     *
+     * @param  list<array{employee_perception_id: int, amount: int}>  $applications
+     */
+    private function recordPerceptionApplications(Payroll $payroll, array $applications): void
+    {
+        foreach ($applications as $application) {
+            EmployeePerceptionApplication::updateOrCreate(
+                ['employee_perception_id' => $application['employee_perception_id'], 'payroll_id' => $payroll->id],
+                ['amount' => $application['amount']],
+            );
+        }
+
+        $closeDate = $payroll->period?->end_date ?? now();
+
+        EmployeePerception::query()
+            ->whereIn('id', array_column($applications, 'employee_perception_id'))
+            ->get()
+            ->each->closeIfSettled($closeDate);
+    }
+
     /**
      * Registra lo que el recibo descontó de las asignaciones con saldo (idempotente por recibo y asignación).
      *
