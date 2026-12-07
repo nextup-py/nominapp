@@ -196,3 +196,19 @@ Ir a **Reportes → Percepciones y deducciones** (requiere ver períodos de nóm
 Filtros: **Desde / Hasta** (por defecto el mes en curso), empresa (solo con más de una activa), sucursal, departamento, cargo, percepciones o deducciones, y tipo de deducción. **Exportar a Excel** genera tres hojas: **Por concepto**, **Por empleado** y **Matriz** (empleado × concepto, con lo pagado y, si no hay recibo, lo estimado).
 
 > El monto estimado usa el salario mensual del contrato (un jornal con porcentaje no se estima y queda en cero). El pagado agrupa por el nombre del concepto tal como figura en el recibo: los conceptos que el sistema calcula solo, como horas extra o bonificación familiar, aparecen únicamente en lo pagado.
+
+---
+
+## Deducciones con saldo (embargos, seguros y cooperativas)
+
+Al asignar una deducción a un empleado (pestaña **Deducciones** de su ficha) se puede completar **Monto total a descontar**. Con ese dato:
+
+- Cada recibo descuenta la cuota habitual, pero **nunca más de lo que falta**: la última cuota se recorta al saldo restante.
+- Cuando el saldo llega a cero, la asignación figura como **Saldada** y deja de descontar (no aparece más en los recibos).
+- La columna **Saldo** muestra lo que falta; al pasar el cursor se ve el total y lo ya descontado.
+- Para un embargo con tope legal, se descuenta hasta el tope del período y **lo no descontado sigue en el saldo** para los recibos siguientes.
+- Si un recibo se elimina o se regenera, el saldo se recalcula: lo que ese recibo había descontado vuelve al saldo.
+
+El monto total se calcula como cuota × cantidad de cuotas (por ejemplo, 12 cuotas de Gs. 100.000 → total Gs. 1.200.000). Sin monto total, la deducción funciona como siempre: se descuenta en cada recibo mientras esté vigente.
+
+> Una asignación saldada no se cierra sola: conserva su fecha de fin. Para dejar de verla como vigente, usar **Desactivar** con la fecha de fin correspondiente.

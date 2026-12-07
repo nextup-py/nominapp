@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\EmployeeDeduction;
 use App\Models\PayrollPeriod;
 use App\Settings\PayrollSettings;
 use Illuminate\Support\Facades\Log;
@@ -20,7 +21,10 @@ class DeductionCalculator
      * @param  float|null  $ipsBase  Base cotizable IPS (base_salary + ips_perceptions).
      *                               Se usa como base del tope de embargo y del cálculo IPS.
      *                               Si es null se usa el salario contractual del empleado.
-     * @return array{total: float, items: array}
+     * Las asignaciones con saldo (`total_amount`) nunca descuentan más de lo que falta y se omiten al saldarse;
+     * `applications` lista lo descontado por asignación para que PayrollService lo registre con el recibo.
+     *
+     * @return array{total: float, items: array, applications: list<array{employee_deduction_id: int, amount: float}>}
      */
     public function calculate(Employee $employee, PayrollPeriod $period, ?float $ipsBase = null): array
     {
@@ -30,6 +34,7 @@ class DeductionCalculator
         $assignments = $employee->employeeDeductions()
             ->forPeriod($period->start_date, $period->end_date)
             ->with('deduction')
+            ->withSum('applications', 'amount')
             ->orderBy('start_date') // prioridad por orden de llegada para embargos
             ->get()
             ->filter(function ($a) use ($employee) {
@@ -64,9 +69,14 @@ class DeductionCalculator
 
         $items = [];
         $total = 0.0;
+        $applications = [];
 
         // ── Deducciones sin tope judicial ──────────────────────────────────
         foreach ($regularAssignments as $assignment) {
+            if ($assignment->isSettled()) {
+                continue;
+            }
+
             $deduction = $assignment->deduction;
             $customAmount = $assignment->custom_amount;
             $salaryBase = 0;
@@ -96,6 +106,7 @@ class DeductionCalculator
             }
 
             $amount = $deduction->calculateAmount($salaryBase, $customAmount);
+            $amount = $this->capToBalance($assignment, $amount, $applications);
             $description = $deduction->name;
             $total += $amount;
             $items[] = ['description' => $description, 'amount' => $amount, 'deduction_type' => $deduction->type];
@@ -103,6 +114,10 @@ class DeductionCalculator
 
         // ── Embargos con tope legal — en orden de start_date ───────────────
         foreach ($limitedEmbargos as $assignment) {
+            if ($assignment->isSettled()) {
+                continue;
+            }
+
             $deduction = $assignment->deduction;
             $customAmount = $assignment->custom_amount;
             $salaryBase = $employee->employment_type === 'day_laborer'
@@ -110,6 +125,7 @@ class DeductionCalculator
                 : (float) ($employee->base_salary ?? 0);
 
             $calculated = $deduction->calculateAmount($salaryBase, $customAmount);
+            $calculated = min($calculated, $assignment->balance() ?? $calculated);
 
             $remaining = max(0.0, $judicialCap - $judicialUsed);
 
@@ -140,12 +156,39 @@ class DeductionCalculator
 
             $judicialUsed += $amount;
             $total += $amount;
+            $this->recordApplication($assignment, $amount, $applications);
             $items[] = ['description' => $deduction->name, 'amount' => $amount, 'deduction_type' => $deduction->type];
         }
 
         return [
             'total' => $total,
             'items' => $items,
+            'applications' => $applications,
         ];
+    }
+
+    /**
+     * Limita el monto al saldo de la asignación (si lleva) y anota lo que se descontará.
+     *
+     * @param  list<array{employee_deduction_id: int, amount: float}>  $applications
+     */
+    private function capToBalance(EmployeeDeduction $assignment, float $amount, array &$applications): float
+    {
+        $amount = min($amount, $assignment->balance() ?? $amount);
+        $this->recordApplication($assignment, $amount, $applications);
+
+        return $amount;
+    }
+
+    /**
+     * Anota el descuento de una asignación con saldo.
+     *
+     * @param  list<array{employee_deduction_id: int, amount: float}>  $applications
+     */
+    private function recordApplication(EmployeeDeduction $assignment, float $amount, array &$applications): void
+    {
+        if ($assignment->tracksBalance() && $amount > 0) {
+            $applications[] = ['employee_deduction_id' => $assignment->id, 'amount' => $amount];
+        }
     }
 }

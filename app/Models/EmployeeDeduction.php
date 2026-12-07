@@ -18,6 +18,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
         'start_date',
         'end_date',
         'custom_amount',
+        'total_amount',
         'notes',
     ];
 
@@ -33,6 +34,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
         'start_date',
         'end_date',
         'custom_amount',
+        'total_amount',
         'notes',
         'deactivated_by_system',
     ];
@@ -41,6 +43,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
         'start_date' => 'date',
         'end_date' => 'date',
         'custom_amount' => 'decimal:2',
+        'total_amount' => 'decimal:2',
         'deactivated_by_system' => 'boolean',
     ];
 
@@ -56,6 +59,38 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
     public function deduction()
     {
         return $this->belongsTo(Deduction::class);
+    }
+
+    /** Descuentos que los recibos hicieron de esta asignación (solo si lleva saldo). */
+    public function applications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EmployeeDeductionApplication::class);
+    }
+
+    /** ¿La asignación tiene un monto total que descontar? */
+    public function tracksBalance(): bool
+    {
+        return $this->total_amount !== null;
+    }
+
+    /** Monto ya descontado en recibos (usa `applications_sum_amount` si el listado lo precargó). */
+    public function appliedAmount(): float
+    {
+        return array_key_exists('applications_sum_amount', $this->attributes)
+            ? (float) $this->attributes['applications_sum_amount']
+            : (float) $this->applications()->sum('amount');
+    }
+
+    /** Saldo pendiente de descontar, o null si la asignación no lleva saldo. */
+    public function balance(): ?float
+    {
+        return $this->tracksBalance() ? max(0.0, round((float) $this->total_amount - $this->appliedAmount(), 2)) : null;
+    }
+
+    /** ¿Ya se descontó todo el monto total? */
+    public function isSettled(): bool
+    {
+        return $this->tracksBalance() && $this->balance() <= 0;
     }
 
     /**
