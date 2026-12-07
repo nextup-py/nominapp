@@ -76,6 +76,9 @@ class Payroll extends Model implements Auditable
                 throw new \Exception('No se puede eliminar un recibo que está en un lote bancario.');
             }
 
+            // Devolver el saldo de las deducciones con saldo: el borrado es lógico (SoftDeletes) y la FK en cascada no se dispara.
+            EmployeeDeductionApplication::where('payroll_id', $payroll->id)->delete();
+
             $period = $payroll->period;
             if ($period) {
                 // --- PRÉSTAMOS: revertir cuotas pagadas en este período ---
