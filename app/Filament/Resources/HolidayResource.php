@@ -7,14 +7,18 @@ use App\Filament\Resources\HolidayResource\Pages;
 use App\Models\AttendanceDay;
 use App\Models\Branch;
 use App\Models\Holiday;
+use App\Services\HolidayService;
 use App\Services\HolidayWorkforce;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -26,6 +30,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class HolidayResource extends Resource
 {
@@ -59,6 +64,7 @@ class HolidayResource extends Resource
                             ->displayFormat('d/m/Y')
                             ->native(false)
                             ->closeOnDateSelection()
+                            ->live()
                             ->rules([
                                 fn (Get $get, ?Holiday $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
                                     $conflict = Holiday::conflictFor($value, $get('branch_ids'), $record?->id);
@@ -94,10 +100,59 @@ class HolidayResource extends Resource
                             ->placeholder('Todas las sucursales')
                             ->helperText('Vacío = aplica a todas. Elegir sucursales solo si el feriado no rige en todas (por ejemplo, un feriado de otro país). Una fecha admite varios feriados mientras no compartan sucursales.')
                             ->native(false)
+                            ->live()
+                            ->columnSpanFull(),
+
+                        Placeholder::make('impact')
+                            ->label('Impacto en la asistencia')
+                            ->content(fn (Get $get, ?Holiday $record): string => HolidayService::describeImpact(app(HolidayService::class)->impact($get('date'), $get('branch_ids'), $record)))
+                            ->visible(fn (Get $get, ?Holiday $record): bool => self::changesAttendance($get, $record))
+                            ->columnSpanFull(),
+
+                        Toggle::make('confirm_recalculation')
+                            ->label(fn (Get $get, ?Holiday $record): string => 'Confirmo que se rehacen '.app(HolidayService::class)->impact($get('date'), $get('branch_ids'), $record)['recalculable'].' jornada(s) ya calculadas')
+                            ->dehydrated(false)
+                            ->accepted()
+                            ->validationMessages(['accepted' => 'Confirmar que se rehacen las jornadas ya calculadas.'])
+                            ->visible(fn (Get $get, ?Holiday $record): bool => self::changesAttendance($get, $record) && app(HolidayService::class)->impact($get('date'), $get('branch_ids'), $record)['recalculable'] > 0)
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
             ]);
+    }
+
+    /**
+     * Indica si guardar el feriado cambia cómo se calcula alguna fecha: al crearlo siempre, y al editarlo solo si
+     * cambia la fecha o las sucursales (cambiar el nombre o el tipo no rehace nada).
+     */
+    private static function changesAttendance(Get $get, ?Holiday $record): bool
+    {
+        if (blank($get('date'))) {
+            return false;
+        }
+
+        if ($record === null) {
+            return true;
+        }
+
+        $branches = fn (?array $ids): array => collect($ids)->filter()->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+
+        return Carbon::parse($get('date'))->toDateString() !== $record->date->toDateString()
+            || $branches($get('branch_ids')) !== $branches($record->branch_ids);
+    }
+
+    /** Avisa cuántas jornadas se rehicieron y cuántas se omitieron por nómina o decisiones de RR.HH. */
+    public static function notifyRecalculated(array $result): void
+    {
+        if ($result['recalculated'] === 0 && $result['skipped'] === 0) {
+            return;
+        }
+
+        Notification::make()
+            ->title("{$result['recalculated']} jornada(s) recalculada(s)")
+            ->body($result['skipped'] > 0 ? "{$result['skipped']} se omitieron por tener decisiones de RR.HH. o nómina generada." : null)
+            ->success()
+            ->send();
     }
 
     public static function table(Table $table): Table
@@ -177,7 +232,7 @@ class HolidayResource extends Resource
                     ->modalWidth('3xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
-                    ->modalContent(fn (Holiday $record) => view('filament.holidays.workforce', ['data' => HolidayWorkforce::forDate($record->date, $record->branch_ids)])),
+                    ->modalContent(fn (Holiday $record) => view('filament.holidays.workforce', ['data' => HolidayWorkforce::forDate($record->date, $record->branch_ids), 'scope' => $record->branchesLabel()])),
                 Action::make('history')
                     ->label('Historial')
                     ->icon('heroicon-o-clock')
@@ -191,17 +246,38 @@ class HolidayResource extends Resource
                 EditAction::make()
                     ->label('Editar')
                     ->icon('heroicon-o-pencil-square')
-                    ->color('primary'),
+                    ->color('primary')
+                    ->before(function (Holiday $record, EditAction $action): void {
+                        $action->arguments(['previous' => ['date' => $record->date->toDateString(), 'branch_ids' => $record->branch_ids]]);
+                    })
+                    ->after(function (Holiday $record, array $arguments): void {
+                        static::notifyRecalculated(app(HolidayService::class)->recalculateHoliday($record, $arguments['previous'] ?? null));
+                    }),
                 DeleteAction::make()
                     ->label('Eliminar')
                     ->icon('heroicon-o-trash')
                     ->color('danger')
                     ->modalHeading('¿Eliminar feriado?')
-                    ->modalSubmitActionLabel('Sí, eliminar'),
+                    ->modalDescription(fn (Holiday $record): string => 'Ese día dejará de ser feriado. '.HolidayService::describeImpact(app(HolidayService::class)->impact($record->date, $record->branch_ids)))
+                    ->modalSubmitActionLabel('Sí, eliminar')
+                    ->after(function (Holiday $record): void {
+                        static::notifyRecalculated(app(HolidayService::class)->recalculateHoliday($record));
+                    }),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->after(function (Collection $records): void {
+                            $total = ['recalculated' => 0, 'skipped' => 0];
+
+                            foreach ($records as $record) {
+                                foreach (app(HolidayService::class)->recalculateHoliday($record) as $key => $count) {
+                                    $total[$key] += $count;
+                                }
+                            }
+
+                            static::notifyRecalculated($total);
+                        }),
                 ]),
             ])
             ->defaultSort('date', 'asc')

@@ -1,5 +1,9 @@
 {{-- Empleados que trabajaron (fecha pasada) o tienen turno (fecha futura) en un feriado, por sucursal. --}}
 <div class="flex flex-col gap-3 text-sm">
+    @isset($scope)
+        <p class="text-gray-600 dark:text-gray-300">Rige en: <strong class="text-gray-950 dark:text-white">{{ $scope }}</strong></p>
+    @endisset
+
     <p class="text-gray-600 dark:text-gray-300">
         {{ $data['mode'] === 'worked' ? 'Empleados con marcación ese día' : 'Empleados con turno ese día según su horario' }}:
         <strong class="text-gray-950 dark:text-white">{{ $data['employees']->count() }}</strong>
