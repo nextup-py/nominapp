@@ -526,6 +526,9 @@ class Terminal extends Model implements AuthenticatableContract
     {
         $config = $this->watchConfig();
 
+        // Sin hora explícita se usa la hora local de la sucursal (la zona horaria de la sucursal rige el horario).
+        $at ??= $this->branch?->now();
+
         return static::windowContains($config['days'], $config['from'], $config['to'], $at, $config['day_hours']);
     }
 

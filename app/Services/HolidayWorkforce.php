@@ -16,14 +16,18 @@ class HolidayWorkforce
     /**
      * Empleados de un día, ordenados por sucursal y nombre.
      *
+     * @param  array<int, int>|null  $branchIds  Sucursales a las que aplica el feriado (null o vacío = todas).
      * @return array{mode: 'worked'|'scheduled', employees: Collection<int, array{name: string, branch: string, detail: string}>}
      */
-    public static function forDate(Carbon $date): array
+    public static function forDate(Carbon $date, ?array $branchIds = null): array
     {
+        $branchIds = empty($branchIds) ? null : array_map('intval', $branchIds);
+
         if ($date->lte(today())) {
             $days = AttendanceDay::query()
                 ->whereDate('date', $date)
                 ->whereNotNull('check_in_time')
+                ->when($branchIds, fn ($q) => $q->whereHas('employee', fn ($e) => $e->whereIn('branch_id', $branchIds)))
                 ->with('employee.branch')
                 ->get();
 
@@ -38,7 +42,7 @@ class HolidayWorkforce
                 ->values()];
         }
 
-        $employees = Employee::query()->where('status', 'active')->whereHas('activeContract')->with('branch')->get();
+        $employees = Employee::query()->where('status', 'active')->whereHas('activeContract')->when($branchIds, fn ($q) => $q->whereIn('branch_id', $branchIds))->with('branch')->get();
 
         return ['mode' => 'scheduled', 'employees' => $employees
             ->map(function (Employee $employee) use ($date): ?array {

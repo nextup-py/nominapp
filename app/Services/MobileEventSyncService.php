@@ -95,7 +95,11 @@ class MobileEventSyncService
             // el evento queda guardado con la hora UTC "cruda" (ej. 3 horas adelantado en
             // America/Asuncion), porque el resto de la app asume que recorded_at ya está en
             // hora local.
-            $recordedAt = Carbon::parse($eventData['recorded_at'])->timezone(config('app.timezone'));
+            // Si la sucursal del empleado tiene otra zona horaria, se guarda su hora local de pared (el horario,
+            // la tardanza y las ausencias se calculan contra esa hora).
+            $recordedAt = $employee->branch
+                ? $employee->branch->toLocal($eventData['recorded_at'])
+                : Carbon::parse($eventData['recorded_at'])->timezone(config('app.timezone'));
         } catch (Throwable) {
             return [
                 'client_event_id' => $clientEventId,

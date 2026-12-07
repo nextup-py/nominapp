@@ -28,6 +28,7 @@ class Branch extends Model implements Auditable
         'address',
         'city',
         'country',
+        'timezone',
         'coordinates',
         'is_active',
         'watch_days',
@@ -49,6 +50,7 @@ class Branch extends Model implements Auditable
         'address',
         'city',
         'country',
+        'timezone',
         'coordinates',
         'is_active',
         'watch_days',
@@ -64,6 +66,9 @@ class Branch extends Model implements Auditable
 
     /** País por defecto: el catálogo de departamentos y ciudades solo existe para Paraguay. */
     public const DEFAULT_COUNTRY = 'Paraguay';
+
+    /** Zona horaria de Paraguay (la de la app en producción; en la base, null = la zona de la app). */
+    public const DEFAULT_TIMEZONE = 'America/Asuncion';
 
     /** @var array<int, string> Países que ofrece el selector; cualquier otro se carga con «Otro país». */
     public const COUNTRIES = ['Paraguay', 'Argentina', 'Brasil', 'Bolivia', 'Chile', 'Uruguay'];
@@ -96,6 +101,8 @@ class Branch extends Model implements Auditable
 
         static::saving(function (Branch $branch): void {
             $branch->country = filled($branch->country) ? trim((string) $branch->country) : self::DEFAULT_COUNTRY;
+            $timezone = static::isValidTimezone($branch->timezone) ? $branch->timezone : null;
+            $branch->timezone = $timezone === config('app.timezone') ? null : $timezone;
             $branch->phone = static::cleanPhone($branch->phone, $branch->isForeign());
             $days = collect($branch->watch_days ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
             $branch->watch_days = $days === [] ? null : $days;
@@ -199,6 +206,7 @@ class Branch extends Model implements Auditable
             'address' => 'Dirección',
             'city' => 'Ciudad',
             'country' => 'País',
+            'timezone' => 'Zona horaria',
             'coordinates' => 'Coordenadas',
             'is_active' => 'Estado',
             'watch_days' => 'Días de atención',
@@ -450,5 +458,96 @@ class Branch extends Model implements Auditable
         }
 
         return array_combine($names, $names);
+    }
+
+    /**
+     * Zonas horarias que ofrece el selector (las de los países donde hay sucursales).
+     *
+     * @return array<string, string>
+     */
+    public static function timezoneOptions(?string $current = null): array
+    {
+        $options = [
+            config('app.timezone') => config('app.timezone') === self::DEFAULT_TIMEZONE ? 'Paraguay (Asunción)' : config('app.timezone'),
+            'America/Santiago' => 'Chile (Santiago)',
+            'America/Argentina/Buenos_Aires' => 'Argentina (Buenos Aires)',
+            'America/Montevideo' => 'Uruguay (Montevideo)',
+            'America/Sao_Paulo' => 'Brasil (São Paulo)',
+            'America/La_Paz' => 'Bolivia (La Paz)',
+        ];
+
+        if (filled($current) && ! isset($options[$current])) {
+            $options[$current] = $current;
+        }
+
+        return $options;
+    }
+
+    /** Zona horaria sugerida para un país (la de Paraguay si no se conoce). */
+    public static function suggestedTimezoneFor(?string $country): string
+    {
+        return match (mb_strtolower(trim((string) $country))) {
+            'chile' => 'America/Santiago',
+            'argentina' => 'America/Argentina/Buenos_Aires',
+            'uruguay' => 'America/Montevideo',
+            'brasil', 'brazil' => 'America/Sao_Paulo',
+            'bolivia' => 'America/La_Paz',
+            default => config('app.timezone'),
+        };
+    }
+
+    /** Indica si el texto es una zona horaria IANA válida. */
+    public static function isValidTimezone(?string $timezone): bool
+    {
+        return filled($timezone) && in_array($timezone, \DateTimeZone::listIdentifiers(), true);
+    }
+
+    /** Zona horaria efectiva de la sucursal (la de la app si no tiene una válida). */
+    public function effectiveTimezone(): string
+    {
+        return static::isValidTimezone($this->timezone) ? $this->timezone : config('app.timezone');
+    }
+
+    /** Indica si la sucursal usa una zona distinta de la de la app. */
+    public function hasOwnTimezone(): bool
+    {
+        return $this->effectiveTimezone() !== config('app.timezone');
+    }
+
+    /** Indica si existe alguna sucursal con una zona horaria distinta de la de la app (muestra la zona en listado y filtros). */
+    public static function anyOwnTimezone(): bool
+    {
+        return static::query()->whereNotNull('timezone')->exists();
+    }
+
+    /**
+     * Hora actual en la zona de la sucursal, expresada como hora de pared en la zona de la app: es la que se compara
+     * con horarios y marcaciones, que se guardan como hora local de la sucursal.
+     */
+    public function now(): \Illuminate\Support\Carbon
+    {
+        return static::localNow($this->effectiveTimezone());
+    }
+
+    /**
+     * Hora de pared actual de una zona, reinterpretada en la zona de la app (para comparar con datos guardados como
+     * hora local de la sucursal).
+     */
+    public static function localNow(string $timezone): \Illuminate\Support\Carbon
+    {
+        $wall = now()->timezone($timezone)->format('Y-m-d H:i:s');
+
+        return \Illuminate\Support\Carbon::parse($wall, config('app.timezone'));
+    }
+
+    /**
+     * Convierte un instante a la hora de pared de la sucursal, expresada en la zona de la app (así se guarda
+     * `recorded_at`).
+     */
+    public function toLocal(\DateTimeInterface|string $instant): \Illuminate\Support\Carbon
+    {
+        $wall = \Illuminate\Support\Carbon::parse($instant)->timezone($this->effectiveTimezone())->format('Y-m-d H:i:s');
+
+        return \Illuminate\Support\Carbon::parse($wall, config('app.timezone'));
     }
 }

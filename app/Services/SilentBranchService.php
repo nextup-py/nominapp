@@ -34,18 +34,24 @@ class SilentBranchService
      */
     public function find(?Carbon $now = null): array
     {
-        $now ??= now();
-
-        if (Holiday::isHoliday($now->toDateString())) {
-            return [];
-        }
-
+        // Sin hora explícita, cada sucursal se evalúa con su hora local.
         $snapshot = LiveAttendanceMonitor::snapshot(['only_scheduled' => true], $now);
+        $now ??= $snapshot['now'];
 
         $branches = [];
 
+        // Un feriado no genera avisos, y es por sucursal (puede aplicar solo a algunas).
+        $holidayBranchIds = [];
+
         foreach ($snapshot['rows'] as $row) {
             if (! in_array($row['state'], self::STARTED_STATES, true)) {
+                continue;
+            }
+
+            $branchId = $row['branch_id'] ?? null;
+            $holidayBranchIds[$branchId] ??= Holiday::isHoliday($now->toDateString(), $branchId);
+
+            if ($holidayBranchIds[$branchId]) {
                 continue;
             }
 

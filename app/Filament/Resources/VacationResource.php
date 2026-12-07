@@ -271,7 +271,7 @@ class VacationResource extends Resource
                                     ? VacationService::breakdown($employeeForCount, $start, $end)
                                     : [];
                                 $skipped = collect($breakdown)->where('counts', false)->groupBy('reason')->map->count();
-                                $holidays = Holiday::whereBetween('date', [$start, $end])->orderBy('date')->get();
+                                $holidays = Holiday::whereBetween('date', [$start, $end])->appliesToBranch($employeeForCount?->branch_id)->orderBy('date')->get();
 
                                 $daysColor = $businessDays > $available ? 'text-danger-600' : 'text-success-600';
                                 $returnFormatted = $returnDate ? Carbon::parse($returnDate)->format('d/m/Y') : 'Sin calcular';

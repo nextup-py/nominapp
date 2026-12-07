@@ -117,6 +117,7 @@ class CheckMissingAttendance extends Command
             ->with([
                 'scheduleAssignments.schedule.days',
                 'schedule.days',
+                'branch',
             ])
             ->get();
 
@@ -198,7 +199,10 @@ class CheckMissingAttendance extends Command
         $thresholdTime = $expectedCheckInTime->copy()->addMinutes($thresholdMinutes);
 
         // Solo crear ausencia si ya pasó el tiempo límite
-        if (now()->lessThan($thresholdTime)) {
+        // (la hora esperada es la local de la sucursal, así que se compara con su hora actual)
+        $branchNow = $employee->branch?->now() ?? now();
+
+        if ($branchNow->lessThan($thresholdTime)) {
             // Aún no ha pasado el tiempo límite
             return 'skipped';
         }

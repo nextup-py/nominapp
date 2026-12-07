@@ -95,11 +95,17 @@ class LiveAttendanceMonitor
      */
     public static function snapshot(array $filters = [], ?Carbon $now = null): array
     {
+        $explicitNow = $now !== null;
         $now ??= now();
         $today = $now->copy()->startOfDay();
 
         $employees = self::employeesQuery($filters)->get();
         $ids = $employees->pluck('id')->all();
+
+        // Cada sucursal se evalúa con su hora local (las marcaciones y los horarios están en hora de la sucursal).
+        $nows = $employees->mapWithKeys(fn (Employee $employee) => [
+            $employee->id => $explicitNow ? $now : ($employee->branch?->now() ?? $now),
+        ])->all();
 
         $days = AttendanceDay::query()
             ->whereIn('employee_id', $ids)
@@ -108,12 +114,12 @@ class LiveAttendanceMonitor
             ->keyBy('employee_id');
 
         $lastEvents = self::lastEventsByEmployee($ids, $today, $days);
-        $overnight = self::openOvernight($ids, $now, $days);
+        $overnight = self::openOvernight($ids, $now, $days, $nows);
         $absences = self::absencesToday($ids, $today);
 
         $rows = [];
         foreach ($employees as $employee) {
-            $rows[] = self::buildRow($employee, $days->get($employee->id), $lastEvents[$employee->id] ?? null, $overnight[$employee->id] ?? null, $absences[$employee->id] ?? null, $now);
+            $rows[] = self::buildRow($employee, $days->get($employee->id), $lastEvents[$employee->id] ?? null, $overnight[$employee->id] ?? null, $absences[$employee->id] ?? null, $nows[$employee->id]);
         }
 
         $onlyScheduled = (bool) ($filters['only_scheduled'] ?? false);
@@ -181,7 +187,7 @@ class LiveAttendanceMonitor
         return Employee::query()
             ->active()
             ->select(['employees.id', 'employees.first_name', 'employees.last_name', 'employees.ci', 'employees.branch_id'])
-            ->with('branch:id,name,company_id')
+            ->with('branch:id,name,company_id,timezone')
             ->when(array_key_exists('employee_ids', $filters), fn (Builder $q) => $q->whereIn('employees.id', (array) $filters['employee_ids']))
             ->when(filled($filters['company_id'] ?? null), fn (Builder $q) => $q->whereHas('branch', fn ($b) => $b->where('company_id', (int) $filters['company_id'])))
             ->when(filled($filters['branch_id'] ?? null), fn (Builder $q) => $q->where('employees.branch_id', (int) $filters['branch_id']))
@@ -235,9 +241,10 @@ class LiveAttendanceMonitor
      *
      * @param  array<int, int>  $ids
      * @param  Collection<int, AttendanceDay>  $todayDays
+     * @param  array<int, Carbon>  $nows  Hora local de cada empleado (la de su sucursal).
      * @return array<int, AttendanceEvent>
      */
-    private static function openOvernight(array $ids, Carbon $now, Collection $todayDays): array
+    private static function openOvernight(array $ids, Carbon $now, Collection $todayDays, array $nows = []): array
     {
         $limit = (int) app(GeneralSettings::class)->attendance_overnight_max_hours;
         $yesterday = $now->copy()->subDay()->toDateString();
@@ -264,7 +271,7 @@ class LiveAttendanceMonitor
         return collect($last)
             ->filter(fn (AttendanceEvent $event, int $employeeId) => ! $todayDays->has($employeeId)
                 && in_array($event->event_type, self::OPEN_EVENTS, true)
-                && ($limit === 0 || $event->recorded_at->gte($now->copy()->subHours($limit))))
+                && ($limit === 0 || $event->recorded_at->gte(($nows[$event->employee_id] ?? $now)->copy()->subHours($limit))))
             ->all();
     }
 
@@ -309,6 +316,7 @@ class LiveAttendanceMonitor
             'id' => $employee->id,
             'name' => $employee->full_name,
             'branch' => $employee->branch?->name,
+            'branch_id' => $employee->branch_id,
             'state' => 'no_shift',
             'detail' => null,
             'expected_in' => null,
