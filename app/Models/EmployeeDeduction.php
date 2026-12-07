@@ -64,7 +64,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
     /** Descuentos que los recibos hicieron de esta asignación (solo si lleva saldo). */
     public function applications(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
-        return $this->hasMany(EmployeeDeductionApplication::class);
+        return $this->hasMany(EmployeeDeductionApplication::class, 'employee_deduction_id');
     }
 
     /** ¿La asignación tiene un monto total que descontar? */
