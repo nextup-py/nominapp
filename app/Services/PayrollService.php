@@ -534,7 +534,7 @@ class PayrollService
             $payroll->items()->delete();
 
             // Devolver el saldo de las deducciones con saldo que este recibo había descontado: se vuelven a calcular abajo.
-            EmployeeDeductionApplication::where('payroll_id', $payroll->id)->delete();
+            EmployeeDeductionApplication::releaseForPayroll($payroll->id);
 
             // El PDF anterior se borra después de confirmar la transacción (ver más abajo) —
             // así, si la recalculación falla y hace rollback, el PDF viejo sigue disponible.
@@ -708,6 +708,13 @@ class PayrollService
                 ['amount' => $application['amount']],
             );
         }
+
+        $closeDate = $payroll->period?->end_date ?? now();
+
+        EmployeeDeduction::query()
+            ->whereIn('id', array_column($applications, 'employee_deduction_id'))
+            ->get()
+            ->each->closeIfSettled($closeDate);
     }
 
     private function resolveVacationPays(Employee $employee, PayrollPeriod $period): array

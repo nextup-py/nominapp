@@ -24,4 +24,14 @@ class EmployeeDeductionApplication extends Model
     {
         return $this->belongsTo(Payroll::class);
     }
+
+    /** Borra lo que un recibo descontó, devuelve el saldo y reabre las asignaciones que se habían cerrado por saldo. */
+    public static function releaseForPayroll(int $payrollId): void
+    {
+        $assignmentIds = static::query()->where('payroll_id', $payrollId)->pluck('employee_deduction_id');
+        static::query()->where('payroll_id', $payrollId)->delete();
+
+        EmployeeDeduction::query()->whereIn('id', $assignmentIds)->whereNotNull('settled_at')->get()
+            ->each->reopenIfBalance();
+    }
 }

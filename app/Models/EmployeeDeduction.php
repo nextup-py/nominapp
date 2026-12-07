@@ -35,6 +35,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
         'end_date',
         'custom_amount',
         'total_amount',
+        'settled_at',
         'notes',
         'deactivated_by_system',
     ];
@@ -44,6 +45,7 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
         'end_date' => 'date',
         'custom_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'settled_at' => 'date',
         'deactivated_by_system' => 'boolean',
     ];
 
@@ -85,6 +87,33 @@ class EmployeeDeduction extends Pivot implements \OwenIt\Auditing\Contracts\Audi
     public function balance(): ?float
     {
         return $this->tracksBalance() ? max(0.0, round((float) $this->total_amount - $this->appliedAmount(), 2)) : null;
+    }
+
+    /**
+     * Cierra la asignación cuando ya se descontó todo el monto total: `settled_at` y, si no tenía fin, `end_date`
+     * = fecha del último descuento. No toca una asignación con fin propio ni una ya cerrada.
+     */
+    public function closeIfSettled(\Carbon\CarbonInterface $date): void
+    {
+        if ($this->settled_at !== null || ! $this->isSettled()) {
+            return;
+        }
+
+        $this->settled_at = $date->toDateString();
+        $this->end_date ??= $date->toDateString();
+        $this->save();
+    }
+
+    /** Reabre una asignación cerrada por saldo cuando un recibo borrado o regenerado le devolvió saldo. */
+    public function reopenIfBalance(): void
+    {
+        if ($this->settled_at === null || $this->isSettled()) {
+            return;
+        }
+
+        $this->end_date = $this->end_date?->toDateString() === $this->settled_at->toDateString() ? null : $this->end_date;
+        $this->settled_at = null;
+        $this->save();
     }
 
     /** ¿Ya se descontó todo el monto total? */

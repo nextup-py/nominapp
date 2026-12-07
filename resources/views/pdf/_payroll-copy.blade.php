@@ -114,6 +114,33 @@
     </div>
 @endif
 
+{{-- Saldos de deducciones con saldo (embargos, seguros, cooperativas) --}}
+@if (($balanceLines ?? collect())->count() > 0)
+    <div class="section">
+        <div class="section-title">Saldo de deducciones</div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 40%;">Concepto</th>
+                    <th style="width: 20%;" class="text-right">Total</th>
+                    <th style="width: 20%;" class="text-right">Descontado</th>
+                    <th style="width: 20%;" class="text-right">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($balanceLines as $line)
+                    <tr>
+                        <td>{{ $line['name'] }}</td>
+                        <td class="amount">Gs. {{ number_format($line['total'], 0, ',', '.') }}</td>
+                        <td class="amount">Gs. {{ number_format($line['paid'], 0, ',', '.') }}</td>
+                        <td class="amount">{{ $line['balance'] > 0 ? 'Gs. '.number_format($line['balance'], 0, ',', '.') : 'Saldada' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+
 {{-- Resumen --}}
 <div class="summary-section">
     <div class="summary-title">Resumen</div>

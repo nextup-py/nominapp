@@ -77,7 +77,7 @@ class Payroll extends Model implements Auditable
             }
 
             // Devolver el saldo de las deducciones con saldo: el borrado es lógico (SoftDeletes) y la FK en cascada no se dispara.
-            EmployeeDeductionApplication::where('payroll_id', $payroll->id)->delete();
+            EmployeeDeductionApplication::releaseForPayroll($payroll->id);
 
             $period = $payroll->period;
             if ($period) {
@@ -202,6 +202,38 @@ class Payroll extends Model implements Auditable
     public function items(): HasMany
     {
         return $this->hasMany(PayrollItem::class);
+    }
+
+    /**
+     * Saldos de las deducciones con saldo que este recibo descontó (para el PDF).
+     * El saldo es el que queda después de este recibo, sin contar descuentos posteriores.
+     *
+     * @return \Illuminate\Support\Collection<int, array{name: string, applied: float, total: float, paid: float, balance: float}>
+     */
+    public function balanceLines(): \Illuminate\Support\Collection
+    {
+        return EmployeeDeductionApplication::query()
+            ->where('payroll_id', $this->id)
+            ->with('assignment.deduction')
+            ->get()
+            ->filter(fn ($application) => $application->assignment?->tracksBalance())
+            ->map(function ($application) {
+                $assignment = $application->assignment;
+                $paid = (float) EmployeeDeductionApplication::query()
+                    ->where('employee_deduction_id', $assignment->id)
+                    ->where('id', '<=', $application->id)
+                    ->sum('amount');
+                $total = (float) $assignment->total_amount;
+
+                return [
+                    'name' => $assignment->deduction?->name ?? 'Deducción',
+                    'applied' => (float) $application->amount,
+                    'total' => $total,
+                    'paid' => $paid,
+                    'balance' => max(0.0, round($total - $paid, 2)),
+                ];
+            })
+            ->values();
     }
 
     /**

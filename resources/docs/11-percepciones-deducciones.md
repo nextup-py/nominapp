@@ -211,4 +211,7 @@ Al asignar una deducción a un empleado (pestaña **Deducciones** de su ficha) s
 
 El monto total se calcula como cuota × cantidad de cuotas (por ejemplo, 12 cuotas de Gs. 100.000 → total Gs. 1.200.000). Sin monto total, la deducción funciona como siempre: se descuenta en cada recibo mientras esté vigente.
 
-> Una asignación saldada no se cierra sola: conserva su fecha de fin. Para dejar de verla como vigente, usar **Desactivar** con la fecha de fin correspondiente.
+- Al saldarse, la asignación **se cierra sola**: queda con la fecha del último descuento como fecha de fin (si ya tenía una fecha de fin propia, se conserva). Si ese recibo se elimina o se regenera, la asignación se reabre.
+- El **recibo en PDF** muestra una sección **Saldo de deducciones** con el total, lo descontado hasta ese recibo y el saldo (o **Saldada**).
+- Cada día, el sistema avisa por la campanita (**Deducciones con saldo por saldarse**, desde **Mis notificaciones**) de las que tienen una sola cuota por descontar o se saldaron en los últimos 7 días.
+- El reporte **Saldos de deducciones** (en **Reportes**) lista cada asignación con total, descontado, saldo y cuota, filtrable por pendientes o saldadas, con exportación a Excel.
