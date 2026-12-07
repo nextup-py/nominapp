@@ -1025,13 +1025,6 @@ class Terminal extends Model implements AuthenticatableContract
             $hints[] = 'Estaba abierto en una pestaña del navegador, sin instalar como app.';
         }
 
-        if (($report['save_data'] ?? false) === true) {
-            $recommendations[] = [
-                'title' => 'Desactivar el ahorro de datos',
-                'text' => 'El equipo tiene activado el ahorro de datos: el sistema puede frenar la conexión de la app en segundo plano y causar cortes. Desactivarlo para el navegador o la app en los ajustes de datos del equipo.',
-            ];
-        }
-
         if ($this->reportedHidden() === true) {
             $hints[] = 'La pestaña del terminal estaba oculta o minimizada: el navegador la frena y suelta el bloqueo de pantalla.';
         }
@@ -1215,6 +1208,13 @@ class Terminal extends Model implements AuthenticatableContract
             $recommendations[] = [
                 'title' => 'Volver a la sucursal',
                 'text' => "El equipo está a {$location['distance_m']} m de la sucursal (radio de {$location['radius_m']} m). Si se lo llevaron, devolverlo antes de que alguien marque en él.",
+            ];
+        }
+
+        if (($report['save_data'] ?? false) === true) {
+            $recommendations[] = [
+                'title' => 'Desactivar el ahorro de datos',
+                'text' => 'El equipo tiene activado el ahorro de datos: el sistema puede frenar la conexión de la app en segundo plano y causar cortes. Desactivarlo para el navegador o la app en los ajustes de datos del equipo.',
             ];
         }
 
