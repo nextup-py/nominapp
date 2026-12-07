@@ -92,7 +92,7 @@ it('el aviso incluye las que les queda una cuota y las recién saldadas', functi
     expect($kinds)->toBe(['last', 'settled']);
 });
 
-it('el comando avisa una vez y no repite mientras haya uno sin leer', function () {
+it('el comando avisa a quien tiene permiso sobre los períodos de nómina', function () {
     Notification::fake();
     $user = User::factory()->create();
     $user->givePermissionTo(Spatie\Permission\Models\Permission::findOrCreate('view_any_payroll_period'));
