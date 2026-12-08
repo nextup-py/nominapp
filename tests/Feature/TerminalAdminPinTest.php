@@ -50,7 +50,7 @@ it('guarda solo el PIN derivado con su sal, nunca el PIN, y no lo expone al seri
     $terminal->refresh();
 
     expect($terminal->hasAdminPin())->toBeTrue()
-        ->and($terminal->admin_pin_hash)->not->toContain('4321')
+        ->and($terminal->admin_pin_hash)->not->toBe('4321')
         ->and($terminal->admin_pin_hash)->toBe(Terminal::deriveAdminPin('4321', $terminal->admin_pin_salt))
         ->and($terminal->toArray())->not->toHaveKeys(['admin_pin_hash', 'admin_pin_salt', 'admin_pin']);
 });

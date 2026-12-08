@@ -253,7 +253,7 @@ class MerchandiseImportService
             return null;
         }
 
-        if (is_numeric($value)) {
+        if (is_int($value) || is_float($value)) {
             return (float) $value;
         }
 
@@ -263,7 +263,8 @@ class MerchandiseImportService
             return null;
         }
 
-        $text = str_contains($text, ',') ? str_replace(['.', ','], ['', '.'], $text) : str_replace('.', '', $text);
+        $thousands = preg_match('/^-?\d{1,3}(\.\d{3})+$/', $text) === 1;
+        $text = str_contains($text, ',') || $thousands ? str_replace(['.', ','], ['', '.'], $text) : $text;
 
         return is_numeric($text) ? (float) $text : null;
     }
