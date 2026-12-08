@@ -41,11 +41,13 @@ class PayrollService
      * Genera recibos de nómina para todos los empleados elegibles del período.
      *
      * @param  bool  $withPdf  false para no generar los PDF (lo usa la simulación, que revierte todo y no debe dejar archivos).
-     * @return array{generated: int, skipped: list<array{name: string, ci: int|string, reason: string}>}
+     * @param  int|null  $limit  máximo de empleados a intentar en esta llamada (null = todos); permite generar por tandas.
+     * @param  list<int>  $exclude  ids de empleados ya intentados en tandas anteriores (no se reintentan).
+     * @return array{generated: int, skipped: list<array{name: string, ci: int|string, reason: string}>, attempted: list<int>, remaining: int}
      *
      * @throws \InvalidArgumentException si el período no está en estado draft o processing
      */
-    public function generateForPeriod(PayrollPeriod $period, bool $withPdf = true): array
+    public function generateForPeriod(PayrollPeriod $period, bool $withPdf = true, ?int $limit = null, array $exclude = []): array
     {
         // Validar estado del período
         if (! in_array($period->status, ['draft', 'processing'])) {
@@ -73,7 +75,10 @@ class PayrollService
                 && $emp->activeContract->salary !== null
         );
 
-        foreach ($excludedEmployees as $emp) {
+        $employees = $employees->reject(fn (Employee $emp) => in_array($emp->id, $exclude, true));
+
+        // Los excluidos por frecuencia o sin salario se informan una sola vez (en la primera tanda).
+        foreach ($exclude === [] ? $excludedEmployees : [] as $emp) {
             $contract = $emp->activeContract;
             $reason = is_null($contract->salary)
                 ? 'Sin salario configurado en el contrato'
@@ -81,6 +86,9 @@ class PayrollService
 
             $skipped[] = ['name' => $emp->full_name, 'ci' => $emp->ci, 'reason' => $reason];
         }
+
+        /** @var list<int> $attempted */
+        $attempted = [];
 
         foreach ($employees as $employee) {
             // Evitar duplicados. Si existe uno soft-deleted, eliminarlo permanentemente
@@ -97,6 +105,12 @@ class PayrollService
                     continue;
                 }
             }
+
+            if ($limit !== null && count($attempted) >= $limit) {
+                break;
+            }
+
+            $attempted[] = $employee->id;
 
             // Calcular salario base antes de abrir la transacción para evitar rollbacks vacíos
             if ($employee->employment_type === 'day_laborer') {
@@ -272,7 +286,12 @@ class PayrollService
             }
         }
 
-        return ['generated' => $count, 'skipped' => $skipped];
+        $withPayroll = Payroll::query()->where('payroll_period_id', $period->id)->pluck('employee_id')->all();
+        $remaining = $employees
+            ->reject(fn (Employee $emp) => in_array($emp->id, $attempted, true) || in_array($emp->id, $withPayroll, true))
+            ->count();
+
+        return ['generated' => $count, 'skipped' => $skipped, 'attempted' => $attempted, 'remaining' => $remaining];
     }
 
     public function generateForEmployee(Employee $employee, PayrollPeriod $period): Payroll

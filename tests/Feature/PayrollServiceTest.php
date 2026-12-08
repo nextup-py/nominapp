@@ -622,3 +622,48 @@ it('al eliminar la nómina no toca vacaciones with_payroll pagadas fuera del per
 afterEach(function () {
     Mockery::close();
 });
+
+// ─── generateForPeriod — por tandas ──────────────────────────────────────────
+
+it('generateForPeriod por tandas procesa de a limit empleados y avisa cuántos faltan', function () {
+    $period = makePayPeriod('draft');
+    foreach (range(1, 5) as $_) {
+        makePayEmployee();
+    }
+    $service = makePayService();
+
+    $first = $service->generateForPeriod($period, limit: 2);
+
+    expect($first['generated'])->toBe(2)
+        ->and($first['attempted'])->toHaveCount(2)
+        ->and($first['remaining'])->toBe(3);
+
+    $second = $service->generateForPeriod($period, limit: 2, exclude: $first['attempted']);
+
+    expect($second['generated'])->toBe(2)
+        ->and($second['remaining'])->toBe(1)
+        ->and(array_intersect($first['attempted'], $second['attempted']))->toBe([]);
+
+    $third = $service->generateForPeriod($period, limit: 2, exclude: array_merge($first['attempted'], $second['attempted']));
+
+    expect($third['generated'])->toBe(1)
+        ->and($third['remaining'])->toBe(0)
+        ->and(Payroll::where('payroll_period_id', $period->id)->count())->toBe(5);
+});
+
+it('generateForPeriod por tandas no reintenta a los ya intentados aunque no tengan recibo', function () {
+    $period = makePayPeriod('draft');
+    $withoutSalary = makePayEmployee();
+    $withoutSalary->activeContract->update(['salary' => null]);
+    makePayEmployee();
+    $service = makePayService();
+
+    $first = $service->generateForPeriod($period, limit: 5);
+    $second = $service->generateForPeriod($period, limit: 5, exclude: $first['attempted']);
+
+    expect($first['generated'])->toBe(1)
+        ->and($first['skipped'])->toHaveCount(1)
+        ->and($second['skipped'])->toBe([])
+        ->and($second['generated'])->toBe(0)
+        ->and($second['remaining'])->toBe(0);
+});

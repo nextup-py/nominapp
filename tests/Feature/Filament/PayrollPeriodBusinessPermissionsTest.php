@@ -264,3 +264,38 @@ it('Aprobar Todos aprueba solo los recibos sin alerta de neto y deja el resto en
         ->and($negative->fresh()->status)->toBe('draft')
         ->and($clean->audits()->count())->toBeGreaterThan(0);
 });
+
+it('genera los recibos por tandas desde la pantalla de la planilla y cierra con la planilla en proceso', function () {
+    $period = makePeriodPermPeriod('draft');
+    foreach (range(1, 3) as $_) {
+        makePeriodPermEmployee();
+    }
+
+    $this->actingAs(actingAsPeriodPermUser(['generate_payrolls_period']));
+
+    $component = Livewire::test(ViewPayrollPeriod::class, ['record' => $period->getRouteKey()])
+        ->call('startBatchGeneration')
+        ->assertSet('batchRunning', true)
+        ->assertSet('batchTotal', 3);
+
+    for ($i = 0; $i < 5 && $component->get('batchRunning'); $i++) {
+        $component->call('generateNextBatch');
+    }
+
+    $component->assertSet('batchRunning', false);
+    expect($period->payrolls()->count())->toBe(3)
+        ->and($period->fresh()->status)->toBe('processing');
+});
+
+it('no deja generar por tandas sin el permiso generate_payrolls_period', function () {
+    $period = makePeriodPermPeriod('draft');
+    makePeriodPermEmployee();
+
+    $this->actingAs(actingAsPeriodPermUser([]));
+
+    Livewire::test(ViewPayrollPeriod::class, ['record' => $period->getRouteKey()])
+        ->call('startBatchGeneration')
+        ->assertForbidden();
+
+    expect($period->payrolls()->count())->toBe(0);
+});

@@ -42,6 +42,7 @@ Las planillas definen el rango de fechas de cada liquidación. Todo el proceso d
 Desde la vista de la planilla (clic en la planilla para abrirla):
 
 1. Clic en **Generar Recibos** — procesa a todos los empleados activos cuyo contrato tenga la **misma frecuencia de pago** que la planilla y un salario configurado, y que todavía no tengan recibo en ella
+   La generación se hace **por tandas de 20 empleados** y se ve una barra de avance bajo el título de la planilla: no cerrar la pantalla hasta que termine. Si se corta la conexión o se cierra el navegador, lo ya generado se conserva: volver a pulsar **Generar Recibos** continúa con los empleados que faltan
 2. El sistema calcula automáticamente para cada empleado:
    - Salario base (proporcional si el período es parcial)
    - Percepciones activas en el período

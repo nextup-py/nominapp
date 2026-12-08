@@ -30,10 +30,34 @@ use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 
 class ViewPayrollPeriod extends ViewRecord
 {
     protected static string $resource = PayrollPeriodResource::class;
+
+    /** Empleados que se calculan por tanda: acota el tiempo de cada petición en hostings sin cola de trabajos. */
+    public const BATCH_SIZE = 20;
+
+    /** @var bool Hay una generación por tandas en curso en este navegador. */
+    #[Locked]
+    public bool $batchRunning = false;
+
+    /** @var int Empleados con recibo por generar al iniciar la generación (para la barra de avance). */
+    #[Locked]
+    public int $batchTotal = 0;
+
+    /** @var int Recibos generados hasta ahora en esta corrida. */
+    #[Locked]
+    public int $batchGenerated = 0;
+
+    /** @var list<int> Empleados ya intentados (con o sin recibo): no se reintentan en la misma corrida. */
+    #[Locked]
+    public array $batchTried = [];
+
+    /** @var list<array{name: string, ci: int|string, reason: string}> Empleados omitidos con su motivo. */
+    #[Locked]
+    public array $batchSkipped = [];
 
     /**
      * Carga la planilla con conteos de recibos por estado en una sola query.
@@ -46,6 +70,187 @@ class ViewPayrollPeriod extends ViewRecord
             'payrolls as approved_payrolls_count' => fn ($q) => $q->where('status', 'approved'),
             'payrolls as paid_payrolls_count' => fn ($q) => $q->where('status', 'paid'),
         ])->findOrFail($key);
+    }
+
+    /**
+     * Subtítulo de la página: barra de avance mientras se generan los recibos por tandas.
+     */
+    public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
+    {
+        if (! $this->batchRunning) {
+            return null;
+        }
+
+        $done = count($this->batchTried);
+        $percent = $this->batchTotal > 0 ? min(100, (int) round($done / $this->batchTotal * 100)) : 0;
+        $label = e("Generando recibos: {$done} de {$this->batchTotal}. No cierre esta pantalla hasta que termine.");
+
+        return new HtmlString(
+            '<div style="max-width:32rem;margin-top:.5rem;">'
+            .'<div style="font-size:.875rem;margin-bottom:.25rem;">'.$label.'</div>'
+            .'<div style="height:.5rem;border-radius:9999px;background:rgba(var(--gray-500),.2);overflow:hidden;">'
+            .'<div style="height:100%;width:'.$percent.'%;background:rgb(var(--primary-500));transition:width .3s;"></div>'
+            .'</div></div>'
+        );
+    }
+
+    /**
+     * Empleados que todavía no tienen recibo en la planilla y entran en la generación.
+     */
+    private function pendingEmployeesCount(): int
+    {
+        $existingIds = $this->record->payrolls()->pluck('employee_id');
+
+        return Employee::where('status', 'active')
+            ->whereHas('activeContract', fn ($q) => $q->where('payroll_type', $this->record->frequency)->whereNotNull('salary'))
+            ->when($this->record->company_id, fn ($q) => $q->whereHas('branch', fn ($q) => $q->where('company_id', $this->record->company_id)))
+            ->whereNotIn('id', $existingIds)
+            ->count();
+    }
+
+    /**
+     * Arranca la generación por tandas: deja el estado en cero y pide la primera tanda al navegador.
+     */
+    public function startBatchGeneration(): void
+    {
+        abort_unless(auth()->user()->can('generate_payrolls_period'), 403);
+
+        $this->batchRunning = true;
+        $this->batchTotal = $this->pendingEmployeesCount();
+        $this->batchGenerated = 0;
+        $this->batchTried = [];
+        $this->batchSkipped = [];
+
+        $this->js('$wire.generateNextBatch()');
+    }
+
+    /**
+     * Genera la siguiente tanda de recibos y, si quedan empleados, pide la siguiente al navegador.
+     *
+     * Cada tanda es una petición corta; lo ya generado queda guardado, así que si se corta la conexión
+     * basta con volver a pulsar «Generar Recibos» para continuar donde quedó.
+     */
+    public function generateNextBatch(PayrollService $payrollService): void
+    {
+        abort_unless(auth()->user()->can('generate_payrolls_period'), 403);
+
+        if (! $this->batchRunning) {
+            return;
+        }
+
+        try {
+            $result = $payrollService->generateForPeriod($this->record, limit: self::BATCH_SIZE, exclude: $this->batchTried);
+        } catch (\Throwable $e) {
+            $this->resetBatchState();
+
+            Notification::make()
+                ->danger()
+                ->title('No se pudo continuar la generación')
+                ->body($e instanceof \InvalidArgumentException ? $e->getMessage() : 'Ocurrió un error. Los recibos ya generados se conservan: volver a pulsar «Generar Recibos» para continuar.')
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
+        $this->batchGenerated += $result['generated'];
+        $this->batchTried = array_values(array_unique(array_merge($this->batchTried, $result['attempted'])));
+        $this->batchSkipped = array_merge($this->batchSkipped, $result['skipped']);
+
+        if ($result['remaining'] > 0 && $result['attempted'] !== []) {
+            $this->js('setTimeout(() => $wire.generateNextBatch(), 50)');
+
+            return;
+        }
+
+        $this->finishBatchGeneration();
+    }
+
+    /**
+     * Cierra la corrida: pasa la planilla a «En proceso», avisa el resultado y recarga la pantalla.
+     */
+    private function finishBatchGeneration(): void
+    {
+        $count = $this->batchGenerated;
+        $skipped = $this->batchSkipped;
+        $this->resetBatchState();
+
+        if ($count > 0) {
+            $this->record->update(['status' => 'processing']);
+
+            $reciboLabel = $count === 1 ? '1 recibo generado' : "{$count} recibos generados";
+            $bodyParts = [$this->record->name];
+            if ($this->record->company) {
+                $bodyParts[] = $this->record->company->name;
+            }
+
+            Notification::make()
+                ->success()
+                ->title($reciboLabel)
+                ->body(implode(' · ', $bodyParts))
+                ->send();
+
+            // Alerta si hay contratos por vencer en el período de esta planilla
+            $alertDays = app(GeneralSettings::class)->contract_alert_days;
+            $expiringCount = Contract::expiringSoon($alertDays)
+                ->when($this->record->company_id, fn ($q) => $q->whereHas(
+                    'employee.branch',
+                    fn ($q) => $q->where('company_id', $this->record->company_id)
+                ))
+                ->count();
+
+            if ($expiringCount > 0) {
+                $label = $expiringCount === 1
+                    ? '1 empleado tiene contrato por vencer'
+                    : "{$expiringCount} empleados tienen contrato por vencer";
+
+                Notification::make()
+                    ->warning()
+                    ->title('Contratos por vencer')
+                    ->body("{$label} en los próximos {$alertDays} días.")
+                    ->persistent()
+                    ->actions([
+                        \Filament\Notifications\Actions\Action::make('ver_reporte')
+                            ->label('Ver reporte')
+                            ->url(ContractReport::getUrl())
+                            ->button(),
+                    ])
+                    ->send();
+            }
+        } else {
+            Notification::make()
+                ->warning()
+                ->title('No se generaron recibos')
+                ->body('Todos los empleados activos ya tienen recibo en esta planilla.')
+                ->send();
+        }
+
+        if (! empty($skipped)) {
+            $lines = array_map(
+                fn ($s) => "{$s['name']} (CI: {$s['ci']}) — {$s['reason']}",
+                $skipped
+            );
+            $noun = count($skipped) === 1 ? 'empleado omitido' : 'empleados omitidos';
+
+            Notification::make()
+                ->warning()
+                ->title(count($skipped).' '.$noun)
+                ->body(implode("\n", $lines))
+                ->persistent()
+                ->send();
+        }
+
+        $this->js('window.location.reload()');
+    }
+
+    /** Limpia el estado de la generación por tandas. */
+    private function resetBatchState(): void
+    {
+        $this->batchRunning = false;
+        $this->batchTotal = 0;
+        $this->batchGenerated = 0;
+        $this->batchTried = [];
+        $this->batchSkipped = [];
     }
 
     protected function getHeaderActions(): array
@@ -111,77 +316,8 @@ class ViewPayrollPeriod extends ViewRecord
 
                     return new HtmlString($summary.'<p style="margin-top:.75rem;font-weight:600;">Revisar antes de generar:</p><ul style="list-style:disc;padding-left:1.25rem;text-align:left;">'.$items.'</ul>');
                 })
-                ->action(function (PayrollService $payrollService) {
-                    $result = $payrollService->generateForPeriod($this->record);
-                    $count = $result['generated'];
-                    $skipped = $result['skipped'];
-
-                    if ($count > 0) {
-                        $this->record->update(['status' => 'processing']);
-
-                        $reciboLabel = $count === 1 ? '1 recibo generado' : "{$count} recibos generados";
-                        $bodyParts = [$this->record->name];
-                        if ($this->record->company) {
-                            $bodyParts[] = $this->record->company->name;
-                        }
-
-                        Notification::make()
-                            ->success()
-                            ->title($reciboLabel)
-                            ->body(implode(' · ', $bodyParts))
-                            ->send();
-
-                        // Alerta si hay contratos por vencer en el período de esta planilla
-                        $alertDays = app(GeneralSettings::class)->contract_alert_days;
-                        $expiringCount = Contract::expiringSoon($alertDays)
-                            ->when($this->record->company_id, fn ($q) => $q->whereHas(
-                                'employee.branch',
-                                fn ($q) => $q->where('company_id', $this->record->company_id)
-                            ))
-                            ->count();
-
-                        if ($expiringCount > 0) {
-                            $label = $expiringCount === 1
-                                ? '1 empleado tiene contrato por vencer'
-                                : "{$expiringCount} empleados tienen contrato por vencer";
-
-                            Notification::make()
-                                ->warning()
-                                ->title('Contratos por vencer')
-                                ->body("{$label} en los próximos {$alertDays} días.")
-                                ->persistent()
-                                ->actions([
-                                    \Filament\Notifications\Actions\Action::make('ver_reporte')
-                                        ->label('Ver reporte')
-                                        ->url(ContractReport::getUrl())
-                                        ->button(),
-                                ])
-                                ->send();
-                        }
-                    } else {
-                        Notification::make()
-                            ->warning()
-                            ->title('No se generaron recibos')
-                            ->body('Todos los empleados activos ya tienen recibo en esta planilla.')
-                            ->send();
-                    }
-
-                    if (! empty($skipped)) {
-                        $lines = array_map(
-                            fn ($s) => "{$s['name']} (CI: {$s['ci']}) — {$s['reason']}",
-                            $skipped
-                        );
-                        $noun = count($skipped) === 1 ? 'empleado omitido' : 'empleados omitidos';
-
-                        Notification::make()
-                            ->warning()
-                            ->title(count($skipped).' '.$noun)
-                            ->body(implode("\n", $lines))
-                            ->persistent()
-                            ->send();
-                    }
-
-                    $this->js('window.location.reload()');
+                ->action(function () {
+                    $this->startBatchGeneration();
                 })
                 ->visible(fn () => in_array($this->record->status, ['draft', 'processing']) && auth()->user()->can('generate_payrolls_period')),
 
