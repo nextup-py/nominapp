@@ -11,6 +11,8 @@ use App\Filament\Traits\HasModuleAccess;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\MerchandiseWithdrawal;
+use App\Services\MerchandiseBalanceService;
+use App\Services\MerchandiseWithdrawalBulkService;
 use App\Settings\PayrollSettings;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -25,12 +27,14 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkAction;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -373,7 +377,7 @@ class MerchandiseWithdrawalResource extends Resource
                     ->visible(fn (MerchandiseWithdrawal $record) => $record->isPending() && auth()->user()->can('approve_merchandise_withdrawal'))
                     ->requiresConfirmation()
                     ->modalHeading('Aprobar Retiro')
-                    ->modalDescription(fn (MerchandiseWithdrawal $record) => "Se generarán {$record->installments_count} cuota(s) y se descontarán en las próximas nóminas.")
+                    ->modalDescription(fn (MerchandiseWithdrawal $record) => "Se generarán {$record->installments_count} cuota(s) y se descontarán en las próximas nóminas.".self::existingBalanceNotice($record))
                     ->modalSubmitActionLabel('Sí, aprobar')
                     ->action(function (MerchandiseWithdrawal $record) {
                         $result = $record->approve(Auth::id());
@@ -413,12 +417,74 @@ class MerchandiseWithdrawalResource extends Resource
                     ->openUrlInNewTab(),
             ])
             ->bulkActions([
-                BulkActionGroup::make([]),
+                BulkActionGroup::make([
+                    BulkAction::make('approveBulk')
+                        ->label('Aprobar')
+                        ->icon('heroicon-o-check')
+                        ->color('success')
+                        ->authorize(fn () => auth()->user()->can('approve_merchandise_withdrawal'))
+                        ->requiresConfirmation()
+                        ->modalHeading('Aprobar retiros')
+                        ->modalDescription('Se aprobarán los retiros seleccionados que estén Pendientes y se generarán sus cuotas. Los demás se ignoran; los que no se puedan aprobar se informan con su motivo.')
+                        ->modalSubmitActionLabel('Sí, aprobar seleccionados')
+                        ->action(function (Collection $records) {
+                            $result = MerchandiseWithdrawalBulkService::approve($records, (int) Auth::id());
+
+                            Notification::make()
+                                ->title('Aprobación completada')
+                                ->body(MerchandiseWithdrawalBulkService::summary($result, 'aprobados'))
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
+                                ->persistent()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    BulkAction::make('rejectBulk')
+                        ->label('Rechazar')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->authorize(fn () => auth()->user()->can('reject_merchandise_withdrawal'))
+                        ->requiresConfirmation()
+                        ->modalHeading('Rechazar retiros')
+                        ->modalDescription('Se rechazarán los retiros seleccionados que estén Pendientes. Los demás se ignoran.')
+                        ->modalSubmitActionLabel('Sí, rechazar seleccionados')
+                        ->form([
+                            Textarea::make('reason')
+                                ->label('Motivo del rechazo')
+                                ->rows(3)
+                                ->helperText('Opcional. Se registra en las notas de cada retiro rechazado.'),
+                        ])
+                        ->action(function (Collection $records, array $data) {
+                            $result = MerchandiseWithdrawalBulkService::reject($records, (int) Auth::id(), $data['reason'] ?? null);
+
+                            Notification::make()
+                                ->title('Rechazo completado')
+                                ->body(MerchandiseWithdrawalBulkService::summary($result, 'rechazados'))
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
+                                ->persistent()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ]),
             ])
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading('No hay retiros de mercadería aún')
             ->emptyStateDescription('Comenzá registrando el primer retiro.')
             ->emptyStateIcon('heroicon-o-shopping-bag');
+    }
+
+    /**
+     * Frase para el modal de aprobar con lo que el empleado ya debe por otros retiros aprobados (vacía si no debe nada).
+     */
+    public static function existingBalanceNotice(MerchandiseWithdrawal $record): string
+    {
+        $balance = MerchandiseBalanceService::balanceFor((int) $record->employee_id);
+
+        if ($balance['withdrawals'] === 0) {
+            return '';
+        }
+
+        return " Este empleado ya tiene {$balance['withdrawals']} retiro(s) aprobado(s) con un saldo de Gs. ".number_format($balance['balance'], 0, ',', '.').'.';
     }
 
     /**

@@ -56,6 +56,7 @@ class ReportsIndex extends Page
                 ['page' => AdvanceReport::class, 'description' => 'Adelantos de salario por estado y período.'],
                 ['page' => LoanReport::class, 'description' => 'Préstamos y estado de sus cuotas.'],
                 ['page' => MerchandiseReport::class, 'description' => 'Retiros de mercadería y su saldo.'],
+                ['page' => MerchandiseBalanceReport::class, 'description' => 'Cuánto debe cada empleado por retiros de mercadería y cuándo termina de pagar.'],
             ],
         ];
     }
