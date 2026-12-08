@@ -33,11 +33,13 @@ class ViewMerchandiseWithdrawal extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading('Aprobar Retiro')
                 ->modalDescription(function () {
-                    $days = $this->record->first_installment_days;
-                    $firstDue = now()->addDays($days)->format('d/m/Y');
-                    $count = $this->record->installments_count;
+                    $record = $this->record;
+                    $first = $record->first_due_date
+                        ? $record->first_due_date->copy()->max(now()->startOfDay())
+                        : now()->addDays($record->first_installment_days);
+                    $interval = strtolower(MerchandiseWithdrawal::getIntervalOptions()[$record->installment_interval] ?? '');
 
-                    return "Se generarán {$count} cuota(s). La primera vencerá el {$firstDue} ({$days} días desde hoy).";
+                    return "Se generarán {$record->installments_count} cuota(s). La primera vencerá el {$first->format('d/m/Y')} y las siguientes: {$interval}.";
                 })
                 ->modalSubmitActionLabel('Sí, aprobar')
                 ->action(function () {

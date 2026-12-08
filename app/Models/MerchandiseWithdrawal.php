@@ -40,6 +40,8 @@ class MerchandiseWithdrawal extends Model implements Auditable
         'signed_path',
         'signed_uploaded_by_id',
         'signed_uploaded_at',
+        'first_due_date',
+        'installment_interval',
     ];
 
     protected $fillable = [
@@ -55,6 +57,7 @@ class MerchandiseWithdrawal extends Model implements Auditable
         'installment_amount',
         'first_installment_days',
         'first_due_date',
+        'installment_interval',
         'outstanding_balance',
         'status',
         'notes',
@@ -201,6 +204,51 @@ class MerchandiseWithdrawal extends Model implements Auditable
                 Storage::disk(self::SIGNED_DISK)->delete($record->signed_path);
             }
         });
+    }
+
+    /** Cuotas el mismo día de cada mes (el día 31 pasa al último día de los meses cortos). */
+    public const INTERVAL_MONTHLY = 'monthly';
+
+    /** Una cuota cada 30 días corridos. */
+    public const INTERVAL_THIRTY_DAYS = 'thirty_days';
+
+    /** Una cuota cada 15 días corridos. */
+    public const INTERVAL_BIWEEKLY = 'biweekly';
+
+    /**
+     * Opciones de separación entre cuotas.
+     *
+     * @return array<string, string>
+     */
+    public static function getIntervalOptions(): array
+    {
+        return [
+            self::INTERVAL_MONTHLY => 'Mensual (mismo día de cada mes)',
+            self::INTERVAL_THIRTY_DAYS => 'Cada 30 días',
+            self::INTERVAL_BIWEEKLY => 'Quincenal (cada 15 días)',
+        ];
+    }
+
+    /** Vencimiento de la cuota número `$number` (1 = la primera) según la separación elegida. */
+    public static function dueDateFor(Carbon $first, int $number, string $interval): Carbon
+    {
+        $steps = max($number - 1, 0);
+
+        return match ($interval) {
+            self::INTERVAL_THIRTY_DAYS => $first->copy()->addDays(30 * $steps),
+            self::INTERVAL_BIWEEKLY => $first->copy()->addDays(15 * $steps),
+            default => $first->copy()->addMonthsNoOverflow($steps),
+        };
+    }
+
+    /** Texto del primer vencimiento: la fecha elegida o los días desde la aprobación. */
+    public function firstDueDescription(): string
+    {
+        if ($this->first_due_date) {
+            return $this->first_due_date->format('d/m/Y');
+        }
+
+        return "{$this->first_installment_days} días desde la aprobación";
     }
 
     /** Disco privado donde se guarda el comprobante firmado. */
@@ -536,7 +584,7 @@ class MerchandiseWithdrawal extends Model implements Auditable
 
         $n = (int) $this->installments_count;
         $total = (float) $this->total_amount;
-        $dueDate = $startDate->copy();
+        $interval = $this->installment_interval ?: self::INTERVAL_MONTHLY;
         $paid = 0.0;
 
         for ($i = 1; $i <= $n; $i++) {
@@ -550,11 +598,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
                 'merchandise_withdrawal_id' => $this->id,
                 'installment_number' => $i,
                 'amount' => $amount,
-                'due_date' => $dueDate->copy(),
+                'due_date' => self::dueDateFor($startDate, $i, $interval),
                 'status' => 'pending',
             ]);
-
-            $dueDate->addMonth();
         }
     }
 
@@ -616,6 +662,8 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'signed_path' => 'Comprobante firmado',
             'signed_uploaded_by_id' => 'Comprobante subido por',
             'signed_uploaded_at' => 'Comprobante subido el',
+            'first_due_date' => 'Primer vencimiento',
+            'installment_interval' => 'Separación entre cuotas',
         ];
 
         $html = '<ul class="space-y-0.5 text-sm">';
@@ -644,6 +692,8 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'cancelled_by_id', 'signed_uploaded_by_id' => User::find($value)?->name ?? "ID {$value}",
             'signed_path' => basename((string) $value),
             'signed_uploaded_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'first_due_date' => Carbon::parse($value)->format('d/m/Y'),
+            'installment_interval' => static::getIntervalOptions()[$value] ?? (string) $value,
             'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'cancel_reason' => Str::limit((string) $value, 120),
             default => (string) $value,

@@ -29,6 +29,21 @@ class EditMerchandiseWithdrawal extends EditRecord
         ];
     }
 
+    /**
+     * Con «En X días» no queda fecha exacta guardada.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (($this->data['first_due_mode'] ?? 'days') !== 'date') {
+            $data['first_due_date'] = null;
+        }
+
+        return $data;
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('view', ['record' => $this->getRecord()]);

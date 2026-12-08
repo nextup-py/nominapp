@@ -23,11 +23,12 @@ A diferencia de los préstamos, un empleado puede tener varios retiros activos a
 3. Completar:
    - **Empleado** (solo empleados activos)
    - **Cantidad de Cuotas**
-   - **Días hasta primera cuota** — cuántos días después de la aprobación vence la primera cuota (viene precargado con el valor configurado en Ajustes, pero se puede ajustar por retiro)
+   - **Separación entre cuotas** — **Mensual** (el mismo día de cada mes; el día 31 pasa al último día de los meses cortos), **Cada 30 días** o **Quincenal** (cada 15 días). Viene precargada con el valor de Configuración de nómina.
+   - **Primer vencimiento** — **En X días desde la aprobación** (precargado con el valor configurado) o **En una fecha exacta** (desde hoy y hasta un año). Si la fecha ya pasó al aprobar, la primera cuota vence el día de la aprobación.
    - **Notas** (opcional)
 4. Guardar
 
-> El empleado, la cantidad de cuotas y los días hasta la primera cuota **no se pueden modificar** una vez creado el retiro.
+> El empleado y la cantidad de cuotas **no se pueden modificar** una vez creado el retiro. El primer vencimiento y la separación entre cuotas sí se pueden cambiar mientras el retiro esté **Pendiente**: las cuotas se generan al aprobar, y el cambio queda en el historial. Los retiros importados desde Excel usan separación mensual.
 
 ## Importar retiros desde Excel
 

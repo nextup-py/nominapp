@@ -372,6 +372,13 @@ class ManagePayrollSettings extends SettingsPage
                                     ->required()
                                     ->suffix('días')
                                     ->helperText('Días desde la aprobación hasta el vencimiento de la primera cuota. Default: 30.'),
+
+                                \Filament\Forms\Components\Select::make('merchandise_installment_interval')
+                                    ->label('Separación entre cuotas')
+                                    ->options(\App\Models\MerchandiseWithdrawal::getIntervalOptions())
+                                    ->native(false)
+                                    ->required()
+                                    ->helperText('Valor inicial al crear un retiro; cada retiro puede elegir otro.'),
                             ]),
                     ]),
 
