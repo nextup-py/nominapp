@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Models\Advance;
 use App\Models\Deduction;
 use App\Models\Employee;
-use App\Models\EmployeeDeduction;
 use App\Models\PayrollPeriod;
+use App\Services\Concerns\ConsolidatesDayDeductions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  */
 class AdvanceCalculator
 {
+    use ConsolidatesDayDeductions;
+
     /** @var int|null ID de la deducción ADE001 (Adelanto de Salario), cacheado por instancia. */
     private ?int $advanceDeductionId = null;
 
@@ -56,33 +58,20 @@ class AdvanceCalculator
             ->lockForUpdate()
             ->get();
 
-        foreach ($advances as $advance) {
-            $notes = 'Adelanto de Salario';
+        // Una sola deducción por día: varios adelantos aprobados el mismo día comparten fila (restricción única).
+        foreach ($advances->groupBy(fn ($advance) => $advance->approved_at?->toDateString() ?? now()->toDateString()) as $date => $group) {
+            $notes = $group->count() === 1
+                ? 'Adelanto de Salario'
+                : "Adelanto de Salario - {$group->count()} adelantos";
 
-            // Idempotente: si ya tiene EmployeeDeduction (regeneración de nómina),
-            // actualiza el monto; si no, crea uno nuevo.
-            if ($advance->employee_deduction_id) {
-                $employeeDeduction = EmployeeDeduction::find($advance->employee_deduction_id);
+            $employeeDeduction = $this->syncDayDeduction(
+                $employee->id, $deductionId, $date, (float) $group->sum(fn ($advance) => (float) $advance->amount), $notes
+            );
 
-                if ($employeeDeduction) {
-                    $employeeDeduction->update([
-                        'custom_amount' => (float) $advance->amount,
-                        'notes' => $notes,
-                    ]);
-                } else {
-                    $employeeDeduction = $this->createEmployeeDeduction(
-                        $employee->id, $deductionId, $advance, $notes
-                    );
-                }
-            } else {
-                $employeeDeduction = $this->createEmployeeDeduction(
-                    $employee->id, $deductionId, $advance, $notes
-                );
+            foreach ($group as $advance) {
+                $advance->update(['employee_deduction_id' => $employeeDeduction->id]);
+                $processedAdvances->push($advance);
             }
-
-            $advance->update(['employee_deduction_id' => $employeeDeduction->id]);
-
-            $processedAdvances->push($advance);
         }
 
         return ['advances' => $processedAdvances];
@@ -117,28 +106,6 @@ class AdvanceCalculator
     // =========================================================================
     // HELPERS PRIVADOS
     // =========================================================================
-
-    /**
-     * Crea un EmployeeDeduction puntual para el adelanto.
-     *
-     * start_date y end_date se fijan al inicio del período para que
-     * DeductionCalculator lo recoja en este ciclo específico.
-     */
-    private function createEmployeeDeduction(
-        int $employeeId,
-        int $deductionId,
-        Advance $advance,
-        string $notes,
-    ): EmployeeDeduction {
-        return EmployeeDeduction::create([
-            'employee_id' => $employeeId,
-            'deduction_id' => $deductionId,
-            'start_date' => $advance->approved_at?->toDateString() ?? now()->toDateString(),
-            'end_date' => $advance->approved_at?->toDateString() ?? now()->toDateString(),
-            'custom_amount' => (float) $advance->amount,
-            'notes' => $notes,
-        ]);
-    }
 
     /**
      * Retorna el ID de la deducción ADE001, cacheado para el ciclo de nómina.
