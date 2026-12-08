@@ -16,14 +16,14 @@ class PayrollReceiptMail extends Mailable
      * @param  string  $bodyText  Cuerpo en texto plano.
      * @param  string  $pdf  Contenido binario del PDF.
      * @param  string  $fileName  Nombre del archivo adjunto.
-     * @param  string|null  $bcc  Copia oculta opcional.
+     * @param  string|null  $bccAddress  Copia oculta opcional.
      */
     public function __construct(
         public string $subjectLine,
         public string $bodyText,
         public string $pdf,
         public string $fileName,
-        public ?string $bcc = null,
+        public ?string $bccAddress = null,
     ) {}
 
     /** Asunto y copia oculta. */
@@ -31,7 +31,7 @@ class PayrollReceiptMail extends Mailable
     {
         return new Envelope(
             subject: $this->subjectLine,
-            bcc: filled($this->bcc) ? [new Address($this->bcc)] : [],
+            bcc: filled($this->bccAddress) ? [new Address($this->bccAddress)] : [],
         );
     }
 
