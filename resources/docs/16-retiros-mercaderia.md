@@ -87,6 +87,23 @@ El listado principal tiene pestañas para filtrar rápido por estado (Todos, Pen
 
 El botón **Ver Reporte** abre una pantalla de reporte aparte, con sus propios filtros y exportación, para análisis agregados de los retiros.
 
+### Aprobar y rechazar en bloque
+
+Para resolver varios retiros a la vez, seleccionar las filas del listado (por ejemplo, en la pestaña **Pendientes**) y usar el menú de acciones masivas:
+
+- **Aprobar** — aprueba los retiros seleccionados que estén **Pendientes** y genera sus cuotas. Es lo mismo que aprobar de a uno.
+- **Rechazar** — rechaza los seleccionados que estén **Pendientes**; el motivo es opcional y se guarda en las notas de cada retiro.
+
+Al terminar, un aviso indica cuántos se procesaron, cuántos se omitieron por no estar Pendientes y, de los que no se pudieron aprobar (por ejemplo, un empleado sin contrato activo), el motivo de cada uno. Cada acción masiva solo aparece para quien tiene el permiso correspondiente (**Aprobar** o **Rechazar** retiro de mercadería).
+
+> Un empleado con varias cuotas que vencen el mismo día tiene **una sola deducción por día** en su recibo, con la suma de esas cuotas.
+
+Al aprobar un retiro, el cuadro de confirmación avisa si el empleado **ya tiene otros retiros aprobados** y cuánto suma su saldo.
+
+### Saldo por empleado
+
+**Reportes → Créditos → Saldo de mercadería por empleado** muestra una fila por empleado con retiros aprobados: cantidad de retiros, total retirado, **saldo**, cuotas pendientes, **próximo vencimiento** y **termina de pagar** (vencimiento de la última cuota pendiente). Se ordena por mayor saldo, se puede filtrar por sucursal y se exporta con **Exportar a Excel**. Es solo de consulta y la ven quienes pueden ver los retiros de mercadería.
+
 ## Límites y configuración
 
 Los límites se configuran en **Ajustes → Nómina**, sección **Retiros de Mercadería**:
