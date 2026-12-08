@@ -238,6 +238,10 @@
 
         <x-filament::section :heading="$closed ? '5. Planilla cerrada' : '5. Revisar y cerrar la planilla'"
             :description="$closed ? 'La planilla ya está cerrada. Para modificarla hay que reabrirla desde su pantalla.' : 'Aprobar los recibos, pagar el efectivo y cerrar la planilla.'">
+            @if ($this->regenProgress())
+                <div style="margin-bottom:1rem;">{{ $this->regenProgress() }}</div>
+            @endif
+
             <ul style="margin:0 0 1rem; padding-left:1.25rem;">
                 @foreach ($review['summary'] as $status => $row)
                     <li><strong>{{ $row['count'] }}</strong> {{ $labels[$status] ?? $status }} · neto {{ $money($row['net']) }}</li>
@@ -269,14 +273,84 @@
                             Cerrar planilla
                         </x-filament::button>
                     @endif
+                    @if ($this->regenerableCount() > 0 && $this->can('regenerate_payroll') && $period->status === 'processing')
+                        <x-filament::button icon="heroicon-o-arrow-path" color="warning" wire:click="startRegeneration"
+                            wire:confirm="Se recalcularán los {{ $this->regenerableCount() }} recibos en borrador (percepciones, deducciones, horas extra, ausencias y cuotas). Los aprobados y pagados no se tocan."
+                            wire:loading.attr="disabled" wire:target="startRegeneration,regenerateNext">
+                            Regenerar borradores
+                        </x-filament::button>
+                    @endif
                     <x-filament::button tag="a" color="gray" :href="$this->periodUrl()" icon="heroicon-o-arrow-top-right-on-square">
-                        Abrir la planilla (enviar al banco, regenerar)
+                        Abrir la planilla
                     </x-filament::button>
                 </div>
             @else
                 <x-filament::button tag="a" color="gray" :href="$this->periodUrl()" icon="heroicon-o-arrow-top-right-on-square">Abrir la planilla</x-filament::button>
             @endif
         </x-filament::section>
+
+        @php($bank = $this->bank())
+        @if (! $closed && ($bank['summary']['eligible'] > 0 || $bank['batches']->isNotEmpty()))
+            <x-filament::section heading="Pago por banco" description="Los recibos aprobados por transferencia entran en un lote; el TXT se descarga y se sube al banco.">
+                @if ($bank['summary']['eligible'] > 0)
+                    <p style="margin:0 0 .75rem; font-size:.875rem;">
+                        <strong>{{ $bank['summary']['eligible'] }}</strong> recibo(s) por transferencia sin lote · total {{ $money($bank['summary']['total']) }}.
+                    </p>
+
+                    @if (count($bank['companies']) > 1)
+                        <div style="margin-bottom:.75rem; max-width:20rem;">
+                            <label style="font-size:.875rem;">Empresa del lote</label>
+                            <x-filament::input.wrapper>
+                                <x-filament::input.select wire:model.live="bankCompanyId">
+                                    <option value="">Seleccionar</option>
+                                    @foreach ($bank['companies'] as $id => $name)
+                                        <option value="{{ $id }}">{{ $name }}</option>
+                                    @endforeach
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                        </div>
+                    @endif
+
+                    @if ($bank['missing'] !== [])
+                        <p style="margin:0 0 .5rem; font-size:.875rem;"><strong>{{ count($bank['missing']) }}</strong> empleado(s) sin cuenta bancaria principal activa: no se puede crear el lote hasta cargarla.</p>
+                        <ul style="margin:0 0 .75rem; padding-left:1.25rem; font-size:.875rem;">
+                            @foreach ($bank['missing'] as $row)
+                                <li>{{ $row['name'] }} (CI {{ $row['ci'] }})</li>
+                            @endforeach
+                        </ul>
+                    @endif
+
+                    @if ($this->can('create_disbursement_batch') && $bank['missing'] === [])
+                        <div style="display:flex; gap:.75rem; align-items:end; flex-wrap:wrap;">
+                            <div>
+                                <label style="font-size:.875rem;">Fecha de acreditación</label>
+                                <x-filament::input.wrapper>
+                                    <x-filament::input type="date" wire:model="bankDate" min="{{ today()->toDateString() }}" />
+                                </x-filament::input.wrapper>
+                            </div>
+                            <x-filament::button icon="heroicon-o-building-library" wire:click="createBankBatch" wire:loading.attr="disabled" wire:target="createBankBatch"
+                                wire:confirm="Se creará el lote con los recibos aprobados por transferencia sin lote.">
+                                Crear lote
+                            </x-filament::button>
+                        </div>
+                    @endif
+                @endif
+
+                @if ($bank['batches']->isNotEmpty())
+                    <ul style="margin:1rem 0 0; padding-left:1.25rem; font-size:.875rem;">
+                        @foreach ($bank['batches'] as $batch)
+                            <li wire:key="batch-{{ $batch->id }}">
+                                Lote #{{ $batch->id }} · {{ $batch->company?->name }} · {{ $batch->payrolls_count }} recibo(s) · {{ \App\Models\DisbursementBatch::getStatusLabel($batch->status) }}
+                                · <a href="{{ $this->batchUrl($batch->id) }}" style="text-decoration:underline;">Abrir lote</a>
+                                @if ($batch->isPending())
+                                    · <a href="{{ route('disbursement-batches.txt', $batch) }}" style="text-decoration:underline;">Descargar TXT</a>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-filament::section>
+        @endif
 
         @if ($review['low_net'] !== [])
             <x-filament::section heading="Netos bajos o negativos" description="Quedan en borrador: «Aprobar todos» no los aprueba. Revisar cada recibo y aprobarlo a mano.">

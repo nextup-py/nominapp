@@ -28,6 +28,16 @@ class PayrollPeriodWorkflow
     }
 
     /**
+     * Ids de los recibos en borrador, los únicos que se pueden regenerar (los aprobados o pagados no se tocan).
+     *
+     * @return list<int>
+     */
+    public function regenerableIds(PayrollPeriod $period): array
+    {
+        return $period->payrolls()->where('status', 'draft')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
      * Aprueba los recibos en borrador uno por uno (queda auditoría), salvo los de neto bajo o negativo.
      *
      * @return array{approved: int, left: int} Aprobados y borradores que quedan para revisar.
