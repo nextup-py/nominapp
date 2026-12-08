@@ -33,6 +33,12 @@
         </x-filament::section>
     @endif
 
+    @if ($step !== 'period' && ($notice = $this->unfinishedNotice()))
+        <x-filament::section>
+            <p style="margin:0; color: rgb(var(--warning-600)); font-weight:600;">{{ $notice }}</p>
+        </x-filament::section>
+    @endif
+
     {{-- Paso 1: período --}}
     @if ($step === 'period')
         <x-filament::section heading="1. Elegir el período" description="Si la planilla de ese período ya existe se retoma; si no, se crea en Borrador.">
@@ -46,11 +52,61 @@
                 </div>
             </form>
         </x-filament::section>
+
+        @php($openPeriods = $this->openPeriods())
+        @if ($openPeriods->isNotEmpty())
+            <x-filament::section heading="Planillas en curso" description="Planillas en Borrador o En Proceso: se retoman en el paso que les corresponde.">
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:.8125rem;">
+                        <thead>
+                            <tr style="text-align:left; border-bottom:1px solid rgba(128,128,128,.35);">
+                                <th style="padding:.4rem;">Planilla</th>
+                                <th style="padding:.4rem;">Empresa</th>
+                                <th style="padding:.4rem;">Período</th>
+                                <th style="padding:.4rem;">Estado</th>
+                                <th style="padding:.4rem; text-align:right;">Recibos</th>
+                                <th style="padding:.4rem;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($openPeriods as $open)
+                                <tr style="border-bottom:1px solid rgba(128,128,128,.15);" wire:key="open-period-{{ $open->id }}">
+                                    <td style="padding:.4rem;">{{ $open->name }}</td>
+                                    <td style="padding:.4rem;">{{ $open->company?->name }}</td>
+                                    <td style="padding:.4rem;">{{ $open->start_date->format('d/m/Y') }} al {{ $open->end_date->format('d/m/Y') }}</td>
+                                    <td style="padding:.4rem;">{{ \App\Models\PayrollPeriod::statusOptions()[$open->status] ?? $open->status }}</td>
+                                    <td style="padding:.4rem; text-align:right;">{{ $open->payrolls_count }}</td>
+                                    <td style="padding:.4rem; text-align:right;">
+                                        <x-filament::button size="xs" wire:click="openPeriod({{ $open->id }})">Continuar</x-filament::button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-filament::section>
+        @endif
     @endif
 
     {{-- Paso 2: verificar --}}
     @if ($step === 'verify' && $period)
         <x-filament::section heading="2. Verificar antes de generar" description="Lo que figura como «resolver antes» cambia lo que se paga o se descuenta. Ningún aviso bloquea la generación.">
+            @if (! empty($coverage))
+                <p style="margin:0 0 1rem; font-size:.875rem;">
+                    <strong>{{ $coverage['included'] }}</strong> empleados entran en esta nómina.
+                    @php($left = array_filter(['sin contrato vigente' => $coverage['no_contract'], 'con contrato de otra frecuencia de pago' => $coverage['other_frequency'], 'con contrato sin salario' => $coverage['no_salary']]))
+                    @if ($left !== [])
+                        Quedan afuera:
+                        @foreach ($left as $label => $total)
+                            <strong>{{ $total }}</strong> {{ $label }}{{ $loop->last ? '.' : ',' }}
+                        @endforeach
+                        @if (\App\Filament\Resources\EmployeeResource::canViewAny())
+                            <a href="{{ \App\Filament\Resources\EmployeeResource::getUrl('index') }}" target="_blank" style="color:rgb(var(--primary-600));">Ver empleados</a>
+                        @endif
+                    @endif
+                </p>
+            @endif
+
             @php($groups = [
                 ['key' => 'resolve', 'title' => 'Resolver antes de generar', 'color' => 'warning'],
                 ['key' => 'info', 'title' => 'Informativos', 'color' => 'gray'],
@@ -87,6 +143,9 @@
 
             <div style="display:flex; gap:.75rem; margin-top:1rem; flex-wrap:wrap;">
                 <x-filament::button color="gray" icon="heroicon-o-arrow-path" wire:click="loadVerification">Actualizar verificación</x-filament::button>
+                @if (! empty($warnings['resolve']) || ! empty($warnings['info']))
+                    <x-filament::button color="gray" tag="a" :href="$this->verificationExportUrl()" icon="heroicon-o-arrow-down-tray">Descargar avisos en Excel</x-filament::button>
+                @endif
                 <x-filament::button icon="heroicon-o-arrow-right" wire:click="goTo('simulate')" :disabled="$this->mustAcknowledge()">Continuar a la simulación</x-filament::button>
             </div>
         </x-filament::section>
@@ -105,6 +164,23 @@
 
         @if ($result)
             @include('filament.pages.partials.payroll-simulation-result', ['showWarnings' => false])
+
+            @if ($comparison)
+                @php($money = fn ($v) => 'Gs. '.number_format((float) $v, 0, ',', '.'))
+                <x-filament::section :heading="'Comparación con '.$comparison['name']" description="Última planilla cerrada anterior de la misma empresa y frecuencia.">
+                    <ul style="margin:0; padding-left:1.25rem;">
+                        <li>Empleados: <strong>{{ $comparison['prev_employees'] }}</strong> antes, <strong>{{ $comparison['employees'] }}</strong> ahora.</li>
+                        <li>
+                            Neto total: <strong>{{ $money($comparison['prev_net']) }}</strong> antes, <strong>{{ $money($comparison['net']) }}</strong> ahora
+                            @if ($comparison['percent'] !== null)
+                                ({{ $comparison['percent'] > 0 ? '+' : '' }}{{ number_format($comparison['percent'], 1, ',', '.') }}%).
+                            @endif
+                        </li>
+                    </ul>
+                </x-filament::section>
+            @else
+                <p style="margin:0; font-size:.8125rem; opacity:.8;">No hay una planilla cerrada anterior de esta empresa y frecuencia para comparar.</p>
+            @endif
 
             <div style="display:flex; gap:.75rem; flex-wrap:wrap;">
                 <x-filament::button color="gray" wire:click="goTo('verify')">Volver a la verificación</x-filament::button>

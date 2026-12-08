@@ -7,9 +7,11 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Contracts\Auditable;
+use OwenIt\Auditing\Events\AuditCustom;
 
 class PayrollPeriod extends Model implements Auditable
 {
@@ -152,6 +154,25 @@ class PayrollPeriod extends Model implements Auditable
     }
 
     /**
+     * Deja en el historial que se siguió adelante con avisos de «resolver antes» sin resolver (generador de salarios).
+     *
+     * @param  list<string>  $warnings  Los avisos con su cantidad, tal como se mostraron.
+     */
+    public function recordWarningsAcknowledged(array $warnings): void
+    {
+        $this->auditEvent = 'updated';
+        $this->isCustomEvent = true;
+        $this->auditCustomOld = [];
+        $this->auditCustomNew = ['warnings_acknowledged' => implode('; ', $warnings)];
+
+        Event::dispatch(new AuditCustom($this));
+
+        $this->isCustomEvent = false;
+        $this->auditCustomOld = null;
+        $this->auditCustomNew = null;
+    }
+
+    /**
      * Renderiza los valores de un registro de auditoría como HTML legible para el RelationManager.
      *
      * @param  string  $column  'old_values' o 'new_values'
@@ -167,6 +188,7 @@ class PayrollPeriod extends Model implements Auditable
         $fieldLabels = [
             'status' => 'Estado',
             'closed_at' => 'Fecha de cierre',
+            'warnings_acknowledged' => 'Se siguió con avisos sin resolver',
         ];
 
         $html = '<ul class="space-y-0.5 text-sm">';

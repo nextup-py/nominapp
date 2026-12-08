@@ -21,6 +21,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -337,4 +338,179 @@ it('con recibos ya generados no se puede volver a verificar ni simular', functio
         ->call('goTo', 'simulate')
         ->assertSet('step', 'generate')
         ->assertSeeText('solo se hacen antes de generar');
+});
+
+// ─── Planillas en curso ──────────────────────────────────────────────────────
+
+it('lista solo las planillas en Borrador o En Proceso y retoma la elegida', function () {
+    $company = genCompany();
+    $draft = genPeriod($company);
+    $processing = PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'Abril 2026', 'start_date' => '2026-04-01', 'end_date' => '2026-04-30',
+        'frequency' => 'monthly', 'status' => 'processing',
+    ]);
+    PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'Febrero 2026', 'start_date' => '2026-02-01', 'end_date' => '2026-02-28',
+        'frequency' => 'monthly', 'status' => 'closed',
+    ]);
+    genAdmin();
+
+    expect(app(PayrollGeneratorService::class)->openPeriods()->pluck('id')->all())->toBe([$processing->id, $draft->id]);
+
+    Livewire::test(PayrollGenerator::class)
+        ->assertSee('Planillas en curso')
+        ->assertDontSee('Febrero 2026')
+        ->call('openPeriod', $draft->id)
+        ->assertSet('periodId', $draft->id)
+        ->assertSet('step', 'verify');
+});
+
+// ─── Quién entra y comparación ───────────────────────────────────────────────
+
+it('cuenta quién entra en la nómina y quién queda afuera', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    $branch = Branch::where('company_id', $company->id)->first();
+
+    expect(app(PayrollGeneratorService::class)->coverage($period))->toBe(['included' => 1, 'no_contract' => 0, 'other_frequency' => 0, 'no_salary' => 0]);
+
+    Employee::create(['first_name' => 'Sin', 'last_name' => 'Contrato', 'ci' => '4999001', 'email' => 'sc@test.com', 'branch_id' => $branch->id, 'status' => 'active']);
+    Employee::query()->where('branch_id', $branch->id)->where('ci', '!=', '4999001')->first()->activeContract->update(['payroll_type' => 'weekly']);
+
+    expect(app(PayrollGeneratorService::class)->coverage($period))->toBe(['included' => 0, 'no_contract' => 1, 'other_frequency' => 1, 'no_salary' => 0]);
+});
+
+it('compara con la última planilla cerrada anterior de la misma empresa y frecuencia', function () {
+    $company = genCompany();
+    $employee = Employee::query()->where('branch_id', Branch::where('company_id', $company->id)->first()->id)->first();
+    $previous = PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'Febrero 2026', 'start_date' => '2026-02-01', 'end_date' => '2026-02-28',
+        'frequency' => 'monthly', 'status' => 'closed',
+    ]);
+    Payroll::create([
+        'employee_id' => $employee->id, 'payroll_period_id' => $previous->id, 'base_salary' => 3_000_000, 'gross_salary' => 3_000_000,
+        'total_deductions' => 270_000, 'total_perceptions' => 0, 'net_salary' => 2_730_000, 'status' => 'paid',
+    ]);
+    $period = genPeriod($company);
+
+    expect(app(PayrollGeneratorService::class)->previousSummary($period))->toBe(['name' => 'Febrero 2026', 'employees' => 1, 'net' => 2_730_000.0]);
+
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])
+        ->test(PayrollGenerator::class)
+        ->call('goTo', 'simulate')
+        ->call('runSimulation')
+        ->assertSee('Comparación con Febrero 2026')
+        ->assertSee('Neto total');
+});
+
+it('avisa cuando no hay una planilla cerrada anterior para comparar', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+
+    expect(app(PayrollGeneratorService::class)->previousSummary($period))->toBeNull();
+
+    Livewire::withQueryParams(['planilla' => $period->id])
+        ->test(PayrollGenerator::class)
+        ->call('goTo', 'simulate')
+        ->call('runSimulation')
+        ->assertSee('No hay una planilla cerrada anterior');
+});
+
+// ─── Período sin terminar ────────────────────────────────────────────────────
+
+it('avisa que la asistencia es parcial solo si el período todavía no terminó', function () {
+    $company = genCompany();
+    $running = PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'En curso', 'start_date' => today()->startOfMonth()->toDateString(),
+        'end_date' => today()->endOfMonth()->toDateString(), 'frequency' => 'monthly', 'status' => 'draft',
+    ]);
+    $finishedStart = today()->subMonths(3)->startOfMonth();
+    $finished = PayrollPeriod::create([
+        'company_id' => $company->id, 'name' => 'Terminada', 'start_date' => $finishedStart->toDateString(),
+        'end_date' => $finishedStart->copy()->endOfMonth()->toDateString(), 'frequency' => 'monthly', 'status' => 'draft',
+    ]);
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $running->id])->test(PayrollGenerator::class)
+        ->assertSee('todavía no existe');
+
+    Livewire::withQueryParams(['planilla' => $finished->id])->test(PayrollGenerator::class)
+        ->assertDontSee('todavía no existe');
+});
+
+// ─── Historial y enlaces ─────────────────────────────────────────────────────
+
+it('deja en el historial que se siguió con avisos, una sola vez por conjunto de avisos', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+    config(['audit.console' => true]);
+
+    $this->partialMock(PayrollPreflightService::class, fn ($mock) => $mock
+        ->shouldReceive('grouped')
+        ->andReturn(['resolve' => [['key' => 'pending_absences', 'label' => 'ausencias del período sin revisar', 'count' => 3]], 'info' => []]));
+
+    Livewire::withQueryParams(['planilla' => $period->id])
+        ->test(PayrollGenerator::class)
+        ->set('acknowledged', true)
+        ->call('goTo', 'simulate')
+        ->call('goTo', 'verify')
+        ->set('acknowledged', true)
+        ->call('goTo', 'simulate');
+
+    $events = $period->audits()->where('event', 'updated')->get();
+
+    expect($events)->toHaveCount(1)
+        ->and($events->first()->new_values['warnings_acknowledged'])->toContain('3 ausencias del período sin revisar');
+});
+
+it('no deja nada en el historial si no había avisos de resolver antes', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+    config(['audit.console' => true]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])
+        ->test(PayrollGenerator::class)
+        ->call('goTo', 'simulate')
+        ->assertSet('step', 'simulate');
+
+    expect($period->audits()->where('event', 'updated')->count())->toBe(0);
+});
+
+it('los enlaces de la verificación llevan las fechas de la planilla', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+
+    $page = Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)->instance();
+
+    expect(urldecode($page->warningUrl('pending_absences')))->toContain('tableFilters[absence_date][absence_from]=2026-03-01')->toContain('tableFilters[absence_date][absence_until]=2026-03-31')
+        ->and(urldecode($page->warningUrl('missing_check_out')))->toContain('tableFilters[missing_check_out][isActive]=1')->toContain('tableFilters[date][from]=2026-03-01')
+        ->and(urldecode($page->warningUrl('pending_mark_failures')))->toContain('tableFilters[occurred_at][from]=2026-03-01')
+        ->and($page->warningUrl('clave_desconocida'))->toBeNull();
+});
+
+it('descarga en Excel los avisos de la verificación', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+    Excel::fake();
+
+    $this->get(route('payroll-generator.verification', $period))->assertOk();
+
+    Excel::assertDownloaded('verificacion_nomina_'.$period->id.'.xlsx');
+});
+
+it('sin permiso para ver planillas no se descarga la verificación', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    $user = User::factory()->create();
+    $user->assignRole(Role::firstOrCreate(['name' => 'RRHH', 'guard_name' => 'web']));
+    $this->actingAs($user);
+
+    $this->get(route('payroll-generator.verification', $period))->assertForbidden();
 });

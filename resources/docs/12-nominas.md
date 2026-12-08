@@ -83,6 +83,16 @@ Para agregar manualmente un empleado que no fue incluido: clic en **Agregar Reci
 3. **Simular:** calcula la nómina con la asistencia de hoy sin guardar nada (ver **Simular la nómina sin guardar**) y permite descargar el Excel.
 4. **Generar** y 5. **Revisar y cerrar:** muestran los recibos por estado y abren la planilla, donde se generan por tandas, se aprueban y se cierra la planilla.
 
+**Otras ayudas del generador**
+
+- **Planillas en curso:** en el paso 1, debajo del formulario, la lista de planillas en Borrador o En Proceso con el botón **Continuar**, que abre cada una en el paso que le corresponde.
+- **Período sin terminar:** si el período incluye el día de hoy o días futuros, un aviso indica que la asistencia de los días que faltan todavía no existe y que los descuentos y las horas saldrían parciales.
+- **Quién entra:** la verificación indica cuántos empleados entran en la nómina y cuántos quedan afuera (sin contrato vigente, con contrato de otra frecuencia de pago o sin salario), con un enlace a **Ver empleados**.
+- **Enlaces ya acotados:** los enlaces **Abrir** de asistencia, ausencias y fallos de marcación llevan las fechas de la planilla ya cargadas en el filtro.
+- **Descargar avisos en Excel:** baja la lista de avisos con su cantidad (grupo, aviso y cantidad) para pasarla a quien deba resolverlos.
+- **Historial:** si se continúa con avisos de «resolver antes» sin resolver, la pestaña **Historial de cambios** de la planilla registra quién siguió, cuándo y con qué avisos (una sola vez por conjunto de avisos).
+- **Comparación con la planilla anterior:** después de simular, se compara el número de empleados y el neto total con la última planilla cerrada anterior de la misma empresa y frecuencia; si no hay ninguna, lo indica.
+
 > Una vez generados los recibos ya no se puede volver a verificar ni simular: esos pasos son previos a la generación. Quien tiene **Ver listado** de Períodos de Nómina abre el generador; crear la planilla exige además poder crear períodos.
 
 ### Simular la nómina sin guardar

@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\PayrollPeriod;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Prepara el período del generador de salarios guiado: arma el rango de fechas según la frecuencia y busca la
@@ -106,5 +108,68 @@ class PayrollGeneratorService
         ]);
 
         return ['period' => $period, 'created' => true];
+    }
+
+    /**
+     * Planillas que todavía se pueden trabajar (Borrador y En Proceso), las más recientes primero.
+     *
+     * @return Collection<int, PayrollPeriod>
+     */
+    public function openPeriods(int $limit = 8): Collection
+    {
+        return PayrollPeriod::query()
+            ->with('company')
+            ->withCount('payrolls')
+            ->whereIn('status', ['draft', 'processing'])
+            ->orderByDesc('start_date')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * Quién entra en la nómina del período y quién queda afuera, entre los empleados activos de la empresa.
+     *
+     * @return array{included: int, no_contract: int, other_frequency: int, no_salary: int}
+     */
+    public function coverage(PayrollPeriod $period): array
+    {
+        $employees = fn () => Employee::query()
+            ->where('status', 'active')
+            ->when($period->company_id, fn ($q) => $q->whereHas('branch', fn ($b) => $b->where('company_id', $period->company_id)));
+
+        return [
+            'included' => $employees()->whereHas('activeContract', fn ($q) => $q->where('payroll_type', $period->frequency)->whereNotNull('salary'))->count(),
+            'no_contract' => $employees()->whereDoesntHave('activeContract')->count(),
+            'other_frequency' => $employees()->whereHas('activeContract', fn ($q) => $q->where('payroll_type', '!=', $period->frequency))->count(),
+            'no_salary' => $employees()->whereHas('activeContract', fn ($q) => $q->where('payroll_type', $period->frequency)->whereNull('salary'))->count(),
+        ];
+    }
+
+    /**
+     * Resumen de la última planilla cerrada anterior de la misma empresa y frecuencia, para comparar la simulación.
+     *
+     * @return array{name: string, employees: int, net: float}|null null si no hay una planilla cerrada anterior
+     */
+    public function previousSummary(PayrollPeriod $period): ?array
+    {
+        $previous = PayrollPeriod::query()
+            ->where('company_id', $period->company_id)
+            ->where('frequency', $period->frequency)
+            ->where('status', 'closed')
+            ->where('end_date', '<', $period->start_date->toDateString())
+            ->orderByDesc('end_date')
+            ->first();
+
+        if (! $previous) {
+            return null;
+        }
+
+        $totals = $previous->payrolls()->selectRaw('COUNT(*) as employees, COALESCE(SUM(net_salary), 0) as net')->first();
+
+        return [
+            'name' => $previous->name,
+            'employees' => (int) $totals->employees,
+            'net' => (float) $totals->net,
+        ];
     }
 }

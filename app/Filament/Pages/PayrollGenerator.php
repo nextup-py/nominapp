@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\AbsenceResource;
+use App\Filament\Resources\AttendanceDayResource;
 use App\Filament\Resources\AttendanceMarkFailureResource;
 use App\Filament\Resources\ContractResource;
 use App\Filament\Resources\DeductionResource;
@@ -26,6 +27,7 @@ use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Url;
 
 /**
@@ -73,6 +75,15 @@ class PayrollGenerator extends Page implements HasForms
     /** @var array<string, mixed>|null Resultado de la última simulación, sin el detalle de ítems. */
     public ?array $result = null;
 
+    /** @var array{included: int, no_contract: int, other_frequency: int, no_salary: int}|array{} Quién entra en la nómina (paso de verificación). */
+    public array $coverage = [];
+
+    /** @var array<string, mixed>|null Comparación de la simulación con la última planilla cerrada anterior. */
+    public ?array $comparison = null;
+
+    /** Huella de los avisos de «resolver antes» ya dejados en el historial, para no repetir el registro. */
+    public string $loggedWarnings = '';
+
     /** Mensaje cuando un paso no se puede completar. */
     public ?string $error = null;
 
@@ -108,15 +119,7 @@ class PayrollGenerator extends Page implements HasForms
         }
 
         if ($period) {
-            $this->form->fill([
-                'company_id' => $period->company_id,
-                'frequency' => $period->frequency,
-                'month_number' => $period->start_date->month,
-                'year' => $period->start_date->year,
-                'half' => $period->start_date->day >= 16 ? 2 : 1,
-                'from' => $period->start_date->toDateString(),
-                'to' => $period->end_date->toDateString(),
-            ]);
+            $this->fillFormFrom($period);
 
             $this->step = self::stepFor(PayrollGeneratorProgress::stage($period));
 
@@ -124,6 +127,20 @@ class PayrollGenerator extends Page implements HasForms
                 $this->loadVerification();
             }
         }
+    }
+
+    /** Deja en el formulario los datos de una planilla existente. */
+    protected function fillFormFrom(PayrollPeriod $period): void
+    {
+        $this->form->fill([
+            'company_id' => $period->company_id,
+            'frequency' => $period->frequency,
+            'month_number' => $period->start_date->month,
+            'year' => $period->start_date->year,
+            'half' => $period->start_date->day >= 16 ? 2 : 1,
+            'from' => $period->start_date->toDateString(),
+            'to' => $period->end_date->toDateString(),
+        ]);
     }
 
     /** Formulario del paso 1: empresa, frecuencia y el período según la frecuencia. */
@@ -240,10 +257,7 @@ class PayrollGenerator extends Page implements HasForms
     /** Paso 1: busca la planilla del período elegido o la crea en Borrador, y pasa a verificar. */
     public function startPeriod(PayrollGeneratorService $generator): void
     {
-        $this->error = null;
-        $this->result = null;
-        $this->acknowledged = false;
-        $this->periodCache = null;
+        $this->resetWork();
         $state = $this->form->getState();
 
         try {
@@ -272,6 +286,60 @@ class PayrollGenerator extends Page implements HasForms
             ->send();
 
         $this->goTo(self::stepFor(PayrollGeneratorProgress::stage($this->period())));
+    }
+
+    /** Limpia lo que depende de la planilla elegida antes de cambiar de planilla. */
+    protected function resetWork(): void
+    {
+        $this->error = null;
+        $this->result = null;
+        $this->comparison = null;
+        $this->coverage = [];
+        $this->acknowledged = false;
+        $this->loggedWarnings = '';
+        $this->periodCache = null;
+    }
+
+    /**
+     * Planillas en Borrador o En Proceso para retomarlas desde el paso 1.
+     *
+     * @return Collection<int, PayrollPeriod>
+     */
+    public function openPeriods(): Collection
+    {
+        return app(PayrollGeneratorService::class)->openPeriods();
+    }
+
+    /** Retoma una planilla de la lista del paso 1 en el paso que le corresponde. */
+    public function openPeriod(int $id): void
+    {
+        $this->resetWork();
+        $period = PayrollPeriod::find($id);
+
+        if (! $period) {
+            $this->error = 'La planilla ya no existe.';
+
+            return;
+        }
+
+        $this->periodId = $period->id;
+        $this->fillFormFrom($period);
+        $this->goTo(self::stepFor(PayrollGeneratorProgress::stage($period)));
+    }
+
+    /** Aviso cuando el período todavía no terminó: la asistencia de los días que faltan no existe. */
+    public function unfinishedNotice(): ?string
+    {
+        $period = $this->period();
+
+        if (! $period || $period->end_date->lt(Carbon::today())) {
+            return null;
+        }
+
+        $today = Carbon::today()->format('d/m/Y');
+
+        return "El período termina el {$period->end_date->format('d/m/Y')} y hoy es {$today}: "
+            .'la asistencia de los días que faltan todavía no existe, así que los descuentos y las horas saldrían parciales.';
     }
 
     /** Cambia de paso respetando el orden: no hay verificación ni simulación una vez generados los recibos. */
@@ -304,11 +372,34 @@ class PayrollGenerator extends Page implements HasForms
         }
 
         $this->error = null;
+
+        if ($step === 'simulate') {
+            $this->recordAcknowledgement($period);
+        }
+
         $this->step = $step;
 
         if ($step === 'verify') {
             $this->loadVerification();
         }
+    }
+
+    /** Deja en el historial de la planilla que se siguió con avisos de «resolver antes» (una vez por conjunto de avisos). */
+    protected function recordAcknowledgement(PayrollPeriod $period): void
+    {
+        if ($this->warnings['resolve'] === []) {
+            return;
+        }
+
+        $summary = array_map(fn (array $warning): string => "{$warning['count']} {$warning['label']}", $this->warnings['resolve']);
+        $signature = md5(implode('|', $summary));
+
+        if ($signature === $this->loggedWarnings) {
+            return;
+        }
+
+        $period->recordWarningsAcknowledged($summary);
+        $this->loggedWarnings = $signature;
     }
 
     /** Vuelve a calcular los avisos del período (por ejemplo, después de resolver asistencia). */
@@ -319,6 +410,8 @@ class PayrollGenerator extends Page implements HasForms
         $this->warnings = $period
             ? app(PayrollPreflightService::class)->grouped($period)
             : ['resolve' => [], 'info' => []];
+
+        $this->coverage = $period ? app(PayrollGeneratorService::class)->coverage($period) : [];
 
         if ($this->warnings['resolve'] === []) {
             $this->acknowledged = false;
@@ -335,6 +428,7 @@ class PayrollGenerator extends Page implements HasForms
     public function runSimulation(PayrollSimulationService $service): void
     {
         $this->result = null;
+        $this->comparison = null;
         $this->error = null;
         $period = $this->period();
 
@@ -359,6 +453,39 @@ class PayrollGenerator extends Page implements HasForms
         }, $simulation['rows']);
 
         $this->result = $simulation;
+        $this->comparison = $this->compareWithPrevious($period, $simulation['totals']);
+    }
+
+    /**
+     * Compara los totales simulados con la última planilla cerrada anterior; null si no hay una.
+     *
+     * @param  array{employees: int, net: float}  $totals
+     * @return array{name: string, prev_employees: int, prev_net: float, employees: int, net: float, percent: float|null}|null
+     */
+    protected function compareWithPrevious(PayrollPeriod $period, array $totals): ?array
+    {
+        $previous = app(PayrollGeneratorService::class)->previousSummary($period);
+
+        if (! $previous) {
+            return null;
+        }
+
+        return [
+            'name' => $previous['name'],
+            'prev_employees' => $previous['employees'],
+            'prev_net' => $previous['net'],
+            'employees' => (int) $totals['employees'],
+            'net' => (float) $totals['net'],
+            'percent' => $previous['net'] > 0 ? round(((float) $totals['net'] - $previous['net']) / $previous['net'] * 100, 1) : null,
+        ];
+    }
+
+    /** URL del Excel con los avisos de la verificación de la planilla. */
+    public function verificationExportUrl(): ?string
+    {
+        $period = $this->period();
+
+        return $period ? route('payroll-generator.verification', $period) : null;
     }
 
     /** URL de la descarga en Excel con los parámetros de la planilla (misma ruta que la simulación suelta). */
@@ -398,13 +525,26 @@ class PayrollGenerator extends Page implements HasForms
             : [];
     }
 
-    /** Pantalla donde se resuelve un aviso de la verificación; null si no hay una o el usuario no puede abrirla. */
+    /**
+     * Pantalla donde se resuelve un aviso de la verificación, ya acotada a las fechas de la planilla cuando el listado
+     * lo permite; null si no hay una o el usuario no puede abrirla.
+     */
     public function warningUrl(string $key): ?string
     {
+        $period = $this->period();
+
+        if (! $period) {
+            return null;
+        }
+
+        $from = $period->start_date->toDateString();
+        $to = $period->end_date->toDateString();
+
         return match (true) {
-            in_array($key, ['missing_check_out', 'pending_overtime', 'pending_tardiness'], true) && AttendanceInbox::canAccess() => AttendanceInbox::getUrl(),
-            $key === 'pending_mark_failures' && AttendanceMarkFailureResource::canViewAny() => AttendanceMarkFailureResource::getUrl('index', ['activeTab' => 'review']),
-            in_array($key, ['pending_absences', 'absences_with_marks', 'long_absence_runs'], true) && AbsenceResource::canViewAny() => AbsenceResource::getUrl('index', ['activeTab' => 'to_review']),
+            $key === 'missing_check_out' && AttendanceDayResource::canViewAny() => AttendanceDayResource::getUrl('index', ['activeTab' => 'all', 'tableFilters' => ['missing_check_out' => ['isActive' => true], 'date' => ['from' => $from, 'to' => $to]]]),
+            in_array($key, ['pending_overtime', 'pending_tardiness'], true) && AttendanceDayResource::canViewAny() => AttendanceDayResource::getUrl('index', ['activeTab' => 'all', 'tableFilters' => ['date' => ['from' => $from, 'to' => $to]]]),
+            $key === 'pending_mark_failures' && AttendanceMarkFailureResource::canViewAny() => AttendanceMarkFailureResource::getUrl('index', ['activeTab' => 'review', 'tableFilters' => ['occurred_at' => ['from' => $from, 'until' => $to]]]),
+            in_array($key, ['pending_absences', 'absences_with_marks', 'long_absence_runs'], true) && AbsenceResource::canViewAny() => AbsenceResource::getUrl('index', ['activeTab' => 'pending', 'tableFilters' => ['absence_date' => ['absence_from' => $from, 'absence_until' => $to]]]),
             in_array($key, ['no_bank_account', 'no_contract', 'no_ips'], true) && EmployeeResource::canViewAny() => EmployeeResource::getUrl('index'),
             $key === 'below_minimum' && ContractResource::canViewAny() => ContractResource::getUrl('index'),
             $key === 'plus_without_ips' && PerceptionResource::canViewAny() => PerceptionResource::getUrl('index'),

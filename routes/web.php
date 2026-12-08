@@ -22,6 +22,7 @@ use App\Http\Controllers\MerchandiseWithdrawalController;
 use App\Http\Controllers\MobileLinkController;
 use App\Http\Controllers\OrgChartController;
 use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\PayrollGeneratorController;
 use App\Http\Controllers\PayrollSimulationController;
 use App\Http\Controllers\SalaryReportController;
 use App\Http\Controllers\ScheduleEmployeeController;
@@ -165,6 +166,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/retiros-mercaderia/{merchandiseWithdrawal}/pdf', [MerchandiseWithdrawalController::class, 'show'])->middleware('can:view,merchandiseWithdrawal')->name('merchandise-withdrawals.pdf');
     Route::get('/adelantos/pdf/masivo', [AdvanceController::class, 'bulkPdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.pdf.bulk');
     Route::get('/adelantos/reporte/pdf', [AdvanceReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.report.pdf');
+    Route::get('/nominas/generador/{period}/verificacion', [PayrollGeneratorController::class, 'verification'])->middleware('can:view,period')->name('payroll-generator.verification');
     Route::get('/nominas/simulacion/excel', [PayrollSimulationController::class, 'excel'])->middleware('can:viewAny,App\\Models\\PayrollPeriod')->name('payroll-simulation.excel');
     Route::get('/nominas/reporte/salarios/pdf', [SalaryReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Payroll')->name('salary-report.pdf');
     Route::get('/asistencia/reporte/asistencias/pdf', [AttendancePdfReportController::class, 'attendance'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.attendance.pdf');
