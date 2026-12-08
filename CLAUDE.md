@@ -97,6 +97,8 @@ Two separate axes that converge in `Contract`:
 
 **Aprobar Todos (dic. 2026):** `ViewPayrollPeriod::approve_all_payrolls` ya no aprueba en bloque con un `update()` masivo: recorre los borradores por modelo (queda auditoría) y **omite los que tienen `lowNetLevel()`** (neto bajo o negativo), que se revisan y aprueban uno por uno; el modal y la notificación cuentan cuántos quedan.
 
+**Planillas que se pisan (dic. 2026):** `PayrollPeriod::findOverlapping($companyId, $frequency, $start, $end, $ignoreId)` devuelve otra planilla de la misma empresa y frecuencia que comparte algún día; la regla de `end_date` de `PayrollPeriodResource` (crear y editar) la usa y falla nombrando la planilla en conflicto. **Solo el formulario**: no hay guarda en el modelo porque la simulación crea períodos dentro de una transacción. Además, cambiar `start_date` ya no vacía `end_date` salvo que quede anterior al inicio.
+
 ### Pipeline de cálculo de nómina (`PayrollService`)
 
 El orden de ejecución de calculadoras dentro de `generateForPeriod()` / `generateForEmployee()` es fijo y tiene dependencias:
