@@ -46,6 +46,8 @@ class MerchandiseWithdrawal extends Model implements Auditable
         'total_amount',
         'installments_count',
         'installment_amount',
+        'first_installment_days',
+        'first_due_date',
         'outstanding_balance',
         'status',
         'notes',
@@ -64,6 +66,7 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'outstanding_balance' => 'decimal:2',
             'approved_at' => 'date',
             'rejected_at' => 'date',
+            'first_due_date' => 'date',
         ];
     }
 
@@ -305,7 +308,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
         }
 
         $installmentAmount = round((float) $this->total_amount / $this->installments_count, 2);
-        $startDate = now()->addDays($this->first_installment_days);
+        $startDate = $this->first_due_date
+            ? Carbon::parse($this->first_due_date)->max(now()->startOfDay())
+            : now()->addDays($this->first_installment_days);
 
         DB::transaction(function () use ($approvedById, $installmentAmount, $startDate) {
             $this->update([

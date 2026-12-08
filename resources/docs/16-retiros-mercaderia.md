@@ -29,6 +29,23 @@ A diferencia de los préstamos, un empleado puede tener varios retiros activos a
 
 > El empleado, la cantidad de cuotas y los días hasta la primera cuota **no se pueden modificar** una vez creado el retiro.
 
+## Importar retiros desde Excel
+
+Para cargar muchos retiros juntos (por ejemplo, los que Macro ya tiene en una planilla): **Créditos → Retiros de Mercadería → Importar desde Excel** (requiere permiso para crear retiros).
+
+1. Clic en **Descargar plantilla** y completarla con **una fila por producto**. Columnas: **Nº de retiro**, **CI**, **Código**, **Producto**, **Precio (Gs.)**, **Cantidad**, **Cuotas**, **Primera cuota (dd/mm/aaaa)** (opcional) y **Notas** (opcional).
+2. Las filas con el mismo **Nº de retiro** y la misma **CI** forman un solo retiro con varios productos. Las cuotas y la fecha de primera cuota deben ser iguales en todas las filas del retiro.
+3. Subir el archivo y clic en **Ver vista previa**. Todavía no se guarda nada: cada retiro aparece con su total, sus productos y, si corresponde, sus errores o avisos.
+4. Clic en **Importar los retiros válidos**. Se crean en estado **Pendiente** y se aprueban después, uno por uno o en bloque desde el listado.
+
+| Resultado en la vista previa | Qué pasa |
+|---|---|
+| Sin observaciones | Se importa. |
+| **Error** (empleado inexistente, inactivo o sin contrato vigente; precio, cantidad o fecha inválidos; cuotas sobre el máximo; total sobre el monto máximo por retiro; primera cuota con fecha pasada) | No se importa; corregir el archivo y subirlo de nuevo. |
+| **Aviso de posible duplicado** (ya hay un retiro pendiente o aprobado del mismo empleado por el mismo total) | No se importa salvo que se tilde **Importar igual**. |
+
+Si se indica **Primera cuota**, el vencimiento de la primera cuota es esa fecha exacta cuando se apruebe el retiro (si para entonces ya pasó, se usa la fecha de aprobación); las demás cuotas siguen mes a mes. Sin fecha rigen los **Días hasta primera cuota** configurados.
+
 ## Agregar productos
 
 Después de crear el retiro, ir a la pestaña de productos para cargar los ítems:

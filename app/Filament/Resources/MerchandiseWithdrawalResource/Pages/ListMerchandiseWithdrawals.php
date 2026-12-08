@@ -27,6 +27,13 @@ class ListMerchandiseWithdrawals extends ListRecords
                 ->color('gray')
                 ->url(MerchandiseReport::getUrl()),
 
+            Action::make('import')
+                ->label('Importar desde Excel')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('gray')
+                ->url(MerchandiseWithdrawalResource::getUrl('import'))
+                ->visible(fn () => MerchandiseWithdrawalResource::canCreate()),
+
             CreateAction::make(),
         ];
     }
