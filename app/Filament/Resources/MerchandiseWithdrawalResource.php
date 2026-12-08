@@ -511,6 +511,7 @@ class MerchandiseWithdrawalResource extends Resource
         return [
             'index' => Pages\ListMerchandiseWithdrawals::route('/'),
             'create' => Pages\CreateMerchandiseWithdrawal::route('/create'),
+            'import' => Pages\ImportMerchandiseWithdrawals::route('/importar'),
             'view' => Pages\ViewMerchandiseWithdrawal::route('/{record}'),
             'edit' => Pages\EditMerchandiseWithdrawal::route('/{record}/edit'),
         ];
