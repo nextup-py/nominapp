@@ -5,6 +5,8 @@ namespace App\Filament\Resources\MerchandiseWithdrawalResource\Pages;
 use App\Filament\Resources\MerchandiseWithdrawalResource;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use App\Models\MerchandiseWithdrawal;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -140,12 +142,55 @@ class ViewMerchandiseWithdrawal extends ViewRecord
                 }),
 
             Action::make('export_pdf')
-                ->label('Descargar PDF')
+                ->label(fn () => $this->record->isPending() ? 'Imprimir vale' : 'Descargar PDF')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('gray')
-                ->visible(fn () => $this->record->isApproved() || $this->record->isPaid())
+                ->visible(fn () => $this->record->isPending() || $this->record->isApproved() || $this->record->isPaid())
                 ->url(fn () => route('merchandise-withdrawals.pdf', $this->record))
                 ->openUrlInNewTab(),
+
+            Action::make('download_signed')
+                ->label('Ver comprobante firmado')
+                ->icon('heroicon-o-document-check')
+                ->color('gray')
+                ->visible(fn () => $this->record->hasSignedVoucher())
+                ->url(fn () => route('merchandise-withdrawals.signed', $this->record))
+                ->openUrlInNewTab(),
+
+            Action::make('upload_signed')
+                ->label(fn () => $this->record->hasSignedVoucher() ? 'Reemplazar comprobante' : 'Subir comprobante firmado')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color(fn () => $this->record->hasSignedVoucher() ? 'gray' : 'primary')
+                ->visible(fn () => in_array($this->record->status, ['pending', 'approved', 'paid'], true))
+                ->authorize(fn () => auth()->user()->can('update_merchandise_withdrawal'))
+                ->modalHeading(fn () => $this->record->hasSignedVoucher() ? 'Reemplazar comprobante firmado' : 'Subir comprobante firmado')
+                ->modalDescription(fn () => $this->record->hasSignedVoucher()
+                    ? 'El archivo actual se reemplaza; el cambio queda en el historial.'
+                    : 'Adjuntar el vale firmado por el empleado (PDF o foto).')
+                ->modalSubmitActionLabel('Guardar comprobante')
+                ->form([
+                    FileUpload::make('signed')
+                        ->label('Comprobante firmado')
+                        ->disk(MerchandiseWithdrawal::SIGNED_DISK)
+                        ->directory(MerchandiseWithdrawal::SIGNED_DIRECTORY)
+                        ->visibility('private')
+                        ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
+                        ->maxSize(5120)
+                        ->helperText('PDF, JPG o PNG de hasta 5 MB.')
+                        ->required()
+                        ->getUploadedFileNameForStorageUsing(function ($file): string {
+                            return 'comprobante_retiro_'.$this->record->id.'_'.now()->format('Y-m-d_H-i-s').'.'.$file->getClientOriginalExtension();
+                        }),
+                ])
+                ->action(function (array $data) {
+                    abort_unless(auth()->user()->can('update_merchandise_withdrawal'), 403);
+
+                    $this->record->attachSignedVoucher($data['signed'], Auth::id());
+
+                    Notification::make()->success()->title('Comprobante guardado')->send();
+
+                    $this->redirect($this->getUrl(['record' => $this->record]));
+                }),
 
             EditAction::make()
                 ->label('Editar')

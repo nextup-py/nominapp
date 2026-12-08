@@ -30,8 +30,10 @@ use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkAction;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -209,6 +211,27 @@ class MerchandiseWithdrawalResource extends Resource
                     ])
                     ->visible(fn (MerchandiseWithdrawal $record) => $record->isApproved() || $record->isPaid()),
 
+                InfolistSection::make('Comprobante firmado')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('signed_path')
+                                ->label('Estado')
+                                ->state(fn (MerchandiseWithdrawal $record) => $record->hasSignedVoucher() ? 'Adjunto' : 'Sin comprobante firmado')
+                                ->badge()
+                                ->color(fn (MerchandiseWithdrawal $record) => $record->hasSignedVoucher() ? 'success' : 'warning'),
+
+                            TextEntry::make('signed_uploaded_at')
+                                ->label('Subido el')
+                                ->dateTime('d/m/Y H:i')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('signedUploadedBy.name')
+                                ->label('Subido por')
+                                ->placeholder('Sin registro'),
+                        ])->columns(3),
+                    ])
+                    ->visible(fn (MerchandiseWithdrawal $record) => in_array($record->status, ['pending', 'approved', 'paid'], true)),
+
                 InfolistSection::make('Cancelación')
                     ->schema([
                         Group::make([
@@ -320,6 +343,12 @@ class MerchandiseWithdrawalResource extends Resource
                     ->icon(fn (string $state): string => MerchandiseWithdrawal::getStatusIcon($state))
                     ->sortable(),
 
+                IconColumn::make('signed_path')
+                    ->label('Firmado')
+                    ->state(fn (MerchandiseWithdrawal $record) => $record->hasSignedVoucher())
+                    ->boolean()
+                    ->tooltip(fn (MerchandiseWithdrawal $record) => $record->hasSignedVoucher() ? 'Con comprobante firmado' : 'Sin comprobante firmado'),
+
                 TextColumn::make('approved_at')
                     ->label('Aprobado')
                     ->date('d/m/Y')
@@ -334,6 +363,17 @@ class MerchandiseWithdrawalResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                TernaryFilter::make('signed')
+                    ->label('Comprobante firmado')
+                    ->placeholder('Todos')
+                    ->trueLabel('Con comprobante')
+                    ->falseLabel('Sin comprobante')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereNotNull('signed_path'),
+                        false: fn (Builder $query) => $query->whereNull('signed_path'),
+                        blank: fn (Builder $query) => $query,
+                    ),
+
                 SelectFilter::make('status')
                     ->label('Estado')
                     ->options(MerchandiseWithdrawal::getStatusOptions())
