@@ -74,10 +74,10 @@ function genCompany(): Company
     return $company;
 }
 
-function genPeriod(Company $company, string $status = 'draft'): PayrollPeriod
+function genPeriod(Company $company, string $status = 'draft', int $year = 2026): PayrollPeriod
 {
     return PayrollPeriod::create([
-        'company_id' => $company->id, 'name' => 'Marzo 2026', 'start_date' => '2026-03-01', 'end_date' => '2026-03-31',
+        'company_id' => $company->id, 'name' => "Marzo {$year}", 'start_date' => "{$year}-03-01", 'end_date' => "{$year}-03-31",
         'frequency' => 'monthly', 'status' => $status,
     ]);
 }
@@ -217,10 +217,11 @@ it('solo quien ve planillas de nómina abre el generador', function (string $rol
 
 it('el paso 1 crea la planilla y pasa a verificar', function () {
     $company = genCompany();
+    $year = now()->year;
     genAdmin();
 
     Livewire::test(PayrollGenerator::class)
-        ->fillForm(['company_id' => $company->id, 'frequency' => 'monthly', 'month' => '2026-03-10'])
+        ->fillForm(['company_id' => $company->id, 'frequency' => 'monthly', 'month_number' => 3, 'year' => $year])
         ->call('startPeriod')
         ->assertSet('error', null)
         ->assertSet('step', 'verify')
@@ -229,17 +230,18 @@ it('el paso 1 crea la planilla y pasa a verificar', function () {
     $period = PayrollPeriod::first();
     expect($period)->not->toBeNull()
         ->and($period->status)->toBe('draft')
-        ->and($period->start_date->toDateString())->toBe('2026-03-01')
-        ->and($period->end_date->toDateString())->toBe('2026-03-31');
+        ->and($period->start_date->toDateString())->toBe("{$year}-03-01")
+        ->and($period->end_date->toDateString())->toBe("{$year}-03-31");
 });
 
 it('retoma la planilla existente en vez de crear otra', function () {
     $company = genCompany();
-    $period = genPeriod($company);
+    $year = now()->year;
+    $period = genPeriod($company, year: $year);
     genAdmin();
 
     Livewire::test(PayrollGenerator::class)
-        ->fillForm(['company_id' => $company->id, 'frequency' => 'monthly', 'month' => '2026-03-31'])
+        ->fillForm(['company_id' => $company->id, 'frequency' => 'monthly', 'month_number' => 3, 'year' => $year])
         ->call('startPeriod')
         ->assertSet('periodId', $period->id)
         ->assertSet('step', 'verify');

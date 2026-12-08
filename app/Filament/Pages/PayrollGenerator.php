@@ -94,7 +94,8 @@ class PayrollGenerator extends Page implements HasForms
         $this->form->fill([
             'company_id' => $companies->count() === 1 ? $companies->first() : null,
             'frequency' => 'monthly',
-            'month' => $previousMonth->toDateString(),
+            'month_number' => $previousMonth->month,
+            'year' => $previousMonth->year,
             'half' => 1,
             'from' => $previousMonth->toDateString(),
             'to' => $previousMonth->copy()->addDays(6)->toDateString(),
@@ -110,7 +111,8 @@ class PayrollGenerator extends Page implements HasForms
             $this->form->fill([
                 'company_id' => $period->company_id,
                 'frequency' => $period->frequency,
-                'month' => $period->start_date->toDateString(),
+                'month_number' => $period->start_date->month,
+                'year' => $period->start_date->year,
                 'half' => $period->start_date->day >= 16 ? 2 : 1,
                 'from' => $period->start_date->toDateString(),
                 'to' => $period->end_date->toDateString(),
@@ -142,11 +144,16 @@ class PayrollGenerator extends Page implements HasForms
                         ->required()
                         ->live()
                         ->native(false),
-                    DatePicker::make('month')
+                    Select::make('month_number')
                         ->label('Mes')
-                        ->helperText('Elegir cualquier día del mes de la planilla.')
+                        ->options(fn () => self::monthOptions())
                         ->native(false)
-                        ->displayFormat('m/Y')
+                        ->visible(fn (Get $get) => in_array($get('frequency'), ['monthly', 'biweekly'], true))
+                        ->required(fn (Get $get) => in_array($get('frequency'), ['monthly', 'biweekly'], true)),
+                    Select::make('year')
+                        ->label('Año')
+                        ->options(fn () => $this->yearOptions())
+                        ->native(false)
                         ->visible(fn (Get $get) => in_array($get('frequency'), ['monthly', 'biweekly'], true))
                         ->required(fn (Get $get) => in_array($get('frequency'), ['monthly', 'biweekly'], true)),
                     Select::make('half')
@@ -170,6 +177,42 @@ class PayrollGenerator extends Page implements HasForms
                         ->required(fn (Get $get) => $get('frequency') === 'weekly'),
                 ]),
             ]);
+    }
+
+    /**
+     * Meses del año en español para el desplegable (1 = Enero).
+     *
+     * @return array<int, string>
+     */
+    public static function monthOptions(): array
+    {
+        $months = [];
+
+        foreach (range(1, 12) as $number) {
+            $months[$number] = ucfirst(Carbon::create(2000, $number, 1)->locale('es')->isoFormat('MMMM'));
+        }
+
+        return $months;
+    }
+
+    /**
+     * Años del desplegable: el actual y los dos anteriores, más el de la planilla abierta si es más antiguo.
+     *
+     * @return array<int, int>
+     */
+    public function yearOptions(): array
+    {
+        $current = Carbon::today()->year;
+        $years = range($current, $current - 2);
+
+        if ($openYear = $this->period()?->start_date->year) {
+            $years[] = $openYear;
+        }
+
+        $years = array_values(array_unique($years));
+        rsort($years);
+
+        return array_combine($years, $years);
     }
 
     /** Paso que corresponde a una etapa: la planilla cerrada se muestra en «Revisar y cerrar». */
@@ -206,7 +249,7 @@ class PayrollGenerator extends Page implements HasForms
         try {
             [$start, $end] = PayrollGeneratorService::range(
                 $state['frequency'],
-                $state['month'] ?? null,
+                isset($state['month_number'], $state['year']) ? sprintf('%04d-%02d-01', (int) $state['year'], (int) $state['month_number']) : null,
                 isset($state['half']) ? (int) $state['half'] : null,
                 $state['from'] ?? null,
                 $state['to'] ?? null,
