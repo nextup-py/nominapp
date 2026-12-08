@@ -94,7 +94,7 @@ it('agrupa las filas por número de retiro y CI y suma los productos', function 
     $path = merchImpFile([
         [1, $a->ci, 'A1', 'Crema', 85000, 2, 3, '', 'Nota A'],
         [1, $a->ci, 'A2', 'Shampoo', 45000, 1, 3, '', ''],
-        [2, $b->ci, '', 'Perfume', '150.000', 1, 1, '', ''],
+        [2, $b->ci, '', 'Perfume', 150000, 1, 1, '', ''],
     ]);
 
     $groups = app(MerchandiseImportService::class)->preview($path);
@@ -107,6 +107,20 @@ it('agrupa las filas por número de retiro y CI y suma los productos', function 
         ->and($groups[0]['notes'])->toBe('Nota A')
         ->and($groups[1]['total'])->toBe(150000.0)
         ->and(MerchandiseWithdrawal::count())->toBe(0);
+});
+
+it('lee precios escritos con punto de miles o coma decimal', function () {
+    $number = new ReflectionMethod(MerchandiseImportService::class, 'number');
+
+    $service = app(MerchandiseImportService::class);
+
+    expect($number->invoke($service, '150.000'))->toBe(150000.0)
+        ->and($number->invoke($service, '1.250.000'))->toBe(1250000.0)
+        ->and($number->invoke($service, '1.250,50'))->toBe(1250.5)
+        ->and($number->invoke($service, '85000'))->toBe(85000.0)
+        ->and($number->invoke($service, 85000))->toBe(85000.0)
+        ->and($number->invoke($service, 'abc'))->toBeNull()
+        ->and($number->invoke($service, ''))->toBeNull();
 });
 
 it('marca los errores de cada retiro sin frenar a los demás', function () {
