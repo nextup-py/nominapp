@@ -4,10 +4,10 @@ namespace App\Services;
 
 use App\Models\Deduction;
 use App\Models\Employee;
-use App\Models\EmployeeDeduction;
 use App\Models\Loan;
 use App\Models\LoanInstallment;
 use App\Models\PayrollPeriod;
+use App\Services\Concerns\ConsolidatesDayDeductions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  */
 class LoanInstallmentCalculator
 {
+    use ConsolidatesDayDeductions;
+
     /** @var int|null ID de la deducción PRE001 (Cuota de Préstamo), cacheado por instancia. */
     private ?int $loanDeductionId = null;
 
@@ -57,34 +59,20 @@ class LoanInstallmentCalculator
             ->lockForUpdate()
             ->get();
 
-        foreach ($installments as $installment) {
-            $notes = "Préstamo - Cuota {$installment->installment_number}/{$installment->loan->installments_count}";
+        // Una sola deducción por día: varias cuotas con el mismo vencimiento comparten fila (restricción única).
+        foreach ($installments->groupBy(fn ($installment) => $installment->due_date->toDateString()) as $date => $group) {
+            $notes = $group->count() === 1
+                ? "Préstamo - Cuota {$group->first()->installment_number}/{$group->first()->loan->installments_count}"
+                : "Préstamo - {$group->count()} cuotas";
 
-            // Idempotente: si ya tiene EmployeeDeduction del ciclo anterior (regeneración),
-            // actualiza el monto; si no, crea uno nuevo.
-            if ($installment->employee_deduction_id) {
-                $employeeDeduction = EmployeeDeduction::find($installment->employee_deduction_id);
+            $employeeDeduction = $this->syncDayDeduction(
+                $employee->id, $deductionId, $date, (float) $group->sum(fn ($installment) => (float) $installment->amount), $notes
+            );
 
-                if ($employeeDeduction) {
-                    $employeeDeduction->update([
-                        'custom_amount' => (float) $installment->amount,
-                        'notes' => $notes,
-                    ]);
-                } else {
-                    // El registro fue eliminado (payroll previo borrado); crear uno nuevo
-                    $employeeDeduction = $this->createEmployeeDeduction(
-                        $employee->id, $deductionId, $installment, $notes
-                    );
-                }
-            } else {
-                $employeeDeduction = $this->createEmployeeDeduction(
-                    $employee->id, $deductionId, $installment, $notes
-                );
+            foreach ($group as $installment) {
+                $installment->update(['employee_deduction_id' => $employeeDeduction->id]);
+                $processedInstallments->push($installment);
             }
-
-            $installment->update(['employee_deduction_id' => $employeeDeduction->id]);
-
-            $processedInstallments->push($installment);
         }
 
         return ['installments' => $processedInstallments];
@@ -140,26 +128,6 @@ class LoanInstallmentCalculator
     // =========================================================================
     // HELPERS PRIVADOS
     // =========================================================================
-
-    /**
-     * Crea un EmployeeDeduction puntual (start_date = end_date = due_date)
-     * para que DeductionCalculator lo procese en ese período específico.
-     */
-    private function createEmployeeDeduction(
-        int $employeeId,
-        int $deductionId,
-        LoanInstallment $installment,
-        string $notes,
-    ): EmployeeDeduction {
-        return EmployeeDeduction::create([
-            'employee_id' => $employeeId,
-            'deduction_id' => $deductionId,
-            'start_date' => $installment->due_date,
-            'end_date' => $installment->due_date,
-            'custom_amount' => (float) $installment->amount,
-            'notes' => $notes,
-        ]);
-    }
 
     /**
      * Retorna el ID de la deducción PRE001, cacheado para el ciclo de nómina.
