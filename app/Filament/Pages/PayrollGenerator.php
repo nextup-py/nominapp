@@ -22,8 +22,10 @@ use App\Services\PayrollGeneratorProgress;
 use App\Services\PayrollGeneratorService;
 use App\Services\PayrollPeriodWorkflow;
 use App\Services\PayrollPreflightService;
+use App\Services\PayrollReceiptDeliveryService;
 use App\Services\PayrollService;
 use App\Services\PayrollSimulationService;
+use App\Settings\PayrollSettings;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
@@ -66,6 +68,9 @@ class PayrollGenerator extends Page implements HasForms
     protected static ?string $title = 'Generador de salarios';
 
     protected static string $view = 'filament.pages.payroll-generator';
+
+    /** Correos que se envían por tanda: cada uno genera un PDF, así que la tanda es corta. */
+    public const SEND_BATCH_SIZE = 8;
 
     /** @var int|null Planilla con la que se trabaja (también viaja en la URL para retomar). */
     #[Url(as: 'planilla')]
@@ -667,6 +672,11 @@ class PayrollGenerator extends Page implements HasForms
         $workflow->close($period);
         $this->periodCache = null;
 
+        if (app(PayrollSettings::class)->receipt_email_auto && auth()->user()->can('update_payroll') && app(PayrollReceiptDeliveryService::class)->mailAvailable()) {
+            $this->periodCache = null;
+            $this->startReceiptSending();
+        }
+
         Notification::make()
             ->success()
             ->title('Planilla cerrada')
@@ -850,6 +860,121 @@ class PayrollGenerator extends Page implements HasForms
 
         $count = $batch->payrolls()->count();
         Notification::make()->success()->title('Lote creado')->body("{$count} recibo(s) en el lote. Descargar el TXT y subirlo al banco.")->send();
+    }
+
+    /** @var list<int> Recibos pendientes de enviar por correo en esta corrida (se envían por tandas). */
+    #[Locked]
+    public array $sendQueue = [];
+
+    /** Total de recibos a enviar al iniciar la corrida (para la barra de avance). */
+    #[Locked]
+    public int $sendTotal = 0;
+
+    /** @var array{sent: int, failed: int, no_email: int} Resultado acumulado de la corrida de envío. */
+    #[Locked]
+    public array $sendResult = ['sent' => 0, 'failed' => 0, 'no_email' => 0];
+
+    /** Estado de la entrega de recibos: resumen, si hay correo configurado y los empleados con problema. */
+    public function delivery(): array
+    {
+        $period = $this->period();
+
+        if (! $period || $period->status === 'draft') {
+            return ['summary' => ['deliverable' => 0, 'sent' => 0, 'failed' => 0, 'no_email' => 0, 'pending' => 0], 'mail' => false, 'problems' => collect()];
+        }
+
+        $service = app(PayrollReceiptDeliveryService::class);
+
+        return [
+            'summary' => $service->summary($period),
+            'mail' => $service->mailAvailable(),
+            'problems' => $service->deliverable($period)
+                ->whereIn('email_status', [PayrollReceiptDeliveryService::STATUS_FAILED, PayrollReceiptDeliveryService::STATUS_NO_EMAIL])
+                ->with('employee')
+                ->limit(50)
+                ->get(),
+        ];
+    }
+
+    /** Arranca el envío por correo por tandas; con `$resend` también reenvía a quienes ya lo recibieron. */
+    public function startReceiptSending(bool $resend = false): void
+    {
+        abort_unless(auth()->user()->can('update_payroll'), 403);
+        $period = $this->period();
+        abort_unless($period && in_array($period->status, ['processing', 'closed'], true) && $this->sendTotal === 0, 403);
+
+        $service = app(PayrollReceiptDeliveryService::class);
+
+        if (! $service->mailAvailable()) {
+            Notification::make()->warning()->title('El correo no está configurado')->body('Configurarlo en Configuración general → Correo.')->send();
+
+            return;
+        }
+
+        $this->sendQueue = $service->sendableIds($period, $resend);
+        $this->sendTotal = count($this->sendQueue);
+        $this->sendResult = ['sent' => 0, 'failed' => 0, 'no_email' => 0];
+
+        if ($this->sendTotal === 0) {
+            Notification::make()->warning()->title('Sin recibos para enviar')->body('Todos los recibos entregables ya se enviaron.')->send();
+
+            return;
+        }
+
+        $this->js('$wire.sendNextReceipts()');
+    }
+
+    /** Envía la siguiente tanda de correos y pide la siguiente hasta terminar. */
+    public function sendNextReceipts(PayrollReceiptDeliveryService $service): void
+    {
+        abort_unless(auth()->user()->can('update_payroll'), 403);
+        $period = $this->period();
+
+        if (! $period || $this->sendQueue === []) {
+            return;
+        }
+
+        $ids = array_splice($this->sendQueue, 0, self::SEND_BATCH_SIZE);
+
+        foreach ($service->sendBatch($period, $ids) as $key => $count) {
+            $this->sendResult[$key] += $count;
+        }
+
+        if ($this->sendQueue !== []) {
+            $this->js('setTimeout(() => $wire.sendNextReceipts(), 50)');
+
+            return;
+        }
+
+        $result = $this->sendResult;
+        $this->sendTotal = 0;
+        $this->sendResult = ['sent' => 0, 'failed' => 0, 'no_email' => 0];
+
+        $problems = $result['failed'] + $result['no_email'];
+        Notification::make()
+            ->{$problems === 0 ? 'success' : 'warning'}()
+            ->title("{$result['sent']} recibo(s) enviados por correo")
+            ->body($problems === 0 ? null : "{$result['no_email']} sin correo válido y {$result['failed']} con error de envío: quedan listados para revisar.")
+            ->persistent($problems > 0)
+            ->send();
+    }
+
+    /** Barra de avance del envío por correo, o null si no hay una corrida en curso. */
+    public function sendProgress(): ?HtmlString
+    {
+        if ($this->sendTotal === 0) {
+            return null;
+        }
+
+        $done = $this->sendTotal - count($this->sendQueue);
+        $percent = min(100, (int) round($done / $this->sendTotal * 100));
+        $label = e("Enviando recibos: {$done} de {$this->sendTotal}. No cierre esta pantalla hasta que termine.");
+
+        return new HtmlString(
+            '<div style="max-width:32rem;"><div style="font-size:.875rem;margin-bottom:.25rem;">'.$label.'</div>'
+            .'<div style="height:.5rem;border-radius:9999px;background:rgba(var(--gray-500),.2);overflow:hidden;">'
+            .'<div style="height:100%;width:'.$percent.'%;background:rgb(var(--primary-500));transition:width .3s;"></div></div></div>'
+        );
     }
 
     /** Enlace al lote bancario. */

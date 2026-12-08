@@ -3,10 +3,15 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\UsesNavigationLayout;
+use App\Models\Deduction;
+use App\Models\MerchandiseWithdrawal;
+use App\Services\PayrollReceiptDeliveryService;
 use App\Settings\PayrollSettings;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
@@ -159,7 +164,7 @@ class ManagePayrollSettings extends SettingsPage
                                     ->maxLength(20)
                                     ->rules([
                                         fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
-                                            $deduction = \App\Models\Deduction::query()->where('code', $value)->first();
+                                            $deduction = Deduction::query()->where('code', $value)->first();
 
                                             if ($deduction === null) {
                                                 $fail('No existe una deducción con este código en el catálogo.');
@@ -373,13 +378,49 @@ class ManagePayrollSettings extends SettingsPage
                                     ->suffix('días')
                                     ->helperText('Días desde la aprobación hasta el vencimiento de la primera cuota. Default: 30.'),
 
-                                \Filament\Forms\Components\Select::make('merchandise_installment_interval')
+                                Select::make('merchandise_installment_interval')
                                     ->label('Separación entre cuotas')
-                                    ->options(\App\Models\MerchandiseWithdrawal::getIntervalOptions())
+                                    ->options(MerchandiseWithdrawal::getIntervalOptions())
                                     ->native(false)
                                     ->required()
                                     ->helperText('Valor inicial al crear un retiro; cada retiro puede elegir otro.'),
                             ]),
+                    ]),
+
+                Section::make('Entrega de recibos')
+                    ->description('Cómo se envían los recibos por correo desde el generador de salarios. Requiere el correo configurado en Configuración general.')
+                    ->icon('heroicon-o-envelope')
+                    ->schema([
+                        Select::make('receipt_delivery_password_mode')
+                            ->label('Clave del PDF enviado')
+                            ->options(PayrollReceiptDeliveryService::passwordModeOptions())
+                            ->native(false)
+                            ->required()
+                            ->helperText('Solo protege el PDF del correo; el ZIP y el PDF único para imprimir van sin clave.'),
+
+                        TextInput::make('receipt_email_subject')
+                            ->label('Asunto')
+                            ->required()
+                            ->maxLength(150)
+                            ->helperText('Variables: {empleado}, {periodo} y {empresa}.'),
+
+                        Textarea::make('receipt_email_body')
+                            ->label('Texto del correo')
+                            ->required()
+                            ->rows(4)
+                            ->maxLength(2000)
+                            ->helperText('Mismas variables. Si el PDF lleva clave, el correo agrega solo cómo abrirlo.'),
+
+                        TextInput::make('receipt_email_bcc')
+                            ->label('Copia oculta a RR.HH.')
+                            ->email()
+                            ->maxLength(150)
+                            ->placeholder('Sin copia')
+                            ->helperText('Recibe una copia de cada envío, como respaldo.'),
+
+                        Toggle::make('receipt_email_auto')
+                            ->label('Enviar al cerrar la planilla desde el generador')
+                            ->helperText('Apagado: los recibos se envían con el botón del paso final.'),
                     ]),
 
                 Section::make('Neto bajo')
