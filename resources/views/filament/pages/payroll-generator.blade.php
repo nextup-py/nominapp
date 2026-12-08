@@ -352,6 +352,61 @@
             </x-filament::section>
         @endif
 
+        @php($delivery = $this->delivery())
+        @if ($delivery['summary']['deliverable'] > 0)
+            <x-filament::section heading="Entrega de recibos" description="Recibos aprobados en adelante: descargar para imprimir o enviar por correo a cada empleado.">
+                @if ($this->sendProgress())
+                    <div style="margin-bottom:1rem;">{{ $this->sendProgress() }}</div>
+                @endif
+
+                <p style="margin:0 0 .75rem; font-size:.875rem;">
+                    <strong>{{ $delivery['summary']['deliverable'] }}</strong> recibo(s) entregables ·
+                    {{ $delivery['summary']['sent'] }} enviados por correo ·
+                    {{ $delivery['summary']['pending'] }} sin enviar
+                    @if ($delivery['summary']['no_email'] > 0) · {{ $delivery['summary']['no_email'] }} sin correo válido @endif
+                    @if ($delivery['summary']['failed'] > 0) · {{ $delivery['summary']['failed'] }} con error de envío @endif
+                </p>
+
+                <div style="display:flex; gap:.75rem; flex-wrap:wrap;">
+                    <x-filament::button tag="a" color="gray" icon="heroicon-o-archive-box-arrow-down" :href="route('payroll-receipts.zip', $period)">
+                        Descargar ZIP con los PDF
+                    </x-filament::button>
+                    <x-filament::button tag="a" color="gray" icon="heroicon-o-printer" :href="route('payroll-receipts.pdf', $period)" target="_blank">
+                        PDF único para imprimir
+                    </x-filament::button>
+
+                    @if ($this->can('update_payroll'))
+                        @if ($delivery['mail'])
+                            <x-filament::button icon="heroicon-o-envelope" wire:click="startReceiptSending(false)" wire:loading.attr="disabled" wire:target="startReceiptSending,sendNextReceipts"
+                                wire:confirm="Se enviará el recibo por correo a quienes todavía no lo recibieron. Cada empleado recibe su PDF.">
+                                Enviar por correo
+                            </x-filament::button>
+                            @if ($delivery['summary']['sent'] > 0)
+                                <x-filament::button color="gray" icon="heroicon-o-arrow-path" wire:click="startReceiptSending(true)" wire:loading.attr="disabled" wire:target="startReceiptSending,sendNextReceipts"
+                                    wire:confirm="Se volverá a enviar el recibo a TODOS, incluidos quienes ya lo recibieron.">
+                                    Reenviar a todos
+                                </x-filament::button>
+                            @endif
+                        @else
+                            <span style="font-size:.875rem; align-self:center;">El envío por correo requiere configurar el correo en Configuración general.</span>
+                        @endif
+                    @endif
+                </div>
+
+                @if ($delivery['problems']->isNotEmpty())
+                    <ul style="margin:1rem 0 0; padding-left:1.25rem; font-size:.875rem;">
+                        @foreach ($delivery['problems'] as $payroll)
+                            <li wire:key="delivery-{{ $payroll->id }}">
+                                {{ $payroll->employee?->full_name }} (CI {{ $payroll->employee?->ci }}):
+                                {{ $payroll->email_status === 'no_email' ? 'sin correo válido en la ficha' : 'error de envío' }}
+                                @if ($payroll->email_status === 'failed' && $payroll->email_error) · {{ $payroll->email_error }} @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-filament::section>
+        @endif
+
         @if ($review['low_net'] !== [])
             <x-filament::section heading="Netos bajos o negativos" description="Quedan en borrador: «Aprobar todos» no los aprueba. Revisar cada recibo y aprobarlo a mano.">
                 <ul style="margin:0; padding-left:1.25rem;">

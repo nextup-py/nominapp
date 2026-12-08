@@ -105,6 +105,16 @@ class PayrollSettings extends Settings
 
     public string $merchandise_installment_interval = 'monthly'; // Separación por defecto entre cuotas: monthly, thirty_days o biweekly
 
+    public string $receipt_delivery_password_mode = 'ci'; // Clave del PDF enviado por correo: none, ci o ci_birthdate
+
+    public string $receipt_email_subject = 'Recibo de salario - {periodo}';
+
+    public string $receipt_email_body = '';
+
+    public ?string $receipt_email_bcc = null; // Copia oculta de cada envío (respaldo de RR.HH.)
+
+    public bool $receipt_email_auto = false; // Enviar solos los recibos al cerrar la planilla desde el generador
+
     public static function group(): string
     {
         return 'payroll';

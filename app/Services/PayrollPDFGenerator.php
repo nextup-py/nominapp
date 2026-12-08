@@ -31,23 +31,53 @@ class PayrollPDFGenerator
      * Genera el contenido binario del PDF en el modo indicado sin guardarlo en disco.
      *
      * @param  string  $mode  'print' (landscape, 2 copias) | 'employee' (portrait, 1 copia)
+     * @param  string|null  $password  Clave para abrir el PDF (cifrado); null lo deja abierto.
      * @return string Contenido binario del PDF
      */
-    public function generateContent(Payroll $payroll, string $mode = 'print'): string
+    public function generateContent(Payroll $payroll, string $mode = 'print', ?string $password = null): string
     {
-        return $this->buildPdf($payroll, $mode)->output();
+        $pdf = $this->buildPdf($payroll, $mode);
+
+        if (filled($password)) {
+            $pdf->render();
+            $pdf->getDomPDF()->getCanvas()->get_cpdf()->setEncryption($password, Str::random(32), ['print']);
+        }
+
+        return $pdf->output();
     }
 
-    /** Construye la instancia DomPDF para el modo indicado. */
-    private function buildPdf(Payroll $payroll, string $mode): DomPDF
+    /**
+     * Un solo PDF con los recibos indicados, uno por página (o por hoja en el modo de impresión).
+     *
+     * @param  iterable<int, Payroll>  $payrolls  Recibos con `employee` precargado.
+     * @param  string  $mode  'print' (landscape, 2 copias) | 'employee' (portrait, 1 copia)
+     * @return string Contenido binario del PDF
+     */
+    public function generateMergedContent(iterable $payrolls, string $mode = 'print'): string
+    {
+        $receipts = [];
+
+        foreach ($payrolls as $payroll) {
+            $receipts[] = $this->viewData($payroll, $mode);
+        }
+
+        return Pdf::loadView('pdf.payroll-batch', ['receipts' => $receipts, 'mode' => $mode])
+            ->setPaper('A4', $mode === 'print' ? 'landscape' : 'portrait')
+            ->output();
+    }
+
+    /**
+     * Datos que necesita el cuerpo del recibo (recibo, empresa y modo).
+     *
+     * @return array<string, mixed>
+     */
+    private function viewData(Payroll $payroll, string $mode): array
     {
         $company = $payroll->employee->company;
         $logoPath = $company?->logo;
         $companyLogo = $logoPath ? storage_path('app/public/'.$logoPath) : null;
 
-        $orientation = $mode === 'print' ? 'landscape' : 'portrait';
-
-        return Pdf::loadView('pdf.payroll', [
+        return [
             'payroll' => $payroll->load(['employee.activeContract.position.department', 'items']),
             'companyLogo' => $companyLogo && file_exists($companyLogo) ? $companyLogo : null,
             'companyName' => $company?->name ?? '',
@@ -58,6 +88,13 @@ class PayrollPDFGenerator
             'employerNumber' => $company?->employer_number ?? '',
             'city' => $company?->city ?? '',
             'mode' => $mode,
-        ])->setPaper('A4', $orientation);
+        ];
+    }
+
+    /** Construye la instancia DomPDF para el modo indicado. */
+    private function buildPdf(Payroll $payroll, string $mode): DomPDF
+    {
+        return Pdf::loadView('pdf.payroll', $this->viewData($payroll, $mode))
+            ->setPaper('A4', $mode === 'print' ? 'landscape' : 'portrait');
     }
 }

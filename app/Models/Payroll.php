@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -57,6 +58,10 @@ class Payroll extends Model implements Auditable
         'paid_by_id',
         'disbursement_batch_id',
         'bank_rejection_reason',
+        'email_status',
+        'email_sent_at',
+        'email_sent_to',
+        'email_error',
     ];
 
     protected $casts = [
@@ -70,6 +75,7 @@ class Payroll extends Model implements Auditable
         'approved_at' => 'datetime',
         'disbursed_at' => 'datetime',
         'paid_at' => 'datetime',
+        'email_sent_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -230,9 +236,9 @@ class Payroll extends Model implements Auditable
      * Saldos de las deducciones y percepciones con saldo que este recibo descontó o pagó (para el PDF).
      * El saldo es el que queda después de este recibo, sin contar movimientos posteriores.
      *
-     * @return \Illuminate\Support\Collection<int, array{name: string, kind: string, applied: float, total: float, paid: float, balance: float}>
+     * @return Collection<int, array{name: string, kind: string, applied: float, total: float, paid: float, balance: float}>
      */
-    public function balanceLines(): \Illuminate\Support\Collection
+    public function balanceLines(): Collection
     {
         $deductions = EmployeeDeductionApplication::query()
             ->where('payroll_id', $this->id)

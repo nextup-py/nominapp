@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Pages\PayrollGenerator;
+use App\Mail\PayrollReceiptMail;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyBankAccount;
@@ -16,14 +17,18 @@ use App\Models\User;
 use App\Services\PayrollBankBatchService;
 use App\Services\PayrollGeneratorProgress;
 use App\Services\PayrollGeneratorService;
+use App\Services\PayrollPDFGenerator;
 use App\Services\PayrollPreflightService;
+use App\Services\PayrollReceiptDeliveryService;
 use App\Services\PayrollService;
 use App\Settings\GeneralSettings;
+use App\Settings\PayrollSettings;
 use Carbon\Carbon;
 use Database\Seeders\BusinessActionPermissionSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
@@ -797,4 +802,152 @@ it('no regenera desde el generador sin el permiso regenerate_payroll', function 
     Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
         ->call('startRegeneration')
         ->assertForbidden();
+});
+
+// ─── Paso 5: entrega de recibos (ZIP, PDF único y correo) ────────────────────
+
+/** Deja el correo del panel configurado para que se pueda enviar. */
+function genEnableMail(): void
+{
+    $general = app(GeneralSettings::class);
+    $general->mail_enabled = true;
+    $general->mail_host = 'smtp.test';
+    $general->mail_from_address = 'rrhh@test.com';
+    $general->save();
+}
+
+it('descarga el ZIP y el PDF único solo con recibos aprobados en adelante', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'draft');
+    genAdmin();
+
+    $this->get(route('payroll-receipts.zip', $period))->assertStatus(422);
+    $this->get(route('payroll-receipts.pdf', $period))->assertStatus(422);
+
+    genPayroll($period, 'approved');
+
+    $this->get(route('payroll-receipts.zip', $period))->assertOk()->assertHeader('content-type', 'application/zip');
+    $this->get(route('payroll-receipts.pdf', $period))->assertOk()->assertHeader('content-type', 'application/pdf');
+});
+
+it('no descarga los recibos sin permiso para ver planillas', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'approved');
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    $this->get(route('payroll-receipts.zip', $period))->assertForbidden();
+    $this->get(route('payroll-receipts.pdf', $period))->assertForbidden();
+});
+
+it('arma la clave del PDF según el modo', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $payroll = genPayroll($period, 'approved');
+    $payroll->employee->update(['birth_date' => '1990-03-07']);
+    $service = app(PayrollReceiptDeliveryService::class);
+
+    expect($service->passwordFor($payroll->fresh('employee'), 'none'))->toBeNull()
+        ->and($service->passwordFor($payroll->fresh('employee'), 'ci'))->toBe($payroll->employee->ci)
+        ->and($service->passwordFor($payroll->fresh('employee'), 'ci_birthdate'))->toBe($payroll->employee->ci.'07031990');
+
+    $payroll->employee->update(['birth_date' => null]);
+    expect($service->passwordFor($payroll->fresh('employee'), 'ci_birthdate'))->toBe($payroll->employee->ci);
+});
+
+it('cifra el PDF cuando lleva clave', function () {
+    $payroll = genPayroll(genPeriod(genCompany(), 'processing'), 'approved');
+    $generator = app(PayrollPDFGenerator::class);
+
+    expect($generator->generateContent($payroll, 'employee', '1234567'))->toContain('/Encrypt')
+        ->and($generator->generateContent($payroll, 'employee'))->not->toContain('/Encrypt');
+});
+
+it('envía el recibo por correo y deja el resultado en el recibo', function () {
+    Mail::fake();
+    genEnableMail();
+    $period = genPeriod(genCompany(), 'processing');
+    $payroll = genPayroll($period, 'approved');
+    $noMail = genPayroll($period, 'approved');
+    $noMail->employee->update(['email' => null]);
+    $draft = genPayroll($period, 'draft');
+
+    $result = app(PayrollReceiptDeliveryService::class)->sendBatch($period, [$payroll->id, $noMail->id, $draft->id]);
+
+    expect($result)->toBe(['sent' => 1, 'failed' => 0, 'no_email' => 1])
+        ->and($payroll->fresh()->email_status)->toBe('sent')
+        ->and($payroll->fresh()->email_sent_to)->toBe($payroll->employee->email)
+        ->and($payroll->fresh()->email_sent_at)->not->toBeNull()
+        ->and($noMail->fresh()->email_status)->toBe('no_email')
+        ->and($draft->fresh()->email_status)->toBeNull();
+
+    Mail::assertSent(PayrollReceiptMail::class, 1);
+});
+
+it('registra el error cuando el envío falla y no lo vuelve a mandar a quienes ya recibieron', function () {
+    genEnableMail();
+    $period = genPeriod(genCompany(), 'processing');
+    $sent = genPayroll($period, 'approved');
+    $sent->update(['email_status' => 'sent']);
+    $failing = genPayroll($period, 'approved');
+    Mail::shouldReceive('to')->andThrow(new RuntimeException('SMTP caído'));
+    $service = app(PayrollReceiptDeliveryService::class);
+
+    expect($service->sendableIds($period))->toBe([$failing->id])
+        ->and($service->sendableIds($period, true))->toBe([$sent->id, $failing->id]);
+
+    expect($service->send($failing))->toBe('failed')
+        ->and($failing->fresh()->email_status)->toBe('failed')
+        ->and($failing->fresh()->email_error)->toContain('SMTP caído');
+});
+
+it('envía por tandas desde el generador y muestra el resultado', function () {
+    Mail::fake();
+    genEnableMail();
+    $period = genPeriod(genCompany(), 'processing');
+    $a = genPayroll($period, 'approved');
+    $b = genPayroll($period, 'approved');
+    genAdmin();
+
+    $component = Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Entrega de recibos')
+        ->call('startReceiptSending')
+        ->assertSet('sendTotal', 2);
+
+    for ($i = 0; $i < 3 && $component->get('sendQueue') !== []; $i++) {
+        $component->call('sendNextReceipts');
+    }
+
+    expect($a->fresh()->email_status)->toBe('sent')->and($b->fresh()->email_status)->toBe('sent');
+});
+
+it('no envía recibos sin el correo configurado ni sin permiso', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'approved');
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('startReceiptSending')
+        ->assertSet('sendTotal', 0);
+
+    genEnableMail();
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('startReceiptSending')
+        ->assertForbidden();
+});
+
+it('envía solo al cerrar la planilla cuando el ajuste automático está encendido', function () {
+    Mail::fake();
+    genEnableMail();
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'paid');
+    $settings = app(PayrollSettings::class);
+    $settings->receipt_email_auto = true;
+    $settings->save();
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('closePeriod')
+        ->assertSet('sendTotal', 1);
 });
