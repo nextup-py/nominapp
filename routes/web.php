@@ -164,6 +164,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/prestamos/{loan}/pdf', [LoanController::class, 'show'])->middleware('can:view,loan')->name('loans.pdf');
     Route::get('/retiros-mercaderia/reporte/pdf', [MerchandiseReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\MerchandiseWithdrawal')->name('merchandise.report.pdf');
     Route::get('/retiros-mercaderia/{merchandiseWithdrawal}/pdf', [MerchandiseWithdrawalController::class, 'show'])->middleware('can:view,merchandiseWithdrawal')->name('merchandise-withdrawals.pdf');
+    Route::get('/retiros-mercaderia/{merchandiseWithdrawal}/firmado', [MerchandiseWithdrawalController::class, 'signed'])->middleware('can:view,merchandiseWithdrawal')->name('merchandise-withdrawals.signed');
     Route::get('/adelantos/pdf/masivo', [AdvanceController::class, 'bulkPdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.pdf.bulk');
     Route::get('/adelantos/reporte/pdf', [AdvanceReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.report.pdf');
     Route::get('/nominas/generador/{period}/verificacion', [PayrollGeneratorController::class, 'verification'])->middleware('can:view,period')->name('payroll-generator.verification');

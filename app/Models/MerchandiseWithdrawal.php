@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -36,9 +37,15 @@ class MerchandiseWithdrawal extends Model implements Auditable
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
+        'signed_path',
+        'signed_uploaded_by_id',
+        'signed_uploaded_at',
     ];
 
     protected $fillable = [
+        'signed_path',
+        'signed_uploaded_by_id',
+        'signed_uploaded_at',
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
@@ -61,6 +68,7 @@ class MerchandiseWithdrawal extends Model implements Auditable
     {
         return [
             'cancelled_at' => 'datetime',
+            'signed_uploaded_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'installment_amount' => 'decimal:2',
             'outstanding_balance' => 'decimal:2',
@@ -187,6 +195,50 @@ class MerchandiseWithdrawal extends Model implements Auditable
                 throw new \DomainException($blocker);
             }
         });
+
+        static::deleted(function (MerchandiseWithdrawal $record): void {
+            if ($record->signed_path) {
+                Storage::disk(self::SIGNED_DISK)->delete($record->signed_path);
+            }
+        });
+    }
+
+    /** Disco privado donde se guarda el comprobante firmado. */
+    public const SIGNED_DISK = 'local';
+
+    /** Carpeta del comprobante firmado dentro del disco. */
+    public const SIGNED_DIRECTORY = 'merchandise-signed';
+
+    /** Indica si el retiro tiene el comprobante firmado adjunto. */
+    public function hasSignedVoucher(): bool
+    {
+        return filled($this->signed_path);
+    }
+
+    /**
+     * Guarda el comprobante firmado y borra el archivo anterior si lo reemplaza.
+     *
+     * Con la auditoría, `signed_path` registra cada reemplazo y quién lo hizo.
+     */
+    public function attachSignedVoucher(string $path, ?int $userId): void
+    {
+        $previous = $this->signed_path;
+
+        $this->update([
+            'signed_path' => $path,
+            'signed_uploaded_by_id' => $userId,
+            'signed_uploaded_at' => now(),
+        ]);
+
+        if ($previous && $previous !== $path) {
+            Storage::disk(self::SIGNED_DISK)->delete($previous);
+        }
+    }
+
+    /** Usuario que subió el comprobante firmado. */
+    public function signedUploadedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_uploaded_by_id');
     }
 
     /**
@@ -561,6 +613,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'cancelled_by_id' => 'Cancelado por',
             'cancelled_at' => 'Fecha de cancelación',
             'notes' => 'Notas',
+            'signed_path' => 'Comprobante firmado',
+            'signed_uploaded_by_id' => 'Comprobante subido por',
+            'signed_uploaded_at' => 'Comprobante subido el',
         ];
 
         $html = '<ul class="space-y-0.5 text-sm">';
@@ -586,7 +641,9 @@ class MerchandiseWithdrawal extends Model implements Auditable
             'approved_by_id', 'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
             'approved_at', 'rejected_at' => Carbon::parse($value)->format('d/m/Y'),
             'notes' => Str::limit((string) $value, 120),
-            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_by_id', 'signed_uploaded_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'signed_path' => basename((string) $value),
+            'signed_uploaded_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'cancel_reason' => Str::limit((string) $value, 120),
             default => (string) $value,

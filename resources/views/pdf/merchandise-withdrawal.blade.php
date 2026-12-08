@@ -358,6 +358,14 @@
         </div>
     @endif
 
+    {{-- Conformidad del empleado --}}
+    <div class="note-section">
+        <div class="note-title">Conformidad:</div>
+        El empleado declara haber recibido los productos detallados y autoriza el descuento de
+        {{ $withdrawal->installments_count }} cuota(s) de Gs. {{ number_format((float) $withdrawal->installment_amount, 0, ',', '.') }}
+        en su remuneración, por un total de Gs. {{ number_format((float) $withdrawal->total_amount, 0, ',', '.') }}.
+    </div>
+
     {{-- Firmas --}}
     <div class="signature-section">
         <div class="signature-item">

@@ -72,6 +72,7 @@ Después de crear el retiro, ir a la pestaña de productos para cargar los ítem
 **Desde Aprobado:**
 - **Cancelar** — cancela el retiro y anula las cuotas pendientes; **el motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Solo disponible si ninguna cuota fue descontada aún en nómina.
 - **Descargar PDF** — genera el documento del retiro con los productos y el plan de cuotas.
+- **Subir comprobante firmado** — ver «Comprobante firmado».
 
 > El retiro pasa a **Pagado** automáticamente al procesar en nómina la última cuota pendiente.
 
@@ -96,7 +97,20 @@ Desde la vista del retiro aprobado o pagado, el botón **Descargar PDF** genera 
 - Listado detallado de productos (código, nombre, precio, cantidad, subtotal)
 - Resumen del pago (total, cuotas, monto por cuota, saldo pendiente)
 - Plan de cuotas completo con fechas de vencimiento
-- Sección de firmas
+- Declaración de conformidad del empleado y sección de firmas
+
+Un retiro **pendiente** también tiene el botón **Imprimir vale**: genera el mismo documento (sin plan de cuotas, que se arma al aprobar) para que el empleado lo firme.
+
+## Comprobante firmado
+
+El vale firmado en papel se adjunta al retiro, pendiente, aprobado o pagado (no es obligatorio para aprobar):
+
+1. Abrir el retiro y hacer clic en **Subir comprobante firmado**.
+2. Elegir el archivo (PDF, JPG o PNG de hasta 5 MB; sirve una foto del celular) y **Guardar comprobante**.
+
+Con el comprobante cargado aparece **Ver comprobante firmado** y la sección **Comprobante firmado** del detalle muestra quién lo subió y cuándo. **Reemplazar comprobante** sustituye el archivo anterior y el cambio queda en la pestaña Historial. El archivo se guarda en un almacenamiento privado: solo lo abre quien puede ver el retiro.
+
+En el listado, la columna **Firmado** y el filtro **Comprobante firmado** (Con comprobante / Sin comprobante) permiten ubicar los retiros que todavía no tienen el vale. Subir, reemplazar y ver requieren el permiso de editar retiros (subir y reemplazar) o de verlos (ver).
 
 ## Listado y reporte
 
