@@ -15,10 +15,12 @@ use App\Services\MerchandiseBalanceService;
 use App\Services\MerchandiseWithdrawalBulkService;
 use App\Settings\PayrollSettings;
 use Filament\Forms\Components\Section;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
 use Filament\Infolists\Components\Group;
 use Filament\Infolists\Components\Section as InfolistSection;
 use Filament\Infolists\Components\TextEntry;
@@ -103,6 +105,23 @@ class MerchandiseWithdrawalResource extends Resource
                             ->disabled(fn (string $operation) => $operation === 'edit')
                             ->helperText("Máximo {$maxInstallments} cuotas."),
 
+                        Select::make('installment_interval')
+                            ->label('Separación entre cuotas')
+                            ->options(MerchandiseWithdrawal::getIntervalOptions())
+                            ->default($settings->merchandise_installment_interval)
+                            ->native(false)
+                            ->required()
+                            ->helperText('Mensual repite el día de la primera cuota; las otras opciones cuentan días corridos.'),
+
+                        Select::make('first_due_mode')
+                            ->label('Primer vencimiento')
+                            ->options(['days' => 'En X días desde la aprobación', 'date' => 'En una fecha exacta'])
+                            ->default(fn (?MerchandiseWithdrawal $record) => $record?->first_due_date ? 'date' : 'days')
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->live()
+                            ->dehydrated(false),
+
                         TextInput::make('first_installment_days')
                             ->label('Días hasta primera cuota')
                             ->numeric()
@@ -111,8 +130,18 @@ class MerchandiseWithdrawalResource extends Resource
                             ->maxValue(365)
                             ->default($defaultFirstInstallmentDays)
                             ->suffix('días')
-                            ->disabled(fn (string $operation) => $operation === 'edit')
+                            ->visible(fn (Get $get) => $get('first_due_mode') !== 'date')
                             ->helperText('Días desde la aprobación hasta el vencimiento de la primera cuota.'),
+
+                        DatePicker::make('first_due_date')
+                            ->label('Fecha de la primera cuota')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->required()
+                            ->minDate(fn (?MerchandiseWithdrawal $record) => $record?->first_due_date?->isPast() ? $record->first_due_date : today())
+                            ->maxDate(fn () => today()->addYear())
+                            ->visible(fn (Get $get) => $get('first_due_mode') === 'date')
+                            ->helperText('Desde hoy y hasta un año. Si pasa la fecha antes de aprobar, la primera cuota vence el día de la aprobación.'),
 
                         Textarea::make('notes')
                             ->label('Notas')
@@ -173,6 +202,16 @@ class MerchandiseWithdrawalResource extends Resource
                                 ->label('Progreso')
                                 ->formatStateUsing(fn (MerchandiseWithdrawal $record) => $record->progress_description),
                         ])->columns(3),
+
+                        Group::make([
+                            TextEntry::make('installment_interval')
+                                ->label('Separación entre cuotas')
+                                ->formatStateUsing(fn (string $state) => MerchandiseWithdrawal::getIntervalOptions()[$state] ?? $state),
+
+                            TextEntry::make('first_due_date')
+                                ->label('Primer vencimiento')
+                                ->state(fn (MerchandiseWithdrawal $record) => $record->firstDueDescription()),
+                        ])->columns(2),
 
                         Group::make([
                             TextEntry::make('installment_amount')

@@ -103,6 +103,8 @@ class PayrollSettings extends Settings
 
     public int $merchandise_first_installment_days; // Días desde la aprobación hasta el vencimiento de la primera cuota
 
+    public string $merchandise_installment_interval = 'monthly'; // Separación por defecto entre cuotas: monthly, thirty_days o biweekly
+
     public static function group(): string
     {
         return 'payroll';
