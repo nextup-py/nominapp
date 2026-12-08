@@ -95,6 +95,8 @@ Two separate axes that converge in `Contract`:
 
 **Pago de recibos con trazabilidad (dic. 2026):** `payrolls.paid_at`/`paid_by_id` (en `$auditInclude`). **Todo pago pasa por `Payroll::markAsPaid($userId)`** (admite acreditado o aprobado en efectivo; **rechaza con la planilla cerrada**: reabrirla primero) y toda reversión por `Payroll::revertPaid()` (transferencia → acreditado, efectivo → aprobado, limpia `paid_*`); nunca `update(['status' => 'paid'])`. Los siete puntos de entrada (`PayrollResource`, `ViewPayroll`, `PayrollsRelationManager` fila y masiva, `ViewPayrollPeriod::mark_cash_paid`, ahora solo con la planilla En Proceso y por recibo, para que quede auditoría) lo usan. Corregido: `PayrollResource` revertía el efectivo a acreditado.
 
+**Aprobar Todos (dic. 2026):** `ViewPayrollPeriod::approve_all_payrolls` ya no aprueba en bloque con un `update()` masivo: recorre los borradores por modelo (queda auditoría) y **omite los que tienen `lowNetLevel()`** (neto bajo o negativo), que se revisan y aprueban uno por uno; el modal y la notificación cuentan cuántos quedan.
+
 ### Pipeline de cálculo de nómina (`PayrollService`)
 
 El orden de ejecución de calculadoras dentro de `generateForPeriod()` / `generateForEmployee()` es fijo y tiene dependencias:
