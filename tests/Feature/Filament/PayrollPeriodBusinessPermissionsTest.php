@@ -245,3 +245,22 @@ it('el modal de Cerrar Planilla no menciona jornadas sin horario si no hay ningu
 
     expect((string) $description)->not->toContain('sin horario esperado');
 });
+
+it('Aprobar Todos aprueba solo los recibos sin alerta de neto y deja el resto en borrador', function () {
+    config(['audit.console' => true]);
+    $period = makePeriodPermPeriod('processing');
+    $clean = makePeriodPermPayroll($period, 'draft');
+    $negative = makePeriodPermPayroll($period, 'draft');
+    $negative->update(['net_salary' => -50_000]);
+
+    $user = actingAsPeriodPermUser(['approve_payroll']);
+    $this->actingAs($user);
+
+    Livewire::test(ViewPayrollPeriod::class, ['record' => $period->getRouteKey()])
+        ->callAction('approve_all_payrolls');
+
+    expect($clean->fresh()->status)->toBe('approved')
+        ->and($clean->fresh()->approved_by_id)->toBe($user->id)
+        ->and($negative->fresh()->status)->toBe('draft')
+        ->and($clean->audits()->count())->toBeGreaterThan(0);
+});

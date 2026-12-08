@@ -146,7 +146,7 @@ Desde la vista del recibo (la mayoría también como acción de fila en la tabla
 
 Desde la vista de la planilla:
 
-- **Aprobar Todos** — aprueba en un solo paso todos los recibos en estado Borrador.
+- **Aprobar Todos** — aprueba en un solo paso los recibos en Borrador **sin alertas de neto**. Los de neto bajo o negativo quedan en Borrador para revisarlos uno por uno (filtro **Neto bajo** de la lista); el modal indica cuántos son.
 - **Marcar Efectivo como Pagado** — solo disponible con la planilla **En Proceso**: no se registran pagos con la planilla cerrada (hay que reabrirla primero). Marca como Pagados únicamente los recibos **en efectivo** que estén Aprobados. Los recibos por transferencia pasan a Pagado a través de la confirmación del lote bancario (ver **Lotes de Pagos Bancarios**), no desde este botón.
 - **Enviar al Banco** — arma un lote con los recibos aprobados por transferencia para generar el archivo bancario (ver **Lotes de Pagos Bancarios**).
 - **Reporte de Salarios** — abre el reporte de salarios filtrado por esta planilla.

@@ -190,28 +190,48 @@ class ViewPayrollPeriod extends ViewRecord
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->requiresConfirmation()
-                ->modalHeading('Aprobar Todos los Recibos')
-                ->modalSubmitActionLabel('Sí, aprobar todos')
+                ->modalHeading('Aprobar recibos sin alertas')
+                ->modalSubmitActionLabel('Sí, aprobar')
                 ->modalDescription(function () {
-                    $count = $this->record->payrolls()->where('status', 'draft')->count();
-                    $noun = $count === 1 ? '1 recibo en borrador' : "{$count} recibos en borrador";
+                    $drafts = $this->record->payrolls()->where('status', 'draft');
+                    $total = (clone $drafts)->count();
+                    $alerts = (clone $drafts)->lowNet()->count();
+                    $clean = $total - $alerts;
+                    $noun = $clean === 1 ? '1 recibo en borrador' : "{$clean} recibos en borrador";
+                    $text = "Se aprobarán {$noun} sin alertas de la planilla {$this->record->name}.";
 
-                    return "Se aprobarán {$noun} de la planilla {$this->record->name}. ¿Desea continuar?";
+                    if ($alerts > 0) {
+                        $left = $alerts === 1 ? '1 recibo con neto bajo o negativo queda' : "{$alerts} recibos con neto bajo o negativo quedan";
+                        $text .= " {$left} en borrador para revisarlos uno por uno (filtro «Neto bajo»).";
+                    }
+
+                    return $text;
                 })
                 ->action(function () {
-                    $count = $this->record->payrolls()
+                    $count = 0;
+                    $this->record->payrolls()
                         ->where('status', 'draft')
-                        ->update([
-                            'status' => 'approved',
-                            'approved_by_id' => Auth::id(),
-                            'approved_at' => now(),
-                        ]);
+                        ->get()
+                        ->each(function (Payroll $payroll) use (&$count) {
+                            if ($payroll->lowNetLevel() !== null) {
+                                return;
+                            }
 
+                            $payroll->update([
+                                'status' => 'approved',
+                                'approved_by_id' => Auth::id(),
+                                'approved_at' => now(),
+                            ]);
+                            $count++;
+                        });
+
+                    $left = $this->record->payrolls()->where('status', 'draft')->count();
                     $noun = $count === 1 ? '1 recibo aprobado' : "{$count} recibos aprobados";
 
                     Notification::make()
                         ->success()
                         ->title($noun)
+                        ->body($left > 0 ? "Quedan {$left} en borrador con neto bajo o negativo para revisar." : null)
                         ->send();
 
                     $this->js('window.location.reload()');
