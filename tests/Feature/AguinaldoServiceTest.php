@@ -14,10 +14,12 @@ use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
 use App\Models\Position;
 use App\Services\AguinaldoEarningsImportService;
+use App\Services\AguinaldoEarningsService;
 use App\Services\AguinaldoPDFGenerator;
 use App\Services\AguinaldoService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Facades\Excel;
 
 uses(RefreshDatabase::class);
@@ -218,7 +220,7 @@ it('no duplica aguinaldo si el empleado ya tiene uno en el período', function (
     expect(Aguinaldo::count())->toBe(1);
 });
 
-it('solo incluye empleados activos (incluso con contrato suspendido), no inactivos', function () {
+it('incluye activos (incluso con contrato suspendido) y a quien se fue en el año con nómina', function () {
     $company = makeAguCompany();
     $period = makeAguPeriod($company, 2025);
 
@@ -236,8 +238,9 @@ it('solo incluye empleados activos (incluso con contrato suspendido), no inactiv
 
     $count = makeAguService()->generateForPeriod($period);
 
-    expect($count)->toBe(2)
-        ->and(Aguinaldo::count())->toBe(2);
+    // El inactivo con nómina en el año también entra: su proporcional se le debe igual
+    expect($count)->toBe(3)
+        ->and(Aguinaldo::count())->toBe(3);
 });
 
 it('solo procesa nóminas del año del período, no de otros años', function () {
@@ -362,7 +365,7 @@ it('genera el aguinaldo con los meses cargados cuando no hay nómina', function 
     $aguinaldo = Aguinaldo::first();
     expect((float) $aguinaldo->total_earned)->toBe(3_600_000.0)
         ->and((float) $aguinaldo->aguinaldo_amount)->toBe(300_000.0)
-        ->and($aguinaldo->months_worked)->toBe(3)
+        ->and((int) $aguinaldo->months_worked)->toBe(3)
         ->and($aguinaldo->items()->count())->toBe(3);
 });
 
@@ -379,7 +382,7 @@ it('el sistema manda: un mes con nómina no suma además lo cargado', function (
 
     $aguinaldo = Aguinaldo::first();
     expect((float) $aguinaldo->total_earned)->toBe(3_000_000.0)
-        ->and($aguinaldo->months_worked)->toBe(2);
+        ->and((int) $aguinaldo->months_worked)->toBe(2);
 });
 
 it('incluye a quien dejó la empresa en el año si tiene devengado', function () {
