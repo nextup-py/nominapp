@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\RunsPayrollBatches;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\AbsenceResource;
 use App\Filament\Resources\AttendanceDayResource;
@@ -15,6 +16,7 @@ use App\Models\Company;
 use App\Models\PayrollPeriod;
 use App\Services\PayrollGeneratorProgress;
 use App\Services\PayrollGeneratorService;
+use App\Services\PayrollPeriodWorkflow;
 use App\Services\PayrollPreflightService;
 use App\Services\PayrollSimulationService;
 use Carbon\Carbon;
@@ -28,6 +30,7 @@ use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 
 /**
@@ -39,6 +42,8 @@ use Livewire\Attributes\Url;
  */
 class PayrollGenerator extends Page implements HasForms
 {
+    use RunsPayrollBatches;
+
     use InteractsWithForms;
     use UsesNavigationLayout;
 
@@ -551,5 +556,127 @@ class PayrollGenerator extends Page implements HasForms
             str_starts_with($key, 'missing_mandatory_') && DeductionResource::canViewAny() => DeductionResource::getUrl('index'),
             default => null,
         };
+    }
+
+    protected function batchPeriod(): ?PayrollPeriod
+    {
+        return $this->period();
+    }
+
+    /** Al terminar la generación la planilla pasa a «En proceso»: se refresca y se muestra el paso de revisión. */
+    protected function afterBatchFinished(): void
+    {
+        $this->periodCache = null;
+        $this->step = 'review';
+    }
+
+    /** Barra de avance de la generación por tandas. */
+    public function batchProgress(): ?\Illuminate\Support\HtmlString
+    {
+        return $this->batchProgressHtml();
+    }
+
+    /** Qué se muestra en la revisión: resumen por estado, netos bajos y empleados sin recibo. */
+    public function review(): array
+    {
+        $period = $this->period();
+
+        if (! $period) {
+            return ['summary' => [], 'low_net' => [], 'missing' => [], 'cash' => 0, 'drafts' => 0, 'close_blockers' => null];
+        }
+
+        $workflow = app(PayrollPeriodWorkflow::class);
+        $summary = $workflow->statusSummary($period);
+
+        return [
+            'summary' => $summary,
+            'low_net' => $workflow->lowNetPayrolls($period),
+            'missing' => $workflow->missingEmployees($period),
+            'cash' => $workflow->cashApprovedCount($period),
+            'drafts' => $summary['draft']['count'] ?? 0,
+            'close_blockers' => $workflow->closeBlockers($period),
+        ];
+    }
+
+    /** Texto de confirmación de «Aprobar todos». */
+    public function approveDescription(): string
+    {
+        return app(PayrollPeriodWorkflow::class)->approveDescription($this->period());
+    }
+
+    /** Texto de confirmación del cierre. */
+    public function closeDescription(): string
+    {
+        return app(PayrollPeriodWorkflow::class)->closeDescription($this->period());
+    }
+
+    /** Aprueba los borradores sin alertas (mismo permiso que en la planilla). */
+    public function approveAll(): void
+    {
+        abort_unless(auth()->user()->can('approve_payroll'), 403);
+        $period = $this->period();
+        abort_unless($period && $period->status === 'processing', 403);
+
+        ['approved' => $count, 'left' => $left] = app(PayrollPeriodWorkflow::class)->approveDrafts($period, Auth::id());
+
+        Notification::make()
+            ->success()
+            ->title($count === 1 ? '1 recibo aprobado' : "{$count} recibos aprobados")
+            ->body($left > 0 ? "Quedan {$left} en borrador con neto bajo o negativo para revisar." : null)
+            ->send();
+    }
+
+    /** Marca como pagados los recibos aprobados en efectivo. */
+    public function markCashPaid(): void
+    {
+        abort_unless(auth()->user()->can('mark_paid_payroll'), 403);
+        $period = $this->period();
+        abort_unless($period && $period->status === 'processing', 403);
+
+        $updated = app(PayrollPeriodWorkflow::class)->markCashPaid($period, Auth::id());
+
+        Notification::make()
+            ->success()
+            ->title('Recibos marcados como pagados')
+            ->body("{$updated} recibo(s) en efectivo fueron marcados como Pagados.")
+            ->send();
+    }
+
+    /** Cierra la planilla si no quedan borradores ni aprobados sin pagar. */
+    public function closePeriod(): void
+    {
+        abort_unless(auth()->user()->can('close_payroll_period'), 403);
+        $period = $this->period();
+        abort_unless($period && $period->status === 'processing' && $period->payrolls()->exists(), 403);
+
+        $workflow = app(PayrollPeriodWorkflow::class);
+
+        if ($workflow->closeBlocked($period)) {
+            $this->error = 'Todavía hay recibos sin resolver: '.$workflow->closeBlockers($period).'.';
+
+            return;
+        }
+
+        $this->error = null;
+        $workflow->close($period);
+        $this->periodCache = null;
+
+        Notification::make()
+            ->success()
+            ->title('Planilla cerrada')
+            ->body("La planilla {$period->name} ha sido cerrada exitosamente.")
+            ->send();
+    }
+
+    /** Enlace al recibo para revisarlo. */
+    public function payrollUrl(int $id): string
+    {
+        return \App\Filament\Resources\PayrollResource::getUrl('view', ['record' => $id]);
+    }
+
+    /** Permisos de las acciones del paso de revisión (los mismos que en la planilla). */
+    public function can(string $permission): bool
+    {
+        return (bool) auth()->user()?->can($permission);
     }
 }

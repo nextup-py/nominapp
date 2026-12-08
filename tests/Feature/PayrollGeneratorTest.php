@@ -514,3 +514,160 @@ it('sin permiso para ver planillas no se descarga la verificación', function ()
 
     $this->get(route('payroll-generator.verification', $period))->assertForbidden();
 });
+
+// ─── Pasos 4 y 5: generar, aprobar, pagar y cerrar ───────────────────────────
+
+/** Recibo de la planilla para un empleado nuevo de la empresa, en el estado y con el neto indicados. */
+function genPayroll(PayrollPeriod $period, string $status = 'draft', float $net = 3_000_000, string $method = 'cash'): Payroll
+{
+    static $ci = 4900000;
+    $ci++;
+
+    $employee = Employee::create([
+        'first_name' => 'Recibo', 'last_name' => "N{$ci}", 'ci' => (string) $ci, 'email' => "rec{$ci}@test.com",
+        'branch_id' => Branch::where('company_id', $period->company_id)->value('id'), 'status' => 'active',
+    ]);
+
+    return Payroll::create([
+        'employee_id' => $employee->id, 'payroll_period_id' => $period->id, 'status' => $status,
+        'base_salary' => 3_000_000, 'gross_salary' => 3_000_000, 'net_salary' => $net,
+        'total_deductions' => 3_000_000 - $net, 'total_perceptions' => 0, 'payment_method' => $method,
+    ]);
+}
+
+/** Usuario con solo los permisos indicados más acceso a planillas. */
+function genUserWith(array $permissions): User
+{
+    static $n = 0;
+    $n++;
+
+    $role = Role::create(['name' => "GenRole{$n}", 'guard_name' => 'web']);
+    $role->givePermissionTo(array_merge(['view_any_payroll_period', 'view_payroll_period'], $permissions));
+    $user = User::factory()->create();
+    $user->assignRole($role);
+    test()->actingAs($user);
+
+    return $user;
+}
+
+it('genera los recibos por tandas desde el generador y pasa a revisar', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genAdmin();
+
+    $component = Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSet('step', 'verify')
+        ->call('goTo', 'generate')
+        ->assertSee('Generar recibos')
+        ->call('startBatchGeneration')
+        ->assertSet('batchRunning', true);
+
+    for ($i = 0; $i < 5 && $component->get('batchRunning'); $i++) {
+        $component->call('generateNextBatch');
+    }
+
+    $component->assertSet('batchRunning', false)->assertSet('step', 'review');
+
+    expect($period->payrolls()->count())->toBe(1)
+        ->and($period->fresh()->status)->toBe('processing');
+});
+
+it('no deja generar desde el generador sin el permiso generate_payrolls_period', function () {
+    $period = genPeriod(genCompany());
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('startBatchGeneration')
+        ->assertForbidden();
+
+    expect($period->payrolls()->count())->toBe(0);
+});
+
+it('ofrece continuar cuando la generación quedó a medias', function () {
+    $company = genCompany();
+    $period = genPeriod($company);
+    genPayroll($period);
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSet('step', 'generate')
+        ->assertSee('Continuar generando');
+});
+
+it('aprueba los borradores sin alertas y deja los de neto bajo para revisar', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $clean = genPayroll($period);
+    $negative = genPayroll($period, 'draft', -50_000);
+    $admin = genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Netos bajos o negativos')
+        ->call('approveAll');
+
+    expect($clean->fresh()->status)->toBe('approved')
+        ->and($clean->fresh()->approved_by_id)->toBe($admin->id)
+        ->and($negative->fresh()->status)->toBe('draft');
+});
+
+it('no aprueba desde el generador sin el permiso approve_payroll', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period);
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('approveAll')
+        ->assertForbidden();
+});
+
+it('marca el efectivo aprobado como pagado con trazabilidad', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $cash = genPayroll($period, 'approved');
+    $transfer = genPayroll($period, 'approved', 3_000_000, 'transfer');
+    $admin = genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)->call('markCashPaid');
+
+    expect($cash->fresh()->status)->toBe('paid')
+        ->and($cash->fresh()->paid_by_id)->toBe($admin->id)
+        ->and($transfer->fresh()->status)->toBe('approved');
+});
+
+it('no cierra la planilla mientras haya recibos sin resolver y la cierra cuando no queda ninguno', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $payroll = genPayroll($period, 'approved');
+    genAdmin();
+
+    $component = Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)->call('closePeriod');
+
+    expect($period->fresh()->status)->toBe('processing');
+
+    $payroll->markAsPaid(null);
+
+    $component->call('closePeriod');
+
+    expect($period->fresh()->status)->toBe('closed')
+        ->and($period->fresh()->closed_at)->not->toBeNull();
+});
+
+it('no cierra desde el generador sin el permiso close_payroll_period', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'paid');
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('closePeriod')
+        ->assertForbidden();
+
+    expect($period->fresh()->status)->toBe('processing');
+});
+
+it('lista a los empleados que quedaron sin recibo en la revisión', function () {
+    $company = genCompany();
+    $period = genPeriod($company, 'processing');
+    genPayroll($period);
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Empleados sin recibo')
+        ->assertSee('Dor, Genera');
+});

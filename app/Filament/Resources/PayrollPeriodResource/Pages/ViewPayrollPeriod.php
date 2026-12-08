@@ -2,20 +2,17 @@
 
 namespace App\Filament\Resources\PayrollPeriodResource\Pages;
 
-use App\Filament\Pages\ContractReport;
+use App\Filament\Concerns\RunsPayrollBatches;
 use App\Filament\Pages\SalaryReport;
 use App\Filament\Resources\DisbursementBatchResource;
 use App\Filament\Resources\PayrollPeriodResource;
-use App\Models\AttendanceDay;
 use App\Models\Company;
-use App\Models\Contract;
 use App\Models\DisbursementBatch;
-use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
+use App\Services\PayrollPeriodWorkflow;
 use App\Services\PayrollPreflightService;
 use App\Services\PayrollService;
-use App\Settings\GeneralSettings;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -30,34 +27,12 @@ use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
-use Livewire\Attributes\Locked;
 
 class ViewPayrollPeriod extends ViewRecord
 {
     protected static string $resource = PayrollPeriodResource::class;
 
-    /** Empleados que se calculan por tanda: acota el tiempo de cada petición en hostings sin cola de trabajos. */
-    public const BATCH_SIZE = 20;
-
-    /** @var bool Hay una generación por tandas en curso en este navegador. */
-    #[Locked]
-    public bool $batchRunning = false;
-
-    /** @var int Empleados con recibo por generar al iniciar la generación (para la barra de avance). */
-    #[Locked]
-    public int $batchTotal = 0;
-
-    /** @var int Recibos generados hasta ahora en esta corrida. */
-    #[Locked]
-    public int $batchGenerated = 0;
-
-    /** @var list<int> Empleados ya intentados (con o sin recibo): no se reintentan en la misma corrida. */
-    #[Locked]
-    public array $batchTried = [];
-
-    /** @var list<array{name: string, ci: int|string, reason: string}> Empleados omitidos con su motivo. */
-    #[Locked]
-    public array $batchSkipped = [];
+    use RunsPayrollBatches;
 
     /**
      * Carga la planilla con conteos de recibos por estado en una sola query.
@@ -77,180 +52,17 @@ class ViewPayrollPeriod extends ViewRecord
      */
     public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
     {
-        if (! $this->batchRunning) {
-            return null;
-        }
-
-        $done = count($this->batchTried);
-        $percent = $this->batchTotal > 0 ? min(100, (int) round($done / $this->batchTotal * 100)) : 0;
-        $label = e("Generando recibos: {$done} de {$this->batchTotal}. No cierre esta pantalla hasta que termine.");
-
-        return new HtmlString(
-            '<div style="max-width:32rem;margin-top:.5rem;">'
-            .'<div style="font-size:.875rem;margin-bottom:.25rem;">'.$label.'</div>'
-            .'<div style="height:.5rem;border-radius:9999px;background:rgba(var(--gray-500),.2);overflow:hidden;">'
-            .'<div style="height:100%;width:'.$percent.'%;background:rgb(var(--primary-500));transition:width .3s;"></div>'
-            .'</div></div>'
-        );
+        return $this->batchProgressHtml();
     }
 
-    /**
-     * Empleados que todavía no tienen recibo en la planilla y entran en la generación.
-     */
-    private function pendingEmployeesCount(): int
+    protected function batchPeriod(): ?PayrollPeriod
     {
-        $existingIds = $this->record->payrolls()->pluck('employee_id');
-
-        return Employee::where('status', 'active')
-            ->whereHas('activeContract', fn ($q) => $q->where('payroll_type', $this->record->frequency)->whereNotNull('salary'))
-            ->when($this->record->company_id, fn ($q) => $q->whereHas('branch', fn ($q) => $q->where('company_id', $this->record->company_id)))
-            ->whereNotIn('id', $existingIds)
-            ->count();
+        return $this->record;
     }
 
-    /**
-     * Arranca la generación por tandas: deja el estado en cero y pide la primera tanda al navegador.
-     */
-    public function startBatchGeneration(): void
+    protected function afterBatchFinished(): void
     {
-        abort_unless(auth()->user()->can('generate_payrolls_period'), 403);
-
-        $this->batchRunning = true;
-        $this->batchTotal = $this->pendingEmployeesCount();
-        $this->batchGenerated = 0;
-        $this->batchTried = [];
-        $this->batchSkipped = [];
-
-        $this->js('$wire.generateNextBatch()');
-    }
-
-    /**
-     * Genera la siguiente tanda de recibos y, si quedan empleados, pide la siguiente al navegador.
-     *
-     * Cada tanda es una petición corta; lo ya generado queda guardado, así que si se corta la conexión
-     * basta con volver a pulsar «Generar Recibos» para continuar donde quedó.
-     */
-    public function generateNextBatch(PayrollService $payrollService): void
-    {
-        abort_unless(auth()->user()->can('generate_payrolls_period'), 403);
-
-        if (! $this->batchRunning) {
-            return;
-        }
-
-        try {
-            $result = $payrollService->generateForPeriod($this->record, limit: self::BATCH_SIZE, exclude: $this->batchTried);
-        } catch (\Throwable $e) {
-            $this->resetBatchState();
-
-            Notification::make()
-                ->danger()
-                ->title('No se pudo continuar la generación')
-                ->body($e instanceof \InvalidArgumentException ? $e->getMessage() : 'Ocurrió un error. Los recibos ya generados se conservan: volver a pulsar «Generar Recibos» para continuar.')
-                ->persistent()
-                ->send();
-
-            return;
-        }
-
-        $this->batchGenerated += $result['generated'];
-        $this->batchTried = array_values(array_unique(array_merge($this->batchTried, $result['attempted'])));
-        $this->batchSkipped = array_merge($this->batchSkipped, $result['skipped']);
-
-        if ($result['remaining'] > 0 && $result['attempted'] !== []) {
-            $this->js('setTimeout(() => $wire.generateNextBatch(), 50)');
-
-            return;
-        }
-
-        $this->finishBatchGeneration();
-    }
-
-    /**
-     * Cierra la corrida: pasa la planilla a «En proceso», avisa el resultado y recarga la pantalla.
-     */
-    private function finishBatchGeneration(): void
-    {
-        $count = $this->batchGenerated;
-        $skipped = $this->batchSkipped;
-        $this->resetBatchState();
-
-        if ($count > 0) {
-            $this->record->update(['status' => 'processing']);
-
-            $reciboLabel = $count === 1 ? '1 recibo generado' : "{$count} recibos generados";
-            $bodyParts = [$this->record->name];
-            if ($this->record->company) {
-                $bodyParts[] = $this->record->company->name;
-            }
-
-            Notification::make()
-                ->success()
-                ->title($reciboLabel)
-                ->body(implode(' · ', $bodyParts))
-                ->send();
-
-            // Alerta si hay contratos por vencer en el período de esta planilla
-            $alertDays = app(GeneralSettings::class)->contract_alert_days;
-            $expiringCount = Contract::expiringSoon($alertDays)
-                ->when($this->record->company_id, fn ($q) => $q->whereHas(
-                    'employee.branch',
-                    fn ($q) => $q->where('company_id', $this->record->company_id)
-                ))
-                ->count();
-
-            if ($expiringCount > 0) {
-                $label = $expiringCount === 1
-                    ? '1 empleado tiene contrato por vencer'
-                    : "{$expiringCount} empleados tienen contrato por vencer";
-
-                Notification::make()
-                    ->warning()
-                    ->title('Contratos por vencer')
-                    ->body("{$label} en los próximos {$alertDays} días.")
-                    ->persistent()
-                    ->actions([
-                        \Filament\Notifications\Actions\Action::make('ver_reporte')
-                            ->label('Ver reporte')
-                            ->url(ContractReport::getUrl())
-                            ->button(),
-                    ])
-                    ->send();
-            }
-        } else {
-            Notification::make()
-                ->warning()
-                ->title('No se generaron recibos')
-                ->body('Todos los empleados activos ya tienen recibo en esta planilla.')
-                ->send();
-        }
-
-        if (! empty($skipped)) {
-            $lines = array_map(
-                fn ($s) => "{$s['name']} (CI: {$s['ci']}) — {$s['reason']}",
-                $skipped
-            );
-            $noun = count($skipped) === 1 ? 'empleado omitido' : 'empleados omitidos';
-
-            Notification::make()
-                ->warning()
-                ->title(count($skipped).' '.$noun)
-                ->body(implode("\n", $lines))
-                ->persistent()
-                ->send();
-        }
-
         $this->js('window.location.reload()');
-    }
-
-    /** Limpia el estado de la generación por tandas. */
-    private function resetBatchState(): void
-    {
-        $this->batchRunning = false;
-        $this->batchTotal = 0;
-        $this->batchGenerated = 0;
-        $this->batchTried = [];
-        $this->batchSkipped = [];
     }
 
     protected function getHeaderActions(): array
@@ -261,16 +73,7 @@ class ViewPayrollPeriod extends ViewRecord
                 ->icon('heroicon-o-document-plus')
                 ->color('success')
                 ->mountUsing(function (?Form $form, Action $action) {
-                    $existingIds = $this->record->payrolls()->pluck('employee_id');
-
-                    $pending = Employee::where('status', 'active')
-                        ->whereHas(
-                            'activeContract',
-                            fn ($q) => $q->where('payroll_type', $this->record->frequency)->whereNotNull('salary')
-                        )
-                        ->when($this->record->company_id, fn ($q) => $q->whereHas('branch', fn ($q) => $q->where('company_id', $this->record->company_id)))
-                        ->whereNotIn('id', $existingIds)
-                        ->count();
+                    $pending = app(PayrollPeriodWorkflow::class)->pendingEmployeesCount($this->record);
 
                     if ($pending === 0) {
                         Notification::make()
@@ -289,13 +92,7 @@ class ViewPayrollPeriod extends ViewRecord
                 ->modalHeading('Generar Recibos de Nómina')
                 ->modalSubmitActionLabel('Generar')
                 ->modalDescription(function () {
-                    $existingIds = $this->record->payrolls()->pluck('employee_id');
-
-                    $pending = Employee::where('status', 'active')
-                        ->whereHas('activeContract', fn ($q) => $q->where('payroll_type', $this->record->frequency)->whereNotNull('salary'))
-                        ->when($this->record->company_id, fn ($q) => $q->whereHas('branch', fn ($q) => $q->where('company_id', $this->record->company_id)))
-                        ->whereNotIn('id', $existingIds)
-                        ->count();
+                    $pending = app(PayrollPeriodWorkflow::class)->pendingEmployeesCount($this->record);
 
                     $companyName = $this->record->company?->name;
                     $companyLabel = $companyName ? "Empresa: {$companyName}" : '';
@@ -328,40 +125,9 @@ class ViewPayrollPeriod extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading('Aprobar recibos sin alertas')
                 ->modalSubmitActionLabel('Sí, aprobar')
-                ->modalDescription(function () {
-                    $drafts = $this->record->payrolls()->where('status', 'draft');
-                    $total = (clone $drafts)->count();
-                    $alerts = (clone $drafts)->lowNet()->count();
-                    $clean = $total - $alerts;
-                    $noun = $clean === 1 ? '1 recibo en borrador' : "{$clean} recibos en borrador";
-                    $text = "Se aprobarán {$noun} sin alertas de la planilla {$this->record->name}.";
-
-                    if ($alerts > 0) {
-                        $left = $alerts === 1 ? '1 recibo con neto bajo o negativo queda' : "{$alerts} recibos con neto bajo o negativo quedan";
-                        $text .= " {$left} en borrador para revisarlos uno por uno (filtro «Neto bajo»).";
-                    }
-
-                    return $text;
-                })
+                ->modalDescription(fn () => app(PayrollPeriodWorkflow::class)->approveDescription($this->record))
                 ->action(function () {
-                    $count = 0;
-                    $this->record->payrolls()
-                        ->where('status', 'draft')
-                        ->get()
-                        ->each(function (Payroll $payroll) use (&$count) {
-                            if ($payroll->lowNetLevel() !== null) {
-                                return;
-                            }
-
-                            $payroll->update([
-                                'status' => 'approved',
-                                'approved_by_id' => Auth::id(),
-                                'approved_at' => now(),
-                            ]);
-                            $count++;
-                        });
-
-                    $left = $this->record->payrolls()->where('status', 'draft')->count();
+                    ['approved' => $count, 'left' => $left] = app(PayrollPeriodWorkflow::class)->approveDrafts($this->record, Auth::id());
                     $noun = $count === 1 ? '1 recibo aprobado' : "{$count} recibos aprobados";
 
                     Notification::make()
@@ -382,84 +148,11 @@ class ViewPayrollPeriod extends ViewRecord
                 ->color('danger')
                 ->requiresConfirmation()
                 ->modalHeading('Cerrar Planilla de Nómina')
-                ->modalDescription(function () {
-                    $paid = $this->record->payrolls()->where('status', 'paid')->count();
-                    $disbursed = $this->record->payrolls()->where('status', 'disbursed')->count();
-                    $total = $paid + $disbursed;
-
-                    $detail = $disbursed > 0
-                        ? "{$paid} pagados y {$disbursed} acreditados por el banco"
-                        : "{$paid} pagados";
-
-                    $base = "La planilla {$this->record->name} tiene {$total} recibos listos ({$detail}). ".
-                        'Una vez cerrada, no se podrán generar más recibos ni realizar modificaciones.';
-
-                    $payrollEmployeeIds = $this->record->payrolls()->pluck('employee_id');
-
-                    $missingCount = Employee::where('status', 'active')
-                        ->whereHas(
-                            'activeContract',
-                            fn ($q) => $q
-                                ->where('payroll_type', $this->record->frequency)
-                                ->whereNotNull('salary')
-                        )
-                        ->when($this->record->company_id, fn ($q) => $q->whereHas('branch', fn ($q) => $q->where('company_id', $this->record->company_id)))
-                        ->whereNotIn('id', $payrollEmployeeIds)
-                        ->count();
-
-                    if ($missingCount > 0) {
-                        $noun = $missingCount === 1 ? 'empleado activo no tiene recibo' : 'empleados activos no tienen recibo';
-                        $base .= " Atención: {$missingCount} {$noun} en esta planilla.";
-                    }
-
-                    $noShiftDays = AttendanceDay::query()
-                        ->noExpectedShift()
-                        ->whereBetween('attendance_days.date', [$this->record->start_date->toDateString(), $this->record->end_date->toDateString()])
-                        ->whereIn('attendance_days.employee_id', $payrollEmployeeIds)
-                        ->count();
-
-                    if ($noShiftDays > 0) {
-                        $noun = $noShiftDays === 1 ? 'jornada del período se registró' : 'jornadas del período se registraron';
-                        $base .= " Atención: {$noShiftDays} {$noun} sin horario esperado, por lo que no se calcularon tardanza ni horas extra.";
-                    }
-
-                    return $base;
-                })
-                ->disabled(function () {
-                    return $this->record->payrolls()->whereIn('status', ['draft', 'approved'])->exists();
-                })
-                ->tooltip(function () {
-                    $draft = $this->record->payrolls()->where('status', 'draft')->count();
-                    $approvedCash = $this->record->payrolls()
-                        ->where('status', 'approved')->where('payment_method', 'cash')->count();
-                    $approvedTransfer = $this->record->payrolls()
-                        ->where('status', 'approved')->where('payment_method', 'transfer')->count();
-
-                    if ($draft === 0 && $approvedCash === 0 && $approvedTransfer === 0) {
-                        return null;
-                    }
-
-                    $parts = [];
-                    if ($draft > 0) {
-                        $noun = $draft === 1 ? 'recibo en borrador' : 'recibos en borrador';
-                        $parts[] = "{$draft} {$noun}";
-                    }
-                    if ($approvedCash > 0) {
-                        $noun = $approvedCash === 1 ? 'aprobado en efectivo sin marcar como pagado' : 'aprobados en efectivo sin marcar como pagados';
-                        $parts[] = "{$approvedCash} {$noun}";
-                    }
-                    if ($approvedTransfer > 0) {
-                        $noun = $approvedTransfer === 1 ? 'aprobado por transferencia pendiente de enviar al banco' : 'aprobados por transferencia pendientes de enviar al banco';
-                        $parts[] = "{$approvedTransfer} {$noun}";
-                    }
-
-                    return implode(' · ', $parts);
-                })
+                ->modalDescription(fn () => app(PayrollPeriodWorkflow::class)->closeDescription($this->record))
+                ->disabled(fn () => app(PayrollPeriodWorkflow::class)->closeBlocked($this->record))
+                ->tooltip(fn () => app(PayrollPeriodWorkflow::class)->closeBlockers($this->record))
                 ->action(function () {
-                    $this->record->update([
-                        'status' => 'closed',
-                        'closed_at' => now(),
-                    ]);
+                    app(PayrollPeriodWorkflow::class)->close($this->record);
 
                     Notification::make()
                         ->success()
@@ -695,19 +388,13 @@ class ViewPayrollPeriod extends ViewRecord
                     ->requiresConfirmation()
                     ->modalHeading('Marcar recibos en efectivo como pagados')
                     ->modalDescription(function () {
-                        $count = $this->record->payrolls()
-                            ->where('payment_method', 'cash')
-                            ->where('status', 'approved')
-                            ->count();
+                        $count = app(PayrollPeriodWorkflow::class)->cashApprovedCount($this->record);
 
                         return "Se marcarán como Pagados {$count} recibo(s) aprobados con método de pago Efectivo.";
                     })
                     ->modalSubmitActionLabel('Sí, marcar como pagados')
                     ->before(function (Action $action) {
-                        $count = $this->record->payrolls()
-                            ->where('payment_method', 'cash')
-                            ->where('status', 'approved')
-                            ->count();
+                        $count = app(PayrollPeriodWorkflow::class)->cashApprovedCount($this->record);
 
                         if ($count === 0) {
                             Notification::make()
@@ -720,16 +407,7 @@ class ViewPayrollPeriod extends ViewRecord
                         }
                     })
                     ->action(function () {
-                        $updated = 0;
-                        $this->record->payrolls()
-                            ->where('payment_method', 'cash')
-                            ->where('status', 'approved')
-                            ->get()
-                            ->each(function (Payroll $payroll) use (&$updated) {
-                                if ($payroll->markAsPaid(Auth::id())['success']) {
-                                    $updated++;
-                                }
-                            });
+                        $updated = app(PayrollPeriodWorkflow::class)->markCashPaid($this->record, Auth::id());
 
                         Notification::make()
                             ->success()
