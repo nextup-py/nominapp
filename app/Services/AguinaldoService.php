@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Aguinaldo;
 use App\Models\AguinaldoItem;
+use App\Models\AguinaldoManualEarning;
 use App\Models\AguinaldoPeriod;
 use App\Models\Employee;
 use App\Models\Payroll;
@@ -16,9 +17,12 @@ class AguinaldoService
 {
     protected AguinaldoPDFGenerator $pdfGenerator;
 
-    public function __construct(AguinaldoPDFGenerator $pdfGenerator)
+    protected AguinaldoEarningsService $earnings;
+
+    public function __construct(AguinaldoPDFGenerator $pdfGenerator, ?AguinaldoEarningsService $earnings = null)
     {
         $this->pdfGenerator = $pdfGenerator;
+        $this->earnings = $earnings ?? new AguinaldoEarningsService;
     }
 
     /**
@@ -36,9 +40,12 @@ class AguinaldoService
             ->pluck('employee_id')
             ->flip(); // para O(1) lookup con isset()
 
+        // Activos y también quienes dejaron la empresa en el año pero tienen lo devengado: su proporcional se les debe.
+        $withEarnings = $this->earnings->employeeIdsWithEarnings($year);
+
         $employees = Employee::query()
             ->whereHas('branch', fn ($q) => $q->where('company_id', $companyId))
-            ->where('status', 'active')
+            ->where(fn ($q) => $q->where('status', 'active')->orWhereIn('id', $withEarnings))
             ->get();
 
         foreach ($employees as $employee) {
@@ -46,30 +53,24 @@ class AguinaldoService
                 continue;
             }
 
-            $payrolls = Payroll::with(['period', 'items'])
-                ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
-                ->where('payrolls.employee_id', $employee->id)
-                ->whereYear('payroll_periods.start_date', $year)
-                ->orderBy('payroll_periods.start_date')
-                ->select('payrolls.*')
-                ->get();
+            ['payrolls' => $payrolls, 'manual' => $manual] = $this->earnings->forEmployee($employee, $year);
 
-            if ($payrolls->isEmpty()) {
+            if ($payrolls->isEmpty() && $manual->isEmpty()) {
                 continue;
             }
 
             $aguinaldo = null;
 
             try {
-                $aguinaldo = DB::transaction(function () use ($period, $employee, $payrolls) {
+                $aguinaldo = DB::transaction(function () use ($period, $employee, $payrolls, $manual, $year) {
                     $now = now();
-                    ['total' => $totalEarned, 'items' => $itemsData] = $this->calculateItemsFromPayrolls($payrolls);
+                    ['total' => $totalEarned, 'items' => $itemsData, 'months' => $months] = $this->calculateItems($payrolls, $manual, $year);
 
                     $aguinaldo = Aguinaldo::create([
                         'aguinaldo_period_id' => $period->id,
                         'employee_id' => $employee->id,
                         'total_earned' => $totalEarned,
-                        'months_worked' => count($payrolls),
+                        'months_worked' => $months,
                         'aguinaldo_amount' => round($totalEarned / 12, 0),
                         'status' => 'pending',
                         'generated_at' => $now,
@@ -112,21 +113,15 @@ class AguinaldoService
         $employee = $aguinaldo->employee;
         $year = $period->year;
 
-        $payrolls = Payroll::with(['period', 'items'])
-            ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
-            ->where('payrolls.employee_id', $employee->id)
-            ->whereYear('payroll_periods.start_date', $year)
-            ->orderBy('payroll_periods.start_date')
-            ->select('payrolls.*')
-            ->get();
+        ['payrolls' => $payrolls, 'manual' => $manual] = $this->earnings->forEmployee($employee, $year);
 
-        if ($payrolls->isEmpty()) {
-            throw new \RuntimeException("El empleado no tiene nóminas en {$year}.");
+        if ($payrolls->isEmpty() && $manual->isEmpty()) {
+            throw new \RuntimeException("El empleado no tiene nóminas ni montos cargados en {$year}.");
         }
 
-        DB::transaction(function () use ($aguinaldo, $payrolls) {
+        DB::transaction(function () use ($aguinaldo, $payrolls, $manual, $year, $employee) {
             $now = now();
-            ['total' => $totalEarned, 'items' => $itemsData] = $this->calculateItemsFromPayrolls($payrolls);
+            ['total' => $totalEarned, 'items' => $itemsData, 'months' => $months] = $this->calculateItems($payrolls, $manual, $year);
 
             $aguinaldo->items()->delete();
             AguinaldoItem::insert(
@@ -139,7 +134,7 @@ class AguinaldoService
 
             $aguinaldo->update([
                 'total_earned' => $totalEarned,
-                'months_worked' => count($payrolls),
+                'months_worked' => $months,
                 'aguinaldo_amount' => round($totalEarned / 12, 0),
                 'generated_at' => $now,
                 'payment_method' => $employee->activeContract?->payment_method ?? 'cash',
@@ -198,13 +193,18 @@ class AguinaldoService
     }
 
     /**
-     * Calcula los ítems mensuales y el total devengado a partir de las nóminas.
-     * Retorna ['total' => float, 'items' => array].
+     * Calcula los ítems mensuales y el total devengado: las nóminas del sistema más los montos cargados de los meses
+     * sin nómina. `months` cuenta meses calendario distintos (con quincenales, dos nóminas del mismo mes son un mes).
+     *
+     * @param  Collection<int, Payroll>  $payrolls
+     * @param  Collection<int, AguinaldoManualEarning>  $manual
+     * @return array{total: float|int, items: array<int, array<string, mixed>>, months: int}
      */
-    private function calculateItemsFromPayrolls(Collection $payrolls): array
+    private function calculateItems(Collection $payrolls, Collection $manual, int $year): array
     {
         $totalEarned = 0;
         $items = [];
+        $months = [];
 
         foreach ($payrolls as $payroll) {
             // Base legal del aguinaldo: salario + percepciones salariales (affects_ips) + horas extra.
@@ -219,8 +219,11 @@ class AguinaldoService
                 ->sum('amount');
 
             $perceptionsWithoutExtras = $payroll->ips_perceptions - $extraHoursAmount;
+            $monthNumber = (int) $payroll->period->start_date->format('n');
+            $months[$monthNumber] = true;
 
             $items[] = [
+                'sort' => $monthNumber,
                 'month' => ucfirst($payroll->period->start_date->translatedFormat('F')),
                 'base_salary' => $payroll->base_salary,
                 'perceptions' => $perceptionsWithoutExtras,
@@ -229,6 +232,27 @@ class AguinaldoService
             ];
         }
 
-        return ['total' => $totalEarned, 'items' => $items];
+        foreach ($manual as $earning) {
+            $totalEarned += $earning->amount;
+            $months[(int) $earning->month] = true;
+
+            $items[] = [
+                'sort' => (int) $earning->month,
+                'month' => AguinaldoEarningsService::MONTH_NAMES[(int) $earning->month] ?? (string) $earning->month,
+                'base_salary' => $earning->amount,
+                'perceptions' => 0,
+                'extra_hours' => 0,
+                'total' => $earning->amount,
+            ];
+        }
+
+        usort($items, fn (array $a, array $b) => $a['sort'] <=> $b['sort']);
+        $items = array_map(function (array $item) {
+            unset($item['sort']);
+
+            return $item;
+        }, $items);
+
+        return ['total' => $totalEarned, 'items' => $items, 'months' => count($months)];
     }
 }

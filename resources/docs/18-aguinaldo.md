@@ -42,9 +42,11 @@ Todo el proceso se gestiona desde **Nóminas → Aguinaldo**.
 ## Paso 2 — Generar los aguinaldos individuales
 
 1. Abrir el período de aguinaldo
-2. Clic en **Generar** (solo disponible en estado Borrador)
-3. El sistema calcula un registro por cada empleado activo de la empresa que tenga al menos una nómina generada en el año, y pasa el período a **En Proceso**
+2. Si hay meses del año sin nómina en el sistema, **Cargar devengado** (ver abajo) antes de generar
+3. Clic en **Generar** (disponible mientras el período no esté cerrado). El sistema calcula un registro por cada empleado con al menos una nómina o un monto cargado en el año —incluidos quienes dejaron la empresa durante el año— y pasa el período a **En Proceso**. Si hay empleados activos sin ninguna nómina ni monto cargado, el aviso de confirmación los nombra: quedarán sin aguinaldo hasta completarlos. Volver a generar solo crea los que faltan
 4. Revisar los montos calculados en la pestaña de aguinaldos del período — el recibo en PDF de cada uno se genera automáticamente al crearse
+
+**Cargar devengado** (período no cerrado): para los meses en que no se generó la nómina en el sistema. **Descargar plantilla** trae una fila por empleado activo (CI, nombre y los doce meses); completar lo devengado de cada mes (salario, horas extra y bonos habituales; sin viáticos ni subsidios), subirla y revisar la vista previa antes de **Cargar las filas válidas**. El empleado se identifica por su CI. **El sistema manda**: un mes que ya tiene nómina se omite aunque el archivo traiga un monto, y una celda vacía no borra lo cargado antes. Volver a cargar el archivo actualiza los montos. Los meses cargados cuentan como mes trabajado y aparecen en el desglose del recibo. Para incorporarlos a un aguinaldo ya generado, usar **Regenerar**.
 
 **Ver Provisión** (disponible en cualquier estado del período): abre un reporte que muestra, mes a mes, cuánto lleva acumulado cada empleado en concepto de aguinaldo hasta el mes elegido — útil para contabilidad antes de cerrar el año. Tiene su propio botón **Exportar Excel**.
 

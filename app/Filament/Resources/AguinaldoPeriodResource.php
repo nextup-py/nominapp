@@ -325,6 +325,7 @@ class AguinaldoPeriodResource extends Resource
             'view' => Pages\ViewAguinaldoPeriod::route('/{record}'),
             'edit' => Pages\EditAguinaldoPeriod::route('/{record}/edit'),
             'provision' => Pages\ProvisionReport::route('/{record}/provision'),
+            'import-earnings' => Pages\ImportAguinaldoEarnings::route('/{record}/cargar-devengado'),
         ];
     }
 }

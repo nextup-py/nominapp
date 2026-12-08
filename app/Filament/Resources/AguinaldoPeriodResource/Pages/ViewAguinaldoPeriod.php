@@ -7,6 +7,7 @@ use App\Filament\Resources\AguinaldoPeriodResource;
 use App\Filament\Resources\DisbursementBatchResource;
 use App\Models\Aguinaldo;
 use App\Models\DisbursementBatch;
+use App\Services\AguinaldoEarningsService;
 use App\Services\AguinaldoService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -33,21 +34,39 @@ class ViewAguinaldoPeriod extends ViewRecord
                 ->color('info')
                 ->url(fn () => AguinaldoPeriodResource::getUrl('provision', ['record' => $this->record])),
 
+            Action::make('import_earnings')
+                ->label('Cargar devengado')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('gray')
+                ->url(fn () => AguinaldoPeriodResource::getUrl('import-earnings', ['record' => $this->record]))
+                ->visible(fn () => ! $this->record->isClosed() && auth()->user()->can('generate_aguinaldos_period')),
+
             Action::make('generate_aguinaldos')
                 ->label('Generar')
                 ->icon('heroicon-o-document-plus')
                 ->color('success')
                 ->requiresConfirmation()
                 ->modalHeading('¿Generar los aguinaldos?')
-                ->modalDescription(
-                    fn () => "Esta acción generará los aguinaldos correspondientes al período de {$this->record->year} para la empresa {$this->record->company->name}. Si ya existen aguinaldos generados para este período, no se generarán duplicados."
-                )
+                ->modalDescription(function () {
+                    $text = "Esta acción generará los aguinaldos correspondientes al período de {$this->record->year} para la empresa {$this->record->company->name}, con las nóminas del sistema y el devengado cargado en los meses sin nómina. Si ya existen aguinaldos generados para este período, no se generarán duplicados.";
+                    $without = app(AguinaldoEarningsService::class)->withoutEarnings($this->record);
+
+                    if ($without->isNotEmpty()) {
+                        $names = $without->take(5)->map(fn ($e) => trim($e->first_name.' '.$e->last_name))->implode(', ');
+                        $more = $without->count() > 5 ? ' y '.($without->count() - 5).' más' : '';
+                        $text .= " Atención: {$without->count()} empleado(s) activos no tienen ninguna nómina ni monto cargado en {$this->record->year} y quedarán sin aguinaldo ({$names}{$more}). Cargar su devengado antes de generar.";
+                    }
+
+                    return $text;
+                })
                 ->modalSubmitActionLabel('Sí, generar')
                 ->action(function (AguinaldoService $aguinaldoService) {
                     $count = $aguinaldoService->generateForPeriod($this->record);
 
                     if ($count > 0) {
-                        $this->record->update(['status' => 'processing']);
+                        if ($this->record->isDraft()) {
+                            $this->record->update(['status' => 'processing']);
+                        }
 
                         Notification::make()
                             ->success()
@@ -64,7 +83,7 @@ class ViewAguinaldoPeriod extends ViewRecord
 
                     $this->refreshFormData(['status']);
                 })
-                ->visible(fn () => $this->record->isDraft() && auth()->user()->can('generate_aguinaldos_period')),
+                ->visible(fn () => ! $this->record->isClosed() && auth()->user()->can('generate_aguinaldos_period')),
 
             Action::make('mark_all_paid')
                 ->label('Pagar Todos')

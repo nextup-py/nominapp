@@ -262,6 +262,12 @@ class Employee extends Model implements AuthenticatableContract
             ->where('end_date', '<', now());
     }
 
+    /** Montos cobrados cargados a mano o por Excel para el aguinaldo (meses sin nómina del sistema). */
+    public function aguinaldoManualEarnings(): HasMany
+    {
+        return $this->hasMany(AguinaldoManualEarning::class);
+    }
+
     public function payrolls(): HasMany
     {
         return $this->hasMany(Payroll::class);
