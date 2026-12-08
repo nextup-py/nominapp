@@ -395,11 +395,12 @@ class PayrollsRelationManager extends RelationManager
                         ->modalDescription(fn (Payroll $record) => "¿Confirma que el recibo de {$record->employee->full_name} ha sido pagado?")
                         ->modalSubmitActionLabel('Sí, marcar como pagado')
                         ->action(function (Payroll $record) {
-                            $record->update(['status' => 'paid']);
+                            $result = $record->markAsPaid(auth()->id());
 
                             Notification::make()
-                                ->success()
-                                ->title('Recibo marcado como pagado')
+                                ->{$result['success'] ? 'success' : 'danger'}()
+                                ->title($result['success'] ? 'Recibo marcado como pagado' : 'No se pudo marcar como pagado')
+                                ->body($result['success'] ? null : $result['message'])
                                 ->send();
                         })
                         ->visible(fn (Payroll $record) => $this->getOwnerRecord()->status !== 'closed'
@@ -444,15 +445,14 @@ class PayrollsRelationManager extends RelationManager
                             : "¿Revertir el pago de {$record->employee->full_name}? Volverá a estado Aprobado.")
                         ->modalSubmitActionLabel('Sí, revertir')
                         ->action(function (Payroll $record) {
-                            $newStatus = $record->payment_method === 'transfer' ? 'disbursed' : 'approved';
-                            $record->update(['status' => $newStatus]);
-
-                            $label = $newStatus === 'disbursed' ? 'Acreditado' : 'Aprobado';
+                            $result = $record->revertPaid();
 
                             Notification::make()
-                                ->success()
-                                ->title('Pago revertido')
-                                ->body("El recibo de {$record->employee->full_name} ha vuelto a estado {$label}.")
+                                ->{$result['success'] ? 'success' : 'danger'}()
+                                ->title($result['success'] ? 'Pago revertido' : 'No se pudo revertir')
+                                ->body($result['success']
+                                    ? "El recibo de {$record->employee->full_name} ha vuelto a estado ".(Payroll::getStatusLabels()[$result['status']] ?? $result['status']).'.'
+                                    : $result['message'])
                                 ->send();
                         })
                         ->visible(fn (Payroll $record) => $record->status === 'paid' && $this->getOwnerRecord()->status !== 'closed' && auth()->user()->can('revert_payroll')),
@@ -987,8 +987,7 @@ class PayrollsRelationManager extends RelationManager
                             foreach ($records as $record) {
                                 $eligible = ($record->status === 'approved' && $record->payment_method === 'cash')
                                     || $record->status === 'disbursed';
-                                if ($eligible) {
-                                    $record->update(['status' => 'paid']);
+                                if ($eligible && $record->markAsPaid(auth()->id())['success']) {
                                     $count++;
                                 }
                             }
@@ -1013,9 +1012,7 @@ class PayrollsRelationManager extends RelationManager
                         ->action(function (Collection $records) {
                             $count = 0;
                             foreach ($records as $record) {
-                                if ($record->status === 'paid') {
-                                    $newStatus = $record->payment_method === 'transfer' ? 'disbursed' : 'approved';
-                                    $record->update(['status' => $newStatus]);
+                                if ($record->revertPaid()['success']) {
                                     $count++;
                                 }
                             }

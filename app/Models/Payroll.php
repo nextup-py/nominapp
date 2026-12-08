@@ -28,6 +28,8 @@ class Payroll extends Model implements Auditable
         'approved_at',
         'disbursed_at',
         'disbursed_by_id',
+        'paid_at',
+        'paid_by_id',
         'disbursement_batch_id',
         'bank_rejection_reason',
         'notes',
@@ -51,6 +53,8 @@ class Payroll extends Model implements Auditable
         'payment_method',
         'disbursed_at',
         'disbursed_by_id',
+        'paid_at',
+        'paid_by_id',
         'disbursement_batch_id',
         'bank_rejection_reason',
     ];
@@ -65,6 +69,7 @@ class Payroll extends Model implements Auditable
         'generated_at' => 'datetime',
         'approved_at' => 'datetime',
         'disbursed_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -332,6 +337,12 @@ class Payroll extends Model implements Auditable
     }
 
     // -------------------------------------------------------------------------
+    /** Usuario que registró el pago del recibo. */
+    public function paidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paid_by_id');
+    }
+
     // Transiciones de estado
     // -------------------------------------------------------------------------
 
@@ -380,6 +391,57 @@ class Payroll extends Model implements Auditable
         ]);
 
         return ['success' => true, 'message' => 'Recibo revertido a aprobado.'];
+    }
+
+    /**
+     * Marca el recibo como pagado y deja quién y cuándo.
+     *
+     * Admite recibos acreditados (transferencia) o aprobados en efectivo (pago directo). No se puede
+     * pagar un recibo de una planilla cerrada: hay que reabrirla primero.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function markAsPaid(?int $paidById = null): array
+    {
+        $payable = $this->isDisbursed() || ($this->isApproved() && $this->payment_method === 'cash');
+
+        if (! $payable) {
+            return ['success' => false, 'message' => 'Solo se pueden pagar recibos acreditados o aprobados en efectivo.'];
+        }
+
+        if ($this->period?->status === 'closed') {
+            return ['success' => false, 'message' => 'La planilla está cerrada: reabrirla antes de registrar pagos.'];
+        }
+
+        $this->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'paid_by_id' => $paidById,
+        ]);
+
+        return ['success' => true, 'message' => 'Recibo marcado como pagado.'];
+    }
+
+    /**
+     * Revierte un recibo pagado: las transferencias vuelven a acreditado y el efectivo a aprobado.
+     *
+     * @return array{success: bool, message: string, status?: string}
+     */
+    public function revertPaid(): array
+    {
+        if (! $this->isPaid()) {
+            return ['success' => false, 'message' => 'Solo se pueden revertir recibos pagados.'];
+        }
+
+        $status = $this->payment_method === 'cash' ? 'approved' : 'disbursed';
+
+        $this->update([
+            'status' => $status,
+            'paid_at' => null,
+            'paid_by_id' => null,
+        ]);
+
+        return ['success' => true, 'message' => 'Pago revertido.', 'status' => $status];
     }
 
     // -------------------------------------------------------------------------
@@ -567,6 +629,8 @@ class Payroll extends Model implements Auditable
             'approved_at' => 'Fecha de aprobación',
             'disbursed_at' => 'Fecha de acreditación',
             'disbursed_by_id' => 'Acreditado por',
+            'paid_at' => 'Fecha de pago',
+            'paid_by_id' => 'Pagado por',
             'disbursement_batch_id' => 'Lote bancario',
             'bank_rejection_reason' => 'Motivo de rechazo',
             'notes' => 'Notas',
@@ -591,9 +655,9 @@ class Payroll extends Model implements Auditable
         }
 
         return match ($key) {
-            'status' => static::getStatusLabel($value),
-            'approved_by_id', 'disbursed_by_id' => User::find($value)?->name ?? "ID {$value}",
-            'approved_at', 'disbursed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'status' => static::getStatusLabels()[$value] ?? $value,
+            'approved_by_id', 'disbursed_by_id', 'paid_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'approved_at', 'disbursed_at', 'paid_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'disbursement_batch_id' => "Lote #{$value}",
             'notes' => Str::limit((string) $value, 120),
             default => (string) $value,

@@ -96,11 +96,12 @@ class ViewPayroll extends ViewRecord
                 ->modalDescription(fn () => "¿Confirma que el banco procesó el pago de {$this->record->employee->full_name}?")
                 ->modalSubmitActionLabel('Sí, marcar como pagado')
                 ->action(function () {
-                    $this->record->update(['status' => 'paid']);
+                    $result = $this->record->markAsPaid(Auth::id());
 
                     Notification::make()
-                        ->success()
-                        ->title('Recibo marcado como pagado')
+                        ->{$result['success'] ? 'success' : 'danger'}()
+                        ->title($result['success'] ? 'Recibo marcado como pagado' : 'No se pudo marcar como pagado')
+                        ->body($result['success'] ? null : $result['message'])
                         ->send();
 
                     $this->redirect($this->getResource()::getUrl('view', ['record' => $this->record]));
@@ -113,15 +114,17 @@ class ViewPayroll extends ViewRecord
                 ->color('warning')
                 ->requiresConfirmation()
                 ->modalHeading('Revertir Pago')
-                ->modalDescription(fn () => "¿Está seguro de revertir el pago del recibo de {$this->record->employee->full_name}? Volverá a estado Acreditado.")
+                ->modalDescription(fn () => "¿Está seguro de revertir el pago del recibo de {$this->record->employee->full_name}? Volverá a estado ".($this->record->payment_method === 'cash' ? 'Aprobado.' : 'Acreditado.'))
                 ->modalSubmitActionLabel('Sí, revertir')
                 ->action(function () {
-                    $this->record->update(['status' => 'disbursed']);
+                    $result = $this->record->revertPaid();
 
                     Notification::make()
-                        ->success()
-                        ->title('Pago revertido')
-                        ->body('El recibo ha vuelto a estado Acreditado.')
+                        ->{$result['success'] ? 'success' : 'danger'}()
+                        ->title($result['success'] ? 'Pago revertido' : 'No se pudo revertir')
+                        ->body($result['success']
+                            ? 'El recibo ha vuelto a estado '.(Payroll::getStatusLabels()[$result['status']] ?? $result['status']).'.'
+                            : $result['message'])
                         ->send();
 
                     $this->redirect($this->getResource()::getUrl('view', ['record' => $this->record]));
