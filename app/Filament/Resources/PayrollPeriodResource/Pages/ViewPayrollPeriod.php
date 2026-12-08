@@ -564,10 +564,16 @@ class ViewPayrollPeriod extends ViewRecord
                         }
                     })
                     ->action(function () {
-                        $updated = $this->record->payrolls()
+                        $updated = 0;
+                        $this->record->payrolls()
                             ->where('payment_method', 'cash')
                             ->where('status', 'approved')
-                            ->update(['status' => 'paid']);
+                            ->get()
+                            ->each(function (Payroll $payroll) use (&$updated) {
+                                if ($payroll->markAsPaid(Auth::id())['success']) {
+                                    $updated++;
+                                }
+                            });
 
                         Notification::make()
                             ->success()
@@ -577,7 +583,7 @@ class ViewPayrollPeriod extends ViewRecord
 
                         $this->js('window.location.reload()');
                     })
-                    ->visible(fn () => in_array($this->record->status, ['processing', 'closed'])
+                    ->visible(fn () => $this->record->status === 'processing'
                         && $this->record->payrolls()->where('payment_method', 'cash')->where('status', 'approved')->exists()
                         && auth()->user()->can('mark_paid_payroll')),
 

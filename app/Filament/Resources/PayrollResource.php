@@ -265,11 +265,12 @@ class PayrollResource extends Resource
                     ->modalDescription(fn (Payroll $record) => "¿Confirma que el banco acreditó el pago de {$record->employee->full_name}?")
                     ->modalSubmitActionLabel('Sí, marcar como pagado')
                     ->action(function (Payroll $record) {
-                        $record->update(['status' => 'paid']);
+                        $result = $record->markAsPaid(auth()->id());
 
                         Notification::make()
-                            ->success()
-                            ->title('Recibo marcado como pagado')
+                            ->{$result['success'] ? 'success' : 'danger'}()
+                            ->title($result['success'] ? 'Recibo marcado como pagado' : 'No se pudo marcar como pagado')
+                            ->body($result['success'] ? null : $result['message'])
                             ->send();
                     })
                     ->visible(fn (Payroll $record) => $record->isDisbursed() && auth()->user()->can('mark_paid_payroll')),
@@ -280,15 +281,17 @@ class PayrollResource extends Resource
                     ->color('warning')
                     ->requiresConfirmation()
                     ->modalHeading('Revertir Pago')
-                    ->modalDescription(fn (Payroll $record) => "¿Está seguro de revertir el pago del recibo de {$record->employee->full_name}? Volverá a estado Acreditado.")
+                    ->modalDescription(fn (Payroll $record) => "¿Está seguro de revertir el pago del recibo de {$record->employee->full_name}? Volverá a estado ".($record->payment_method === 'cash' ? 'Aprobado.' : 'Acreditado.'))
                     ->modalSubmitActionLabel('Sí, revertir')
                     ->action(function (Payroll $record) {
-                        $record->update(['status' => 'disbursed']);
+                        $result = $record->revertPaid();
 
                         Notification::make()
-                            ->success()
-                            ->title('Pago revertido')
-                            ->body("El recibo de {$record->employee->full_name} ha vuelto a estado Acreditado.")
+                            ->{$result['success'] ? 'success' : 'danger'}()
+                            ->title($result['success'] ? 'Pago revertido' : 'No se pudo revertir')
+                            ->body($result['success']
+                                ? "El recibo de {$record->employee->full_name} ha vuelto a estado ".(Payroll::getStatusLabels()[$result['status']] ?? $result['status']).'.'
+                                : $result['message'])
                             ->send();
                     })
                     ->visible(fn (Payroll $record) => $record->isPaid() && auth()->user()->can('revert_payroll')),
@@ -428,13 +431,12 @@ class PayrollResource extends Resource
                         ->visible(fn () => auth()->user()->can('mark_paid_payroll'))
                         ->requiresConfirmation()
                         ->modalHeading('Marcar como Pagados')
-                        ->modalDescription('¿Confirma que los recibos seleccionados han sido pagados? Solo se marcarán los que estén en estado "Acreditado".')
+                        ->modalDescription('¿Confirma que los recibos seleccionados han sido pagados? Solo se marcarán los que estén en estado "Acreditado" y cuya planilla no esté cerrada.')
                         ->modalSubmitActionLabel('Sí, marcar como pagados')
                         ->action(function (Collection $records) {
                             $count = 0;
                             foreach ($records as $record) {
-                                if ($record->isDisbursed()) {
-                                    $record->update(['status' => 'paid']);
+                                if ($record->isDisbursed() && $record->markAsPaid(auth()->id())['success']) {
                                     $count++;
                                 }
                             }
@@ -453,20 +455,19 @@ class PayrollResource extends Resource
                         ->visible(fn () => auth()->user()->can('revert_payroll'))
                         ->requiresConfirmation()
                         ->modalHeading('Revertir Pagos Seleccionados')
-                        ->modalDescription('¿Está seguro? Solo se revertirán los recibos en estado "Pagado". Volverán a estado Acreditado.')
+                        ->modalDescription('¿Está seguro? Solo se revertirán los recibos en estado "Pagado". Las transferencias vuelven a Acreditado y el efectivo a Aprobado.')
                         ->modalSubmitActionLabel('Sí, revertir')
                         ->action(function (Collection $records) {
                             $count = 0;
                             foreach ($records as $record) {
-                                if ($record->isPaid()) {
-                                    $record->update(['status' => 'disbursed']);
+                                if ($record->revertPaid()['success']) {
                                     $count++;
                                 }
                             }
 
                             Notification::make()
                                 ->success()
-                                ->title("{$count} pagos revertidos a Acreditado")
+                                ->title("{$count} pagos revertidos")
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),

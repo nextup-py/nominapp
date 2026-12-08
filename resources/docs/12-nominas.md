@@ -127,7 +127,7 @@ Borrador → Aprobado → Pagado
 | **Borrador** | Generado, pendiente de revisión. Se puede regenerar o editar. |
 | **Aprobado** | Revisado y aprobado. Para transferencias, pasa a Acreditado al confirmarse el depósito. Para efectivo, pasa directo a Pagado. |
 | **Acreditado** | El banco confirmó el depósito (solo transferencias) — ver el capítulo **Lotes de Pagos Bancarios**. |
-| **Pagado** | Pago registrado y completado. |
+| **Pagado** | Pago registrado y completado. El recibo guarda quién lo marcó y cuándo (visible en el historial de cambios). |
 
 ### Acciones disponibles por estado
 
@@ -138,7 +138,7 @@ Desde la vista del recibo (la mayoría también como acción de fila en la tabla
 | Borrador | Aprobar, Regenerar, Editar (método de pago y notas), Agregar ajuste HE (horas extra manuales), Eliminar (solo si no está en un lote bancario; la eliminación masiva omite los recibos que no estén en borrador) |
 | Aprobado | Marcar Acreditado (transferencia), Marcar Pagado (efectivo), Desaprobar, Descargar PDF |
 | Acreditado | Marcar Pagado, Revertir a Aprobado (si no está en un lote bancario), Descargar PDF |
-| Pagado | Revertir Pago, Descargar PDF |
+| Pagado | Revertir Pago (transferencia vuelve a Acreditado, efectivo a Aprobado), Descargar PDF |
 
 > **Editar** solo permite cambiar el método de pago y las notas del recibo — no los montos calculados.
 
@@ -147,7 +147,7 @@ Desde la vista del recibo (la mayoría también como acción de fila en la tabla
 Desde la vista de la planilla:
 
 - **Aprobar Todos** — aprueba en un solo paso todos los recibos en estado Borrador.
-- **Marcar Efectivo como Pagado** — marca como Pagados únicamente los recibos **en efectivo** que estén Aprobados. Los recibos por transferencia pasan a Pagado a través de la confirmación del lote bancario (ver **Lotes de Pagos Bancarios**), no desde este botón.
+- **Marcar Efectivo como Pagado** — solo disponible con la planilla **En Proceso**: no se registran pagos con la planilla cerrada (hay que reabrirla primero). Marca como Pagados únicamente los recibos **en efectivo** que estén Aprobados. Los recibos por transferencia pasan a Pagado a través de la confirmación del lote bancario (ver **Lotes de Pagos Bancarios**), no desde este botón.
 - **Enviar al Banco** — arma un lote con los recibos aprobados por transferencia para generar el archivo bancario (ver **Lotes de Pagos Bancarios**).
 - **Reporte de Salarios** — abre el reporte de salarios filtrado por esta planilla.
 
