@@ -74,6 +74,17 @@ Para agregar manualmente un empleado que no fue incluido: clic en **Agregar Reci
 
 **Regenerar recibos:** para recalcular todos los recibos de la planilla de una sola vez (por ejemplo, tras corregir una asistencia o un contrato), usar **Regenerar Recibos** en el menú de acciones — revierte a Borrador cualquier recibo ya aprobado y vuelve a calcular percepciones, deducciones, horas extra, ausencias y cuotas. También se puede regenerar un recibo individual desde su propia fila (ver más abajo).
 
+### Generador de salarios (paso a paso)
+
+**Nóminas → Generador de salarios** recorre el mes de la nómina en cinco pasos, apoyándose en las mismas pantallas y cálculos de siempre. Los pasos hechos se marcan, y se puede retomar otro día: la dirección de la pantalla lleva la planilla (`?planilla=`) y el avance sale del estado de la planilla.
+
+1. **Período:** elegir la **empresa** y la **frecuencia**. Con Mensual se elige el mes; con Quincenal, el mes y la quincena (del 1 al 15 o del 16 al fin de mes); con Semanal, las fechas **Desde** y **Hasta**. Por defecto trae el mes anterior. Si la planilla de ese período ya existe se retoma; si no, se crea en **Borrador** (hace falta permiso para crear planillas). Si el rango se pisa con otra planilla de la misma empresa y frecuencia, el sistema lo informa y no crea nada.
+2. **Verificar:** muestra los avisos del período en dos grupos. **Resolver antes de generar** reúne lo que cambia lo que se paga o se descuenta: jornadas sin salida, horas extra y tardanzas sin decidir, ausencias sin revisar, fallos de marcación sin resolver y pagos por débito sin cuenta bancaria. **Informativos** reúne el resto (sin contrato, sin descuento de IPS, salarios bajo el mínimo, percepciones que no aportan al IPS y deducciones obligatorias sin asignar). Cada aviso tiene un enlace **Abrir** a la pantalla donde se resuelve, si el usuario tiene acceso. **Actualizar verificación** vuelve a contar después de resolver. Ningún aviso bloquea: con avisos de «resolver antes» hay que marcar *Entiendo los avisos y quiero continuar igual* para pasar a la simulación.
+3. **Simular:** calcula la nómina con la asistencia de hoy sin guardar nada (ver **Simular la nómina sin guardar**) y permite descargar el Excel.
+4. **Generar** y 5. **Revisar y cerrar:** muestran los recibos por estado y abren la planilla, donde se generan por tandas, se aprueban y se cierra la planilla.
+
+> Una vez generados los recibos ya no se puede volver a verificar ni simular: esos pasos son previos a la generación. Quien tiene **Ver listado** de Períodos de Nómina abre el generador; crear la planilla exige además poder crear períodos.
+
 ### Simular la nómina sin guardar
 
 Para ensayar un mes, o compararlo contra un cálculo manual, ir a **Nóminas → Simulación de Nómina**:

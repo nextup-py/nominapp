@@ -23,6 +23,23 @@ class PayrollPreflightService
     /** Ausencias pendientes de una misma persona en el período desde las cuales se avisa (¿licencia sin cargar?). */
     public const LONG_ABSENCE_RUN = 5;
 
+    /**
+     * Avisos que conviene resolver antes de generar porque cambian lo que se paga o se descuenta (asistencia sin
+     * resolver y pagos por débito sin cuenta). El resto solo informa. El generador guiado los separa; ninguno bloquea.
+     *
+     * @var list<string>
+     */
+    public const RESOLVE_FIRST = [
+        'no_bank_account',
+        'missing_check_out',
+        'pending_overtime',
+        'pending_tardiness',
+        'pending_absences',
+        'absences_with_marks',
+        'long_absence_runs',
+        'pending_mark_failures',
+    ];
+
     /** Tipos de percepción cuyo aporte al IPS suele ser esperable (un plus fijo por cargo o responsabilidad). */
     private const IPS_EXPECTED_PERCEPTION_TYPES = ['salary', 'other'];
 
@@ -51,6 +68,27 @@ class PayrollPreflightService
         $checks = [...$checks, ...$this->missingMandatory($period)];
 
         return array_values(array_filter($checks, fn (array $check) => $check['count'] > 0));
+    }
+
+    /**
+     * Los avisos del período separados en «resolver antes de generar» (`RESOLVE_FIRST`) e «informativos».
+     *
+     * @return array{resolve: array<int, array{key: string, label: string, count: int}>, info: array<int, array{key: string, label: string, count: int}>}
+     */
+    public function grouped(PayrollPeriod $period): array
+    {
+        $resolve = [];
+        $info = [];
+
+        foreach ($this->check($period) as $check) {
+            if (in_array($check['key'], self::RESOLVE_FIRST, true)) {
+                $resolve[] = $check;
+            } else {
+                $info[] = $check;
+            }
+        }
+
+        return ['resolve' => $resolve, 'info' => $info];
     }
 
     /**
