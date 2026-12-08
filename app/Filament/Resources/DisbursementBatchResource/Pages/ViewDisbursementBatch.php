@@ -6,11 +6,9 @@ use App\Filament\Resources\AguinaldoPeriodResource;
 use App\Filament\Resources\DisbursementBatchResource;
 use App\Filament\Resources\PayrollPeriodResource;
 use App\Models\Aguinaldo;
-use App\Models\CompanyBankAccount;
-use App\Models\DisbursementBatch;
 use App\Models\Loan;
 use App\Models\Payroll;
-use App\Services\BankPaymentExportService;
+use App\Services\DisbursementBatchFileService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -19,7 +17,6 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Página de detalle de un lote de pago bancario.
@@ -122,102 +119,21 @@ class ViewDisbursementBatch extends ViewRecord
                 })
                 ->modalSubmitActionLabel('Descargar')
                 ->action(function (Action $action) {
-                    /** @var DisbursementBatch $batch */
-                    $batch = $this->record;
-
-                    $account = CompanyBankAccount::where('company_id', $batch->company_id)
-                        ->where('is_primary', true)
-                        ->where('status', 'active')
-                        ->first();
-
-                    if (! $account) {
+                    try {
+                        $file = app(DisbursementBatchFileService::class)->txt($this->record);
+                    } catch (\DomainException $e) {
                         Notification::make()->danger()
-                            ->title('Sin cuenta bancaria principal')
-                            ->body('La empresa no tiene cuenta bancaria principal activa configurada.')
+                            ->title('No se pudo generar el TXT')
+                            ->body($e->getMessage())
                             ->send();
                         $action->halt();
 
                         return;
                     }
-
-                    if (! $account->bank_company_id) {
-                        Notification::make()->danger()
-                            ->title('ID Empresa no configurado')
-                            ->body('Completá el ID Empresa en la cuenta bancaria principal antes de generar el TXT.')
-                            ->send();
-                        $action->halt();
-
-                        return;
-                    }
-
-                    $withBankAccounts = ['employee.bankAccounts' => fn ($q) => $q->where('is_primary', true)->where('status', 'active')];
-
-                    [$items, $amountField, $emptyTitle, $emptyMessage] = match ($batch->type) {
-                        'payroll' => [
-                            $batch->payrolls()->with($withBankAccounts)->get(),
-                            'net_salary',
-                            'Sin recibos disponibles',
-                            'No hay recibos en este lote para generar el TXT.',
-                        ],
-                        'loan' => [
-                            $batch->loans()->where('status', 'approved')->with($withBankAccounts)->get(),
-                            'amount',
-                            'Sin préstamos disponibles',
-                            'No hay préstamos aprobados en este lote para generar el TXT.',
-                        ],
-                        'aguinaldo' => [
-                            $batch->aguinaldos()->where('status', 'pending')->with($withBankAccounts)->get(),
-                            'aguinaldo_amount',
-                            'Sin aguinaldos disponibles',
-                            'No hay aguinaldos pendientes en este lote para generar el TXT.',
-                        ],
-                        default => [
-                            $batch->advances()->where('status', 'approved')->with($withBankAccounts)->get(),
-                            'amount',
-                            'Sin adelantos disponibles',
-                            'No hay adelantos aprobados en este lote para generar el TXT.',
-                        ],
-                    };
-
-                    if ($items->isEmpty()) {
-                        Notification::make()->warning()
-                            ->title($emptyTitle)
-                            ->body($emptyMessage)
-                            ->send();
-                        $action->halt();
-
-                        return;
-                    }
-
-                    $params = [
-                        'id_empresa' => $account->bank_company_id,
-                        'cuenta_debito' => $account->account_number,
-                        'moneda' => 'Guaraní',
-                        'tipo' => 'Crédito',
-                        'fecha_credito' => $batch->fecha_credito->format('Y-m-d'),
-                    ];
-
-                    $content = app(BankPaymentExportService::class)->generateTxt(
-                        $params,
-                        $items,
-                        stampDate: false,
-                        amountField: $amountField,
-                    );
-
-                    // Guarda el TXT en storage y registra la ruta en el lote.
-                    if ($batch->file_path) {
-                        Storage::disk('public')->delete($batch->file_path);
-                    }
-
-                    $filename = 'TRANSFER_'.$batch->id.'_'.now()->format('Y_m_d_H_i_s').'.txt';
-                    $path = 'disbursement_batches/'.$filename;
-                    Storage::disk('public')->put($path, $content);
-
-                    $batch->update(['file_path' => $path]);
 
                     return response()->streamDownload(
-                        fn () => print ($content),
-                        $filename,
+                        fn () => print ($file['content']),
+                        $file['filename'],
                         ['Content-Type' => 'text/plain; charset=UTF-8']
                     );
                 }),

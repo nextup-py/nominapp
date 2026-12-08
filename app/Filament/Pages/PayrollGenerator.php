@@ -9,15 +9,20 @@ use App\Filament\Resources\AttendanceDayResource;
 use App\Filament\Resources\AttendanceMarkFailureResource;
 use App\Filament\Resources\ContractResource;
 use App\Filament\Resources\DeductionResource;
+use App\Filament\Resources\DisbursementBatchResource;
 use App\Filament\Resources\EmployeeResource;
 use App\Filament\Resources\PayrollPeriodResource;
+use App\Filament\Resources\PayrollResource;
 use App\Filament\Resources\PerceptionResource;
 use App\Models\Company;
+use App\Models\DisbursementBatch;
 use App\Models\PayrollPeriod;
+use App\Services\PayrollBankBatchService;
 use App\Services\PayrollGeneratorProgress;
 use App\Services\PayrollGeneratorService;
 use App\Services\PayrollPeriodWorkflow;
 use App\Services\PayrollPreflightService;
+use App\Services\PayrollService;
 use App\Services\PayrollSimulationService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -31,6 +36,8 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 /**
@@ -42,9 +49,8 @@ use Livewire\Attributes\Url;
  */
 class PayrollGenerator extends Page implements HasForms
 {
-    use RunsPayrollBatches;
-
     use InteractsWithForms;
+    use RunsPayrollBatches;
     use UsesNavigationLayout;
 
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-check';
@@ -571,7 +577,7 @@ class PayrollGenerator extends Page implements HasForms
     }
 
     /** Barra de avance de la generación por tandas. */
-    public function batchProgress(): ?\Illuminate\Support\HtmlString
+    public function batchProgress(): ?HtmlString
     {
         return $this->batchProgressHtml();
     }
@@ -668,10 +674,194 @@ class PayrollGenerator extends Page implements HasForms
             ->send();
     }
 
+    /** Recibos en borrador pendientes de regenerar en esta corrida (se regeneran por tandas). */
+    #[Locked]
+    public array $regenQueue = [];
+
+    /** Total de recibos en borrador al iniciar la regeneración (para la barra de avance). */
+    #[Locked]
+    public int $regenTotal = 0;
+
+    /** Recibos regenerados en esta corrida. */
+    #[Locked]
+    public int $regenDone = 0;
+
+    /** @var list<string> Empleados cuyo recibo no se pudo regenerar. */
+    #[Locked]
+    public array $regenFailed = [];
+
+    /** Fecha de acreditación del lote bancario que se va a crear (Y-m-d). */
+    public ?string $bankDate = null;
+
+    /** Empresa del lote bancario cuando la planilla tiene recibos de varias. */
+    public ?int $bankCompanyId = null;
+
+    /** Cuántos recibos en borrador se pueden regenerar. */
+    public function regenerableCount(): int
+    {
+        $period = $this->period();
+
+        return $period ? count(app(PayrollPeriodWorkflow::class)->regenerableIds($period)) : 0;
+    }
+
+    /** Arranca la regeneración por tandas de los recibos en borrador. */
+    public function startRegeneration(): void
+    {
+        abort_unless(auth()->user()->can('regenerate_payroll'), 403);
+        $period = $this->period();
+        abort_unless($period && $period->status === 'processing' && ! $this->batchRunning, 403);
+
+        $this->regenQueue = app(PayrollPeriodWorkflow::class)->regenerableIds($period);
+        $this->regenTotal = count($this->regenQueue);
+        $this->regenDone = 0;
+        $this->regenFailed = [];
+
+        if ($this->regenTotal === 0) {
+            Notification::make()->warning()->title('Sin recibos para regenerar')->body('Solo se regeneran los recibos en borrador.')->send();
+
+            return;
+        }
+
+        $this->js('$wire.regenerateNext()');
+    }
+
+    /** Regenera la siguiente tanda y pide la siguiente al navegador hasta terminar. */
+    public function regenerateNext(PayrollService $payrollService): void
+    {
+        abort_unless(auth()->user()->can('regenerate_payroll'), 403);
+        $period = $this->period();
+
+        if (! $period || $period->status !== 'processing' || $this->regenQueue === []) {
+            return;
+        }
+
+        $ids = array_splice($this->regenQueue, 0, self::BATCH_SIZE);
+
+        foreach ($period->payrolls()->whereIn('id', $ids)->where('status', 'draft')->with('employee')->get() as $payroll) {
+            try {
+                $payrollService->regenerateForEmployee($payroll);
+                $this->regenDone++;
+            } catch (\Throwable $e) {
+                report($e);
+                $this->regenFailed[] = $payroll->employee?->full_name ?? "Recibo {$payroll->id}";
+            }
+        }
+
+        if ($this->regenQueue !== []) {
+            $this->js('setTimeout(() => $wire.regenerateNext(), 50)');
+
+            return;
+        }
+
+        $done = $this->regenDone;
+        $failed = $this->regenFailed;
+        $this->regenTotal = 0;
+        $this->regenDone = 0;
+        $this->regenFailed = [];
+
+        Notification::make()
+            ->{$failed === [] ? 'success' : 'warning'}()
+            ->title($failed === [] ? 'Recibos regenerados' : 'Regeneración parcial')
+            ->body("Se regeneraron {$done} recibo(s)".($failed === [] ? '.' : '. Fallaron: '.implode(', ', $failed).'. Revisar el log.'))
+            ->persistent($failed !== [])
+            ->send();
+    }
+
+    /** Barra de avance de la regeneración, o null si no hay una en curso. */
+    public function regenProgress(): ?HtmlString
+    {
+        if ($this->regenTotal === 0) {
+            return null;
+        }
+
+        $done = $this->regenDone + count($this->regenFailed);
+        $percent = min(100, (int) round($done / $this->regenTotal * 100));
+        $label = e("Regenerando recibos: {$done} de {$this->regenTotal}. No cierre esta pantalla hasta que termine.");
+
+        return new HtmlString(
+            '<div style="max-width:32rem;"><div style="font-size:.875rem;margin-bottom:.25rem;">'.$label.'</div>'
+            .'<div style="height:.5rem;border-radius:9999px;background:rgba(var(--gray-500),.2);overflow:hidden;">'
+            .'<div style="height:100%;width:'.$percent.'%;background:rgb(var(--primary-500));transition:width .3s;"></div></div></div>'
+        );
+    }
+
+    /**
+     * Estado del pago por banco: recibos que entran en un lote, empleados sin cuenta, empresas y lotes ya creados.
+     *
+     * @return array<string, mixed>
+     */
+    public function bank(): array
+    {
+        $period = $this->period();
+
+        if (! $period || $period->status === 'draft') {
+            return ['summary' => ['eligible' => 0, 'missing_accounts' => 0, 'total' => 0.0], 'missing' => [], 'companies' => [], 'batches' => collect()];
+        }
+
+        $service = app(PayrollBankBatchService::class);
+        $companies = $service->companyOptions($period);
+        $companyId = count($companies) === 1 ? (int) array_key_first($companies) : $this->bankCompanyId;
+
+        return [
+            'summary' => $service->summary($period),
+            'missing' => $service->missingAccounts($period, $companyId)->map(fn ($p) => ['name' => $p->employee?->full_name, 'ci' => $p->employee?->ci])->all(),
+            'companies' => $companies,
+            'batches' => DisbursementBatch::query()
+                ->where('type', 'payroll')
+                ->whereHas('payrolls', fn ($q) => $q->where('payroll_period_id', $period->id))
+                ->withCount('payrolls')
+                ->with('company')
+                ->orderBy('id')
+                ->get(),
+        ];
+    }
+
+    /** Crea el lote bancario con los recibos aprobados por transferencia (mismo permiso que en la planilla). */
+    public function createBankBatch(PayrollBankBatchService $service): void
+    {
+        abort_unless(auth()->user()->can('create_disbursement_batch'), 403);
+        $period = $this->period();
+        abort_unless($period && $period->status === 'processing', 403);
+
+        $companies = $service->companyOptions($period);
+        $companyId = count($companies) === 1 ? (int) array_key_first($companies) : $this->bankCompanyId;
+
+        if (! $companyId || ! isset($companies[$companyId])) {
+            Notification::make()->danger()->title('Seleccionar la empresa del lote')->send();
+
+            return;
+        }
+
+        $date = $this->bankDate ?: today()->toDateString();
+
+        if (Carbon::parse($date)->lt(today())) {
+            Notification::make()->danger()->title('La fecha de acreditación no puede ser pasada')->send();
+
+            return;
+        }
+
+        try {
+            $batch = $service->create($period, $companyId, $date, null, Auth::id());
+        } catch (\DomainException $e) {
+            Notification::make()->danger()->title('No se pudo crear el lote')->body($e->getMessage())->send();
+
+            return;
+        }
+
+        $count = $batch->payrolls()->count();
+        Notification::make()->success()->title('Lote creado')->body("{$count} recibo(s) en el lote. Descargar el TXT y subirlo al banco.")->send();
+    }
+
+    /** Enlace al lote bancario. */
+    public function batchUrl(int $id): string
+    {
+        return DisbursementBatchResource::getUrl('view', ['record' => $id]);
+    }
+
     /** Enlace al recibo para revisarlo. */
     public function payrollUrl(int $id): string
     {
-        return \App\Filament\Resources\PayrollResource::getUrl('view', ['record' => $id]);
+        return PayrollResource::getUrl('view', ['record' => $id]);
     }
 
     /** Permisos de las acciones del paso de revisión (los mismos que en la planilla). */

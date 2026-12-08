@@ -9,6 +9,7 @@ use App\Http\Controllers\AttendancePdfReportController;
 use App\Http\Controllers\CashPaymentSheetController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractReportController;
+use App\Http\Controllers\DisbursementBatchController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeFaceController;
@@ -168,6 +169,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/adelantos/pdf/masivo', [AdvanceController::class, 'bulkPdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.pdf.bulk');
     Route::get('/adelantos/reporte/pdf', [AdvanceReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Advance')->name('advances.report.pdf');
     Route::get('/nominas/generador/{period}/verificacion', [PayrollGeneratorController::class, 'verification'])->middleware('can:view,period')->name('payroll-generator.verification');
+    Route::get('/lotes-bancarios/{disbursementBatch}/txt', [DisbursementBatchController::class, 'txt'])->middleware('can:view,disbursementBatch')->name('disbursement-batches.txt');
     Route::get('/nominas/simulacion/excel', [PayrollSimulationController::class, 'excel'])->middleware('can:viewAny,App\\Models\\PayrollPeriod')->name('payroll-simulation.excel');
     Route::get('/nominas/reporte/salarios/pdf', [SalaryReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Payroll')->name('salary-report.pdf');
     Route::get('/asistencia/reporte/asistencias/pdf', [AttendancePdfReportController::class, 'attendance'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.attendance.pdf');

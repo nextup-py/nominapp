@@ -7,9 +7,9 @@ use App\Filament\Pages\SalaryReport;
 use App\Filament\Resources\DisbursementBatchResource;
 use App\Filament\Resources\PayrollPeriodResource;
 use App\Models\Company;
-use App\Models\DisbursementBatch;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
+use App\Services\PayrollBankBatchService;
 use App\Services\PayrollPeriodWorkflow;
 use App\Services\PayrollPreflightService;
 use App\Services\PayrollService;
@@ -24,6 +24,7 @@ use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
@@ -50,7 +51,7 @@ class ViewPayrollPeriod extends ViewRecord
     /**
      * Subtítulo de la página: barra de avance mientras se generan los recibos por tandas.
      */
-    public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
+    public function getSubheading(): string|Htmlable|null
     {
         return $this->batchProgressHtml();
     }
@@ -311,18 +312,8 @@ class ViewPayrollPeriod extends ViewRecord
                         ];
                     })
                     ->action(function (array $data) {
-                        $companyOptions = Company::query()
-                            ->whereHas(
-                                'branches.employees.payrolls',
-                                fn ($q) => $q
-                                    ->where('payroll_period_id', $this->record->id)
-                                    ->where('status', 'approved')
-                                    ->where('payment_method', 'transfer')
-                                    ->whereNull('disbursement_batch_id')
-                            )
-                            ->pluck('id')
-                            ->toArray();
-
+                        $service = app(PayrollBankBatchService::class);
+                        $companyOptions = array_keys($service->companyOptions($this->record));
                         $companyId = $data['company_id'] ?? (count($companyOptions) === 1 ? $companyOptions[0] : null);
 
                         if (! $companyId) {
@@ -331,50 +322,20 @@ class ViewPayrollPeriod extends ViewRecord
                             return;
                         }
 
-                        $missingAccounts = Payroll::query()
-                            ->where('payroll_period_id', $this->record->id)
-                            ->where('status', 'approved')
-                            ->where('payment_method', 'transfer')
-                            ->whereNull('disbursement_batch_id')
-                            ->whereHas('employee.branch', fn ($q) => $q->where('company_id', $companyId))
-                            ->whereDoesntHave(
-                                'employee.bankAccounts',
-                                fn ($q) => $q->where('is_primary', true)->where('status', 'active')
-                            )
-                            ->with('employee')
-                            ->get();
-
-                        if ($missingAccounts->isNotEmpty()) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Hay empleados sin cuenta bancaria')
-                                ->body('Registre las cuentas bancarias faltantes antes de crear el lote.')
-                                ->send();
+                        try {
+                            $batch = $service->create($this->record, (int) $companyId, $data['fecha_credito'], $data['notes'] ?? null, Auth::id());
+                        } catch (\DomainException $e) {
+                            Notification::make()->danger()->title('No se pudo crear el lote')->body($e->getMessage())->send();
 
                             return;
                         }
 
-                        $batch = DisbursementBatch::create([
-                            'type' => 'payroll',
-                            'company_id' => $companyId,
-                            'fecha_credito' => $data['fecha_credito'],
-                            'status' => 'pending',
-                            'notes' => $data['notes'] ?? null,
-                            'created_by_id' => Auth::id(),
-                        ]);
-
-                        $updated = Payroll::query()
-                            ->where('payroll_period_id', $this->record->id)
-                            ->where('status', 'approved')
-                            ->where('payment_method', 'transfer')
-                            ->whereNull('disbursement_batch_id')
-                            ->whereHas('employee.branch', fn ($q) => $q->where('company_id', $companyId))
-                            ->update(['disbursement_batch_id' => $batch->id]);
+                        $count = $batch->payrolls()->count();
 
                         Notification::make()
                             ->success()
                             ->title('Lote creado')
-                            ->body("Se creó el lote con {$updated} ".($updated === 1 ? 'recibo' : 'recibos').'. Redirigiendo...')
+                            ->body("Se creó el lote con {$count} ".($count === 1 ? 'recibo' : 'recibos').'. Redirigiendo...')
                             ->send();
 
                         $this->redirect(DisbursementBatchResource::getUrl('view', ['record' => $batch]));

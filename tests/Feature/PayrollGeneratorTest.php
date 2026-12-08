@@ -3,13 +3,17 @@
 use App\Filament\Pages\PayrollGenerator;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\CompanyBankAccount;
 use App\Models\Contract;
 use App\Models\Department;
+use App\Models\DisbursementBatch;
 use App\Models\Employee;
+use App\Models\EmployeeBankAccount;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\PayrollBankBatchService;
 use App\Services\PayrollGeneratorProgress;
 use App\Services\PayrollGeneratorService;
 use App\Services\PayrollPreflightService;
@@ -670,4 +674,127 @@ it('lista a los empleados que quedaron sin recibo en la revisión', function () 
     Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
         ->assertSee('Empleados sin recibo')
         ->assertSee('Dor, Genera');
+});
+
+// ─── Paso 5: pago por banco y regenerar borradores ──────────────────────────
+
+/** Da al empleado del recibo una cuenta bancaria principal activa. */
+function genBankAccount(Payroll $payroll): void
+{
+    EmployeeBankAccount::factory()->create(['employee_id' => $payroll->employee_id, 'is_primary' => true, 'status' => 'active']);
+}
+
+it('crea el lote bancario desde el generador con los recibos aprobados por transferencia', function () {
+    $period = genPeriod($company = genCompany(), 'processing');
+    $transfer = genPayroll($period, 'approved', 3_000_000, 'transfer');
+    $cash = genPayroll($period, 'approved');
+    $draft = genPayroll($period, 'draft', 3_000_000, 'transfer');
+    genBankAccount($transfer);
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Pago por banco')
+        ->set('bankDate', today()->toDateString())
+        ->call('createBankBatch');
+
+    $batch = DisbursementBatch::first();
+
+    expect($batch)->not->toBeNull()
+        ->and($batch->type)->toBe('payroll')
+        ->and($batch->company_id)->toBe($company->id)
+        ->and($transfer->fresh()->disbursement_batch_id)->toBe($batch->id)
+        ->and($cash->fresh()->disbursement_batch_id)->toBeNull()
+        ->and($draft->fresh()->disbursement_batch_id)->toBeNull();
+});
+
+it('no crea el lote y lista a los empleados sin cuenta bancaria principal', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $payroll = genPayroll($period, 'approved', 3_000_000, 'transfer');
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('sin cuenta bancaria principal activa')
+        ->assertSee($payroll->employee->ci)
+        ->call('createBankBatch');
+
+    expect(DisbursementBatch::count())->toBe(0)
+        ->and($payroll->fresh()->disbursement_batch_id)->toBeNull();
+});
+
+it('no crea el lote con fecha de acreditación pasada', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genBankAccount(genPayroll($period, 'approved', 3_000_000, 'transfer'));
+    genAdmin();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->set('bankDate', today()->subDay()->toDateString())
+        ->call('createBankBatch');
+
+    expect(DisbursementBatch::count())->toBe(0);
+});
+
+it('no crea el lote sin el permiso create_disbursement_batch', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genBankAccount(genPayroll($period, 'approved', 3_000_000, 'transfer'));
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('createBankBatch')
+        ->assertForbidden();
+});
+
+it('muestra el enlace al TXT del lote pendiente y el TXT se descarga con permiso', function () {
+    $period = genPeriod($company = genCompany(), 'processing');
+    $payroll = genPayroll($period, 'approved', 3_000_000, 'transfer');
+    genBankAccount($payroll);
+    genAdmin();
+    CompanyBankAccount::factory()->create(['company_id' => $company->id, 'is_primary' => true, 'status' => 'active', 'bank_company_id' => '12345']);
+
+    app(PayrollBankBatchService::class)->create($period, $company->id, today()->toDateString(), null, auth()->id());
+    $batch = DisbursementBatch::first();
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Descargar TXT');
+
+    $this->get(route('disbursement-batches.txt', $batch))->assertOk()->assertHeader('Content-Disposition');
+    expect($batch->fresh()->file_path)->not->toBeNull();
+});
+
+it('el TXT responde 422 con el motivo si la empresa no tiene cuenta principal', function () {
+    $period = genPeriod($company = genCompany(), 'processing');
+    genBankAccount(genPayroll($period, 'approved', 3_000_000, 'transfer'));
+    genAdmin();
+    app(PayrollBankBatchService::class)->create($period, $company->id, today()->toDateString(), null, auth()->id());
+
+    $this->get(route('disbursement-batches.txt', DisbursementBatch::first()))->assertStatus(422);
+});
+
+it('regenera por tandas solo los recibos en borrador', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    $draft = genPayroll($period);
+    $approved = genPayroll($period, 'approved');
+    genAdmin();
+
+    $component = Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->assertSee('Regenerar borradores')
+        ->call('startRegeneration')
+        ->assertSet('regenTotal', 1);
+
+    for ($i = 0; $i < 3 && $component->get('regenQueue') !== []; $i++) {
+        $component->call('regenerateNext');
+    }
+
+    expect($component->get('regenQueue'))->toBe([])
+        ->and($approved->fresh()->status)->toBe('approved')
+        ->and($approved->fresh()->updated_at->equalTo($approved->updated_at))->toBeTrue();
+});
+
+it('no regenera desde el generador sin el permiso regenerate_payroll', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period);
+    genUserWith([]);
+
+    Livewire::withQueryParams(['planilla' => $period->id])->test(PayrollGenerator::class)
+        ->call('startRegeneration')
+        ->assertForbidden();
 });
