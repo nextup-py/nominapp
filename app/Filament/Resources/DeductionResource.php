@@ -91,6 +91,9 @@ class DeductionResource extends Resource
                             ->placeholder('Ejemplo: Aporte Obrero IPS')
                             ->required()
                             ->maxLength(60)
+                            ->live(onBlur: true)
+                            ->hint(fn (?string $state, ?Deduction $record): ?string => Deduction::similarNameHint($state, $record?->id))
+                            ->hintColor('warning')
                             ->columnSpan(1),
 
                         TextInput::make('code')
@@ -158,7 +161,7 @@ class DeductionResource extends Resource
                             ->required(fn (Get $get) => $get('calculation') === 'fixed' && $get('type') !== 'loan')
                             ->helperText(fn (Get $get) => $get('type') === 'loan'
                                 ? 'Dejar vacío: el monto se fija por cada cuota o adelanto.'
-                                : 'Monto que se descontará por nómina.')
+                                : 'Monto que se descontará en cada nómina. Para cambiarlo a quienes ya lo tienen, usar «Ajustar montos» del listado.')
                             ->columnSpan(1),
 
                         TextInput::make('percent')
@@ -208,9 +211,22 @@ class DeductionResource extends Resource
                                     : 'Se asigna sola a los empleados nuevos; a los existentes hay que aplicarla con «Aplicar a los que faltan».'))
                             ->default(false)
                             ->inline(false)
+                            ->live()
                             ->disabled(fn (?Deduction $record) => $record?->isSystem() ?? false)
                             ->dehydrated(fn (?Deduction $record) => ! ($record?->isSystem() ?? false))
                             ->columnSpan(1),
+
+                        Toggle::make('confirm_mandatory')
+                            ->label('Confirmo que se asignará a cada empleado nuevo')
+                            ->helperText(fn (Get $get): string => $get('calculation') === 'fixed' && filled($get('amount'))
+                                ? 'Cada empleado nuevo tendrá este descuento de Gs. '.number_format((float) $get('amount'), 0, ',', '.').' por nómina. A los empleados actuales no se les asigna sola.'
+                                : 'Cada empleado nuevo tendrá este descuento desde su alta. A los empleados actuales no se les asigna sola.')
+                            ->accepted()
+                            ->validationMessages(['accepted' => 'Confirmar la asignación automática o desmarcar «Deducción Obligatoria».'])
+                            ->dehydrated(false)
+                            ->inline(false)
+                            ->visible(fn (Get $get, ?Deduction $record): bool => (bool) $get('is_mandatory') && ! ($record?->is_mandatory) && ! ($record?->isSystem() ?? false))
+                            ->columnSpanFull(),
 
                         Toggle::make('is_active')
                             ->label('Activa')

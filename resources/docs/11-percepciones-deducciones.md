@@ -25,7 +25,7 @@ El catálogo de Percepciones y Deducciones define los conceptos que se pueden as
 1. Ir a **Nóminas → Percepciones**
 2. Clic en **Nueva percepción**
 3. Completar:
-   - **Nombre** y **Código** (único, ej: `BON-TRANS`)
+   - **Nombre** y **Código** (único, ej: `BON-TRANS`). Si ya existe un concepto con un nombre igual o parecido, el campo **Nombre** lo avisa (por ejemplo «Ya existe «Bonificación por Desempeño» (BON-DES)») para evitar duplicados; es solo un aviso y no impide guardar
    - **Tipo:** Salarial, Viáticos, Subsidio u Otro
    - **Tipo de cálculo:** Monto Fijo (Gs.) o Porcentaje del salario
    - **Monto** o **porcentaje** según el tipo de cálculo elegido
@@ -74,6 +74,7 @@ Funciona igual que en percepciones (pestañas **Activas / Inactivas / Todas**, *
 
 Marcar una deducción como **Obligatoria** la asigna sola a los empleados **nuevos**, pero no a los que ya existen. Para que no queden diferencias sin notar:
 
+- Al marcar **Deducción Obligatoria** en una deducción nueva (o que no lo era), el formulario pide confirmar que se asignará a cada empleado nuevo —con el monto fijo, si lo tiene— y recuerda que a los actuales no se les asigna sola.
 - La columna **Sin asignar** del listado cuenta los empleados activos que no la tienen, y el formulario de edición lo repite.
 - La acción **Aplicar a los que faltan** (menú de la fila) la asigna desde hoy a esos empleados, con confirmación. Nunca se asigna sola al guardar.
 - El verificador previo de **Generar Recibos** avisa, por cada deducción obligatoria (salvo IPS, que tiene su propio aviso), cuántos empleados de la nómina no la tienen vigente en el período. Solo informa, no bloquea.

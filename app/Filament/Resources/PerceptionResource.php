@@ -90,6 +90,9 @@ class PerceptionResource extends Resource
                             ->placeholder('Ejemplo: Bonificación por Desempeño')
                             ->required()
                             ->maxLength(60)
+                            ->live(onBlur: true)
+                            ->hint(fn (?string $state, ?Perception $record): ?string => Perception::similarNameHint($state, $record?->id))
+                            ->hintColor('warning')
                             ->columnSpan(1),
 
                         TextInput::make('code')
@@ -136,7 +139,7 @@ class PerceptionResource extends Resource
                             ->prefix('₲')
                             ->visible(fn (Get $get) => $get('calculation') === 'fixed')
                             ->required(fn (Get $get) => $get('calculation') === 'fixed')
-                            ->helperText('Monto que se suma por nómina.')
+                            ->helperText('Monto que se suma en cada nómina. Para cambiarlo a quienes ya lo tienen, usar «Ajustar montos» del listado.')
                             ->columnSpan(1),
 
                         TextInput::make('percent')
