@@ -20,7 +20,7 @@ Las planillas definen el rango de fechas de cada liquidación. Todo el proceso d
 
 1. Ir a **Nóminas → Planillas**
 2. Clic en **Nueva Planilla**
-3. Seleccionar la **empresa** y la **frecuencia:** Mensual, Quincenal o Semanal — al elegirla, el sistema propone automáticamente las fechas de inicio y fin del período actual (se pueden ajustar)
+3. Seleccionar la **empresa** y la **frecuencia:** Mensual, Quincenal o Semanal — al elegirla, el sistema propone automáticamente las fechas de inicio y fin del período actual (se pueden ajustar). Si las fechas se pisan con otra planilla de la misma empresa y frecuencia, el sistema no deja guardar y nombra la planilla en conflicto (cada día debe estar en una sola planilla; así no se generan dos recibos por el mismo trabajo)
 4. El **nombre** se genera automáticamente:
    - Mensual: "Enero 2026"
    - Quincenal: "Quincena 01/01/2026 - 15/01/2026"

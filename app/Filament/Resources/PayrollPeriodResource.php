@@ -107,7 +107,7 @@ class PayrollPeriodResource extends Resource
                             ->closeOnDateSelection()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn (callable $set) => $set('end_date', null))
+                            ->afterStateUpdated(fn (callable $set, $get) => filled($get('end_date')) && $get('end_date') < $get('start_date') ? $set('end_date', null) : null)
                             ->columnSpan(1),
 
                         DatePicker::make('end_date')
@@ -122,17 +122,16 @@ class PayrollPeriodResource extends Resource
                             ->rules([
                                 function ($get, $record) {
                                     return function (string $_attribute, $value, \Closure $fail) use ($get, $record) {
-                                        $query = PayrollPeriod::where('company_id', $get('company_id'))
-                                            ->where('frequency', $get('frequency'))
-                                            ->where('start_date', $get('start_date'))
-                                            ->where('end_date', $value);
+                                        $clash = PayrollPeriod::findOverlapping(
+                                            filled($get('company_id')) ? (int) $get('company_id') : null,
+                                            $get('frequency'),
+                                            $get('start_date'),
+                                            $value,
+                                            $record?->id,
+                                        );
 
-                                        if ($record?->id) {
-                                            $query->where('id', '!=', $record->id);
-                                        }
-
-                                        if ($query->exists()) {
-                                            $fail('Ya existe un período con esta frecuencia y fechas para esa empresa.');
+                                        if ($clash) {
+                                            $fail("Estas fechas se pisan con la planilla «{$clash->name}» ({$clash->start_date->format('d/m/Y')} al {$clash->end_date->format('d/m/Y')}). Cada día debe estar en una sola planilla de la misma empresa y frecuencia.");
                                         }
                                     };
                                 },

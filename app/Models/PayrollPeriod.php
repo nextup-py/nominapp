@@ -86,6 +86,27 @@ class PayrollPeriod extends Model implements Auditable
         );
     }
 
+    /**
+     * Busca otra planilla de la misma empresa y frecuencia cuyas fechas se pisen con el rango dado.
+     *
+     * Dos planillas que cubren un mismo día generarían dos recibos por el mismo trabajo.
+     */
+    public static function findOverlapping(?int $companyId, ?string $frequency, ?string $start, ?string $end, ?int $ignoreId = null): ?self
+    {
+        if (blank($companyId) || blank($frequency) || blank($start) || blank($end)) {
+            return null;
+        }
+
+        return static::query()
+            ->where('company_id', $companyId)
+            ->where('frequency', $frequency)
+            ->where('start_date', '<=', $end)
+            ->where('end_date', '>=', $start)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->orderBy('start_date')
+            ->first();
+    }
+
     public static function frequencyOptions(): array
     {
         return [
