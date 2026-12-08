@@ -189,27 +189,127 @@
         @endif
     @endif
 
-    {{-- Pasos 4 y 5: generar, aprobar y cerrar se hacen desde la planilla --}}
-    @if (in_array($step, ['generate', 'review'], true) && $period)
+    {{-- Paso 4: generar los recibos por tandas (retomable) --}}
+    @if ($step === 'generate' && $period && $period->status === 'draft')
         @php($counts = $this->payrollCounts())
-        <x-filament::section :heading="$step === 'generate' ? '4. Generar los recibos' : '5. Revisar y cerrar la planilla'"
-            description="Los recibos se generan por tandas, se aprueban y la planilla se cierra desde su pantalla.">
-            @if ($counts !== [])
-                <ul style="margin:0 0 1rem; padding-left:1.25rem;">
-                    @foreach ($counts as $status => $total)
-                        <li><strong>{{ $total }}</strong> {{ \App\Models\Payroll::getStatusLabels()[$status] ?? $status }}</li>
-                    @endforeach
-                </ul>
+        @php($existing = array_sum($counts))
+        @php($pending = app(\App\Services\PayrollPeriodWorkflow::class)->pendingEmployeesCount($period))
+        <x-filament::section heading="4. Generar los recibos" description="Se generan por tandas de a {{ \App\Filament\Pages\PayrollGenerator::BATCH_SIZE }} empleados. Lo ya generado queda guardado: si se interrumpe, se continúa donde quedó.">
+            @if ($batchRunning)
+                {{ $this->batchProgress() }}
+                <p style="margin:.75rem 0 0; font-size:.875rem;">Generando recibos, no cierre esta pantalla hasta que termine.</p>
             @else
-                <p style="margin:0 0 1rem;">Todavía no hay recibos generados.</p>
+                <p style="margin:0 0 1rem;">
+                    @if ($existing > 0)
+                        La generación se interrumpió: hay <strong>{{ $existing }}</strong> recibos generados y faltan <strong>{{ $pending }}</strong> empleados.
+                    @else
+                        Se van a generar los recibos de <strong>{{ $pending }}</strong> empleados.
+                    @endif
+                    Los netos bajos o negativos solo se marcan para revisar en el paso siguiente: no frenan la generación.
+                </p>
+                <div style="display:flex; gap:.75rem; flex-wrap:wrap;">
+                    @if ($this->can('generate_payrolls_period') && $pending > 0)
+                        <x-filament::button icon="heroicon-o-document-plus" wire:click="startBatchGeneration" wire:loading.attr="disabled" wire:target="startBatchGeneration">
+                            {{ $existing > 0 ? 'Continuar generando' : 'Generar recibos' }}
+                        </x-filament::button>
+                    @elseif (! $this->can('generate_payrolls_period'))
+                        <p style="margin:0; font-size:.875rem;">No se tiene permiso para generar recibos.</p>
+                    @endif
+                    @if ($existing === 0)
+                        <x-filament::button color="gray" wire:click="goTo('simulate')">Volver a la simulación</x-filament::button>
+                    @endif
+                </div>
+            @endif
+        </x-filament::section>
+    @endif
+
+    {{-- Paso 5: revisar, aprobar, pagar el efectivo y cerrar --}}
+    @if (in_array($step, ['generate', 'review'], true) && $period && $period->status !== 'draft')
+        @php($review = $this->review())
+        @php($money = fn ($v) => 'Gs. '.number_format((float) $v, 0, ',', '.'))
+        @php($labels = \App\Models\Payroll::getStatusLabels())
+        @php($closed = $period->status === 'closed')
+
+        @if ($batchRunning)
+            <x-filament::section heading="Generando recibos">
+                {{ $this->batchProgress() }}
+            </x-filament::section>
+        @endif
+
+        <x-filament::section :heading="$closed ? '5. Planilla cerrada' : '5. Revisar y cerrar la planilla'"
+            :description="$closed ? 'La planilla ya está cerrada. Para modificarla hay que reabrirla desde su pantalla.' : 'Aprobar los recibos, pagar el efectivo y cerrar la planilla.'">
+            <ul style="margin:0 0 1rem; padding-left:1.25rem;">
+                @foreach ($review['summary'] as $status => $row)
+                    <li><strong>{{ $row['count'] }}</strong> {{ $labels[$status] ?? $status }} · neto {{ $money($row['net']) }}</li>
+                @endforeach
+            </ul>
+
+            @if ($review['close_blockers'] && ! $closed)
+                <p style="margin:0 0 1rem; font-size:.875rem;">Para cerrar falta resolver: {{ $review['close_blockers'] }}.</p>
             @endif
 
-            <div style="display:flex; gap:.75rem; flex-wrap:wrap;">
-                <x-filament::button tag="a" :href="$this->periodUrl()" icon="heroicon-o-arrow-top-right-on-square">Abrir la planilla</x-filament::button>
-                @if (\App\Services\PayrollGeneratorProgress::stage($period) === 'verify')
-                    <x-filament::button color="gray" wire:click="goTo('simulate')">Volver a la simulación</x-filament::button>
-                @endif
-            </div>
+            @if (! $closed)
+                <div style="display:flex; gap:.75rem; flex-wrap:wrap;">
+                    @if ($review['drafts'] > 0 && $this->can('approve_payroll'))
+                        <x-filament::button icon="heroicon-o-check-circle" color="success" wire:click="approveAll"
+                            wire:confirm="{{ $this->approveDescription() }}" wire:loading.attr="disabled" wire:target="approveAll">
+                            Aprobar todos
+                        </x-filament::button>
+                    @endif
+                    @if ($review['cash'] > 0 && $this->can('mark_paid_payroll'))
+                        <x-filament::button icon="heroicon-o-banknotes" color="success" wire:click="markCashPaid"
+                            wire:confirm="Se marcarán como pagados {{ $review['cash'] }} recibo(s) aprobados en efectivo."
+                            wire:loading.attr="disabled" wire:target="markCashPaid">
+                            Marcar efectivo como pagado
+                        </x-filament::button>
+                    @endif
+                    @if ($this->can('close_payroll_period') && ! $review['close_blockers'])
+                        <x-filament::button icon="heroicon-o-lock-closed" color="danger" wire:click="closePeriod"
+                            wire:confirm="{{ $this->closeDescription() }}" wire:loading.attr="disabled" wire:target="closePeriod">
+                            Cerrar planilla
+                        </x-filament::button>
+                    @endif
+                    <x-filament::button tag="a" color="gray" :href="$this->periodUrl()" icon="heroicon-o-arrow-top-right-on-square">
+                        Abrir la planilla (enviar al banco, regenerar)
+                    </x-filament::button>
+                </div>
+            @else
+                <x-filament::button tag="a" color="gray" :href="$this->periodUrl()" icon="heroicon-o-arrow-top-right-on-square">Abrir la planilla</x-filament::button>
+            @endif
         </x-filament::section>
+
+        @if ($review['low_net'] !== [])
+            <x-filament::section heading="Netos bajos o negativos" description="Quedan en borrador: «Aprobar todos» no los aprueba. Revisar cada recibo y aprobarlo a mano.">
+                <ul style="margin:0; padding-left:1.25rem;">
+                    @foreach ($review['low_net'] as $row)
+                        <li wire:key="low-{{ $row['id'] }}">
+                            <a href="{{ $this->payrollUrl($row['id']) }}" style="text-decoration:underline;">{{ $row['name'] }}</a> (CI {{ $row['ci'] }})
+                            · {{ $row['level'] === 'negative' ? 'neto negativo' : 'neto bajo' }}: <strong>{{ $money($row['net']) }}</strong>
+                            @if ($row['top_deductions'] !== [])
+                                · mayores deducciones:
+                                {{ collect($row['top_deductions'])->map(fn ($d) => $d['description'].' '.$money($d['amount']))->implode(', ') }}
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </x-filament::section>
+        @endif
+
+        @if ($review['missing'] !== [])
+            <x-filament::section heading="Empleados sin recibo" description="Deberían tener recibo en esta planilla y no se generó. Volver a generar o revisar su contrato.">
+                <ul style="margin:0; padding-left:1.25rem;">
+                    @foreach ($review['missing'] as $row)
+                        <li>{{ $row['name'] }} (CI {{ $row['ci'] }})</li>
+                    @endforeach
+                </ul>
+                @if (! $closed && $this->can('generate_payrolls_period'))
+                    <div style="margin-top:1rem;">
+                        <x-filament::button icon="heroicon-o-document-plus" wire:click="startBatchGeneration" wire:loading.attr="disabled" wire:target="startBatchGeneration">
+                            Generar los que faltan
+                        </x-filament::button>
+                    </div>
+                @endif
+            </x-filament::section>
+        @endif
     @endif
 </x-filament-panels::page>
