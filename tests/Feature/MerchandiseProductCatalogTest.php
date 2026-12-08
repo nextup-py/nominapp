@@ -75,7 +75,7 @@ it('clasifica altas, cambios, sin cambios y errores por código', function () {
     $rows = app(MerchandiseProductImportService::class)->preview(productFile([
         ['A-01', 'Crema', '', 90000],          // cambio de precio
         ['A-02', 'Shampoo', '', 45000],        // sin cambios
-        ['A-03', 'Perfume', 'Eau de toilette', '150.000'], // nuevo
+        ['A-03', 'Perfume', 'Eau de toilette', 150000], // nuevo
         ['', 'Sin código', '', 1000],          // error
         ['A-04', 'Sin precio', '', 0],         // error
         ['a-03', 'Repetido', '', 5000],        // código repetido en el archivo
