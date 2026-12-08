@@ -33,6 +33,51 @@ trait GuardsCatalogUse
         });
     }
 
+    /**
+     * Busca otro concepto del catálogo con un nombre igual o muy parecido (sin tildes ni mayúsculas, uno contenido en el
+     * otro o a pocas letras de distancia), para avisar de un posible duplicado al crear o renombrar.
+     */
+    public static function findSimilarName(?string $name, ?int $ignoreId = null): ?static
+    {
+        $needle = static::normalizeCatalogName($name);
+
+        if ($needle === '') {
+            return null;
+        }
+
+        foreach (static::query()->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))->get(['id', 'name', 'code']) as $candidate) {
+            $other = static::normalizeCatalogName($candidate->name);
+
+            if ($other === '') {
+                continue;
+            }
+
+            $contained = min(strlen($needle), strlen($other)) >= 5 && (str_contains($needle, $other) || str_contains($other, $needle));
+
+            if ($needle === $other || $contained || levenshtein($needle, $other) <= 2) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /** Minúsculas, sin tildes y solo letras y números separados por un espacio. */
+    protected static function normalizeCatalogName(?string $name): string
+    {
+        $ascii = \Illuminate\Support\Str::of((string) $name)->ascii()->lower()->replaceMatches('/[^a-z0-9]+/', ' ')->trim();
+
+        return (string) $ascii;
+    }
+
+    /** Aviso de posible duplicado para el campo Nombre del formulario (null si no hay nada parecido). */
+    public static function similarNameHint(?string $name, ?int $ignoreId = null): ?string
+    {
+        $similar = static::findSimilarName($name, $ignoreId);
+
+        return $similar ? "Ya existe «{$similar->name}» ({$similar->code}): revisar que no sea un duplicado." : null;
+    }
+
     /** Asignaciones del concepto a empleados (vigentes, futuras y finalizadas). */
     abstract public function assignments(): HasMany;
 
