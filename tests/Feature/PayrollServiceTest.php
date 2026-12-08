@@ -653,8 +653,7 @@ it('generateForPeriod por tandas procesa de a limit empleados y avisa cuántos f
 
 it('generateForPeriod por tandas no reintenta a los ya intentados aunque no tengan recibo', function () {
     $period = makePayPeriod('draft');
-    $withoutSalary = makePayEmployee();
-    $withoutSalary->activeContract->update(['salary' => null]);
+    makePayEmployee(payrollType: 'biweekly');
     makePayEmployee();
     $service = makePayService();
 
