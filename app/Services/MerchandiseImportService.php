@@ -247,7 +247,7 @@ class MerchandiseImportService
     }
 
     /** Convierte una celda a número aceptando «1.250.000», «1250000» y «1.250,50». */
-    private function number(mixed $value): ?float
+    public function number(mixed $value): ?float
     {
         if ($value === null || $value === '') {
             return null;

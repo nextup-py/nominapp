@@ -35,7 +35,7 @@ class RoleSeeder extends Seeder
         $contador->syncPermissions(array_merge(
             $this->crudPermissionsFor([
                 'payroll', 'payroll_period', 'loan', 'advance',
-                'merchandise_withdrawal', 'liquidacion', 'aguinaldo',
+                'merchandise_withdrawal', 'merchandise_product', 'liquidacion', 'aguinaldo',
                 'aguinaldo_period', 'disbursement_batch', 'deduction', 'perception',
             ]),
             $this->viewOnlyPermissionsFor(['employee', 'contract']),

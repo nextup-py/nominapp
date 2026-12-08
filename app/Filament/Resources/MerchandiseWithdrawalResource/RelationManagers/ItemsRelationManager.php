@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\MerchandiseWithdrawalResource\RelationManagers;
 
+use App\Models\MerchandiseProduct;
 use App\Models\MerchandiseWithdrawal;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -44,6 +46,34 @@ class ItemsRelationManager extends RelationManager
                     ->compact()
                     ->icon('heroicon-o-cube')
                     ->schema([
+                        Select::make('merchandise_product_id')
+                            ->label('Producto del catálogo')
+                            ->placeholder('Buscar por código o nombre (opcional)')
+                            ->options(fn (): array => MerchandiseProduct::active()->orderBy('name')->limit(200)->get()->mapWithKeys(fn (MerchandiseProduct $p) => [$p->id => $p->optionLabel()])->all())
+                            ->getSearchResultsUsing(fn (string $search): array => MerchandiseProduct::active()
+                                ->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"))
+                                ->orderBy('name')->limit(50)->get()
+                                ->mapWithKeys(fn (MerchandiseProduct $p) => [$p->id => $p->optionLabel()])->all())
+                            ->getOptionLabelUsing(fn ($value): ?string => MerchandiseProduct::find($value)?->optionLabel())
+                            ->searchable()
+                            ->native(false)
+                            ->live()
+                            ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                $product = $state ? MerchandiseProduct::active()->find($state) : null;
+
+                                if (! $product) {
+                                    return;
+                                }
+
+                                $set('code', $product->code);
+                                $set('name', $product->name);
+                                $set('description', $product->description);
+                                $set('price', (float) $product->price);
+                                $set('subtotal', (int) ($get('quantity') ?: 1) * (float) $product->price);
+                            })
+                            ->helperText('Completa código, nombre y precio; quedan editables y el ítem conserva su propio precio.')
+                            ->columnSpanFull(),
+
                         TextInput::make('code')
                             ->label('Código')
                             ->placeholder('Ej: PROD-001')

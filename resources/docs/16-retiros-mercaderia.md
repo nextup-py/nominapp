@@ -46,18 +46,29 @@ Para cargar muchos retiros juntos (por ejemplo, los que Macro ya tiene en una pl
 
 Si se indica **Primera cuota**, el vencimiento de la primera cuota es esa fecha exacta cuando se apruebe el retiro (si para entonces ya pasó, se usa la fecha de aprobación); las demás cuotas siguen mes a mes. Sin fecha rigen los **Días hasta primera cuota** configurados.
 
+## Catálogo de productos
+
+En **Catálogos → Productos de mercadería** se mantiene la lista de productos con **código**, **producto**, **descripción**, **precio** y estado **Activo**. Se cargan a mano con **Nuevo producto** o en bloque con **Importar desde Excel**:
+
+1. Clic en **Importar desde Excel** y descargar la plantilla (Código, Producto, Descripción, Precio).
+2. Subir el archivo y revisar la **vista previa**: cada fila figura como Nuevo, Se actualiza (con el detalle del cambio de precio o nombre), Sin cambios o Error. Nada se guarda todavía.
+3. **Importar los productos válidos** crea los nuevos y actualiza los existentes **por código**. Una descripción vacía en el archivo no borra la que ya tenía el producto.
+
+Un producto que ya figura en retiros no se elimina: se **desactiva** y deja de ofrecerse, sin alterar lo ya retirado.
+
 ## Agregar productos
 
 Después de crear el retiro, ir a la pestaña de productos para cargar los ítems:
 
 1. Clic en **Agregar Producto**
-2. Ingresar:
+2. Opcional: elegir un **Producto del catálogo** (se busca por código o nombre): completa código, nombre, descripción y precio, que siguen siendo editables. El ítem guarda su propio precio, así que un cambio posterior en el catálogo no modifica retiros ya cargados. Sin elegir del catálogo, el producto se escribe libre como siempre.
+3. Ingresar o revisar:
    - **Código** — código interno libre (puede ser el código del catálogo)
    - **Nombre del Producto**
    - **Descripción** (opcional)
    - **Precio Unitario**
    - **Cantidad**
-3. El **subtotal** se calcula automáticamente (precio × cantidad)
+4. El **subtotal** se calcula automáticamente (precio × cantidad)
 4. El **total del retiro** se actualiza automáticamente al guardar cada producto
 
 > Los productos solo pueden editarse mientras el retiro esté en estado **Pendiente**.
