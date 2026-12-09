@@ -75,10 +75,11 @@ class ViewAdvance extends ViewRecord
                     Textarea::make('reason')
                         ->label('Motivo del rechazo')
                         ->placeholder('Ingrese el motivo...')
+                        ->required()
                         ->rows(3),
                 ])
                 ->action(function (array $data) {
-                    $result = $this->record->reject($data['reason'] ?? null);
+                    $result = $this->record->reject($data['reason'] ?? null, auth()->id());
 
                     if ($result['success']) {
                         Notification::make()

@@ -10,6 +10,7 @@ use App\Models\Advance;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Settings\PayrollSettings;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
@@ -159,7 +160,7 @@ class ListAdvances extends ListRecords
                     ->action(function (array $data) {
                         $amount = (float) $data['amount'];
                         $employeeIds = $data['employee_ids'] ?? [];
-                        $maxPerPeriod = app(\App\Settings\PayrollSettings::class)->advance_max_per_period;
+                        $maxPerPeriod = app(PayrollSettings::class)->advance_max_per_period;
 
                         $query = Employee::query()
                             ->where('status', 'active')
@@ -229,7 +230,7 @@ class ListAdvances extends ListRecords
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
                     ->modalHeading('Descargar Plantilla de Importación')
-                    ->modalDescription('Se generará un archivo Excel con los empleados activos pre-cargados. Completá el Monto y ajustá el Método de pago para cada empleado.')
+                    ->modalDescription('Se generará un archivo Excel con los empleados activos pre-cargados. Completar el Monto y ajustar el Método de pago para cada empleado.')
                     ->modalSubmitActionLabel('Descargar')
                     ->form([
                         Grid::make(2)

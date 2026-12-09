@@ -191,7 +191,10 @@ pending/approved → cancelled
 2. Empleado debe tener contrato activo.
 3. Nómina del período actual no debe estar generada para ese empleado.
 4. Límite por período: si `advance_max_per_period > 0`, la cantidad de adelantos activos (`pending + approved + disbursed`) no puede igualar o superar ese límite.
-5. Cap salarial (solo `salary_type = 'mensual'`): la suma de todos los adelantos activos + el monto del adelanto actual no puede superar el salario mensual bruto.
+5. Cap salarial (solo `salary_type = 'mensual'`): la suma de todos los adelantos activos + el monto del adelanto actual no puede superar el salario mensual bruto. Para jornaleros, el mismo tope contra el salario devengado.
+6. Tope por solicitud (dic. 2026): el monto no puede superar `Employee::getMaxAdvanceAmount()` (`advance_max_percent` × salario de referencia; sin referencia no aplica). Antes solo se verificaba al crear y en la generación masiva.
+
+**Período vigente y rechazo (dic. 2026):** `Advance::getCurrentPeriod()` compara por fecha (`today()->toDateString()`; antes comparaba la fecha de fin contra una hora y el último día del período no encontraba el período, saltándose la verificación de nómina ya generada) y filtra por la empresa del empleado y su frecuencia de nómina. `Advance::reject($reason, $rejectedById)` **exige el motivo** y guarda `reject_reason`, `rejected_by_id` y `rejected_at` (migración `add_rejection_to_advances_table`; en `$auditInclude`) en vez de agregar «Rechazo: …» a `notes`; los rechazados anteriores conservan ese texto en las notas y las columnas nuevas quedan nulas (sección **Rechazo** del detalle, «Sin registro»).
 
 **Configuración en `PayrollSettings`:**
 - `advance_max_percent`: % máximo del salario que puede representar cada adelanto individual.

@@ -205,6 +205,8 @@ it('el monto máximo de adelanto usa el porcentaje sobre la referencia con desca
 });
 
 it('el tope de adelantos del jornalero admite hasta la referencia con descanso y bloquea lo que la excede', function () {
+    DB::table('settings')->updateOrInsert(['group' => 'payroll', 'name' => 'advance_max_percent'], ['payload' => json_encode(100)]);
+    app()->forgetInstance(PayrollSettings::class);
     $employee = makeRestAdvEmployee(100_000);
     makeRestAdvPeriod();
     markRestAdvPresent($employee, ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06']);
