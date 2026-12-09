@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Advance;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Genera el comprobante PDF de un adelanto de salario.
@@ -78,5 +80,19 @@ class AdvanceController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream('adelantos_'.now()->format('Y_m_d_H_i_s').'.pdf');
+    }
+
+    /** Sirve el comprobante de entrega desde el disco privado, sin dejarlo en caché. */
+    public function receipt(Advance $advance): Response
+    {
+        $path = $advance->transfer_receipt_path;
+        $disk = Storage::disk(Advance::RECEIPT_DISK);
+
+        abort_unless($path && $disk->exists($path), 404);
+
+        return response()->file($disk->path($path), [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\AdvanceResource\Pages;
 use App\Filament\Resources\AdvanceResource;
 use App\Models\Advance;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
@@ -19,7 +20,7 @@ class ViewAdvance extends ViewRecord
     protected static string $resource = AdvanceResource::class;
 
     /**
-     * Define las acciones del encabezado de la página de detalle.
+     * Define las acciones del encabezado: el paso siguiente del ciclo y Editar a la vista; el resto, con Cancelar al final, en «Más acciones».
      *
      * @return array<int, mixed>
      */
@@ -62,107 +63,6 @@ class ViewAdvance extends ViewRecord
                     }
                 }),
 
-            Action::make('reject')
-                ->label('Rechazar')
-                ->icon('heroicon-o-x-circle')
-                ->color('warning')
-                ->visible(fn () => $this->record->isPending() && auth()->user()->can('reject_advance'))
-                ->requiresConfirmation()
-                ->modalHeading('Rechazar Adelanto')
-                ->modalDescription(fn () => 'Se rechazará el adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. para '.$this->record->employee->full_name.'. El adelanto quedará en estado Rechazado.')
-                ->modalSubmitActionLabel('Sí, rechazar')
-                ->form([
-                    Textarea::make('reason')
-                        ->label('Motivo del rechazo')
-                        ->placeholder('Ingrese el motivo...')
-                        ->required()
-                        ->rows(3),
-                ])
-                ->action(function (array $data) {
-                    $result = $this->record->reject($data['reason'] ?? null, auth()->id());
-
-                    if ($result['success']) {
-                        Notification::make()
-                            ->warning()
-                            ->title('Adelanto Rechazado')
-                            ->body($result['message'])
-                            ->send();
-
-                        $this->record->refresh();
-                    } else {
-                        Notification::make()
-                            ->danger()
-                            ->title('Error')
-                            ->body($result['message'])
-                            ->send();
-                    }
-                }),
-
-            Action::make('cancel')
-                ->label('Cancelar')
-                ->icon('heroicon-o-minus-circle')
-                ->color('danger')
-                ->visible(fn () => ($this->record->isPending() || $this->record->isApproved()) && auth()->user()->can('cancel_advance'))
-                ->requiresConfirmation()
-                ->modalHeading('Cancelar Adelanto')
-                ->modalDescription(fn () => '¿Está seguro de que desea cancelar el adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs.?')
-                ->modalSubmitActionLabel('Sí, cancelar')
-                ->form([
-                    Textarea::make('reason')
-                        ->label('Motivo de cancelación')
-                        ->placeholder('Ingrese el motivo...')
-                        ->required()
-                        ->maxLength(1000)
-                        ->rows(3),
-                ])
-                ->action(function (array $data) {
-                    $result = $this->record->cancel($data['reason'], auth()->id());
-
-                    if ($result['success']) {
-                        Notification::make()
-                            ->success()
-                            ->title('Adelanto Cancelado')
-                            ->send();
-
-                        $this->record->refresh();
-                    } else {
-                        Notification::make()
-                            ->danger()
-                            ->title('Error')
-                            ->body($result['message'])
-                            ->send();
-                    }
-                }),
-
-            Action::make('revert_to_pending')
-                ->label('Desaprobar')
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('warning')
-                ->visible(fn () => $this->record->isApproved() && $this->record->disbursement_batch_id === null && auth()->user()->can('revert_advance'))
-                ->requiresConfirmation()
-                ->modalHeading('Desaprobar adelanto')
-                ->modalDescription(fn () => 'El adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. volverá a estado Pendiente y podrá editarse. Deberá aprobarse nuevamente antes de ser entregado.')
-                ->modalSubmitActionLabel('Sí, desaprobar')
-                ->action(function () {
-                    $result = $this->record->revertToPending();
-
-                    if ($result['success']) {
-                        Notification::make()
-                            ->warning()
-                            ->title('Adelanto desaprobado')
-                            ->body($result['message'])
-                            ->send();
-
-                        $this->record->refresh();
-                    } else {
-                        Notification::make()
-                            ->danger()
-                            ->title('Error')
-                            ->body($result['message'])
-                            ->send();
-                    }
-                }),
-
             Action::make('mark_disbursed')
                 ->label('Marcar como Entregado')
                 ->icon('heroicon-o-banknotes')
@@ -181,8 +81,8 @@ class ViewAdvance extends ViewRecord
 
                     FileUpload::make('transfer_receipt_path')
                         ->label('Comprobante')
-                        ->disk('public')
-                        ->directory('advances/receipts')
+                        ->disk(Advance::RECEIPT_DISK)
+                        ->directory(Advance::RECEIPT_DIRECTORY)
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                         ->maxSize(5120)
                         ->required(fn () => $this->record->payment_method === 'transfer')
@@ -220,42 +120,149 @@ class ViewAdvance extends ViewRecord
                     }
                 }),
 
-            Action::make('revert_to_approved')
-                ->label('Revertir a Aprobado')
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('warning')
-                ->visible(fn () => $this->record->isDisbursed() && $this->record->payroll_id === null && auth()->user()->can('revert_advance'))
-                ->requiresConfirmation()
-                ->modalHeading('Revertir Adelanto a Aprobado')
-                ->modalDescription(fn () => 'El adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. para '.$this->record->employee->full_name.' volverá al estado Aprobado.')
-                ->modalSubmitActionLabel('Sí, revertir')
-                ->action(function () {
-                    $result = $this->record->revertToApproved();
+            ActionGroup::make([
+                Action::make('export_pdf')
+                    ->label('Descargar PDF')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('gray')
+                    ->visible(fn () => $this->record->isApproved() || $this->record->isDisbursed() || $this->record->isPaid())
+                    ->url(fn () => route('advances.pdf', $this->record))
+                    ->openUrlInNewTab(),
 
-                    if ($result['success']) {
-                        Notification::make()
-                            ->warning()
-                            ->title('Adelanto Revertido')
-                            ->body($result['message'])
-                            ->send();
+                Action::make('revert_to_pending')
+                    ->label('Desaprobar')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->visible(fn () => $this->record->isApproved() && $this->record->disbursement_batch_id === null && auth()->user()->can('revert_advance'))
+                    ->requiresConfirmation()
+                    ->modalHeading('Desaprobar adelanto')
+                    ->modalDescription(fn () => 'El adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. volverá a estado Pendiente y podrá editarse. Deberá aprobarse nuevamente antes de ser entregado.')
+                    ->modalSubmitActionLabel('Sí, desaprobar')
+                    ->action(function () {
+                        $result = $this->record->revertToPending();
 
-                        $this->record->refresh();
-                    } else {
-                        Notification::make()
-                            ->danger()
-                            ->title('Error')
-                            ->body($result['message'])
-                            ->send();
-                    }
-                }),
+                        if ($result['success']) {
+                            Notification::make()
+                                ->warning()
+                                ->title('Adelanto desaprobado')
+                                ->body($result['message'])
+                                ->send();
 
-            Action::make('export_pdf')
-                ->label('Descargar PDF')
-                ->icon('heroicon-o-arrow-down-tray')
+                            $this->record->refresh();
+                        } else {
+                            Notification::make()
+                                ->danger()
+                                ->title('Error')
+                                ->body($result['message'])
+                                ->send();
+                        }
+                    }),
+
+                Action::make('revert_to_approved')
+                    ->label('Revertir a Aprobado')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->visible(fn () => $this->record->isDisbursed() && $this->record->payroll_id === null && auth()->user()->can('revert_advance'))
+                    ->requiresConfirmation()
+                    ->modalHeading('Revertir Adelanto a Aprobado')
+                    ->modalDescription(fn () => 'El adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. para '.$this->record->employee->full_name.' volverá al estado Aprobado.')
+                    ->modalSubmitActionLabel('Sí, revertir')
+                    ->action(function () {
+                        $result = $this->record->revertToApproved();
+
+                        if ($result['success']) {
+                            Notification::make()
+                                ->warning()
+                                ->title('Adelanto Revertido')
+                                ->body($result['message'])
+                                ->send();
+
+                            $this->record->refresh();
+                        } else {
+                            Notification::make()
+                                ->danger()
+                                ->title('Error')
+                                ->body($result['message'])
+                                ->send();
+                        }
+                    }),
+
+                Action::make('reject')
+                    ->label('Rechazar')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('warning')
+                    ->visible(fn () => $this->record->isPending() && auth()->user()->can('reject_advance'))
+                    ->requiresConfirmation()
+                    ->modalHeading('Rechazar Adelanto')
+                    ->modalDescription(fn () => 'Se rechazará el adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs. para '.$this->record->employee->full_name.'. El adelanto quedará en estado Rechazado.')
+                    ->modalSubmitActionLabel('Sí, rechazar')
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Motivo del rechazo')
+                            ->placeholder('Ingrese el motivo...')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->action(function (array $data) {
+                        $result = $this->record->reject($data['reason'] ?? null, auth()->id());
+
+                        if ($result['success']) {
+                            Notification::make()
+                                ->warning()
+                                ->title('Adelanto Rechazado')
+                                ->body($result['message'])
+                                ->send();
+
+                            $this->record->refresh();
+                        } else {
+                            Notification::make()
+                                ->danger()
+                                ->title('Error')
+                                ->body($result['message'])
+                                ->send();
+                        }
+                    }),
+
+                Action::make('cancel')
+                    ->label('Cancelar')
+                    ->icon('heroicon-o-minus-circle')
+                    ->color('danger')
+                    ->visible(fn () => ($this->record->isPending() || $this->record->isApproved()) && auth()->user()->can('cancel_advance'))
+                    ->requiresConfirmation()
+                    ->modalHeading('Cancelar Adelanto')
+                    ->modalDescription(fn () => '¿Está seguro de que desea cancelar el adelanto de '.number_format((float) $this->record->amount, 0, ',', '.').' Gs.?')
+                    ->modalSubmitActionLabel('Sí, cancelar')
+                    ->form([
+                        Textarea::make('reason')
+                            ->label('Motivo de cancelación')
+                            ->placeholder('Ingrese el motivo...')
+                            ->required()
+                            ->maxLength(1000)
+                            ->rows(3),
+                    ])
+                    ->action(function (array $data) {
+                        $result = $this->record->cancel($data['reason'], auth()->id());
+
+                        if ($result['success']) {
+                            Notification::make()
+                                ->success()
+                                ->title('Adelanto Cancelado')
+                                ->send();
+
+                            $this->record->refresh();
+                        } else {
+                            Notification::make()
+                                ->danger()
+                                ->title('Error')
+                                ->body($result['message'])
+                                ->send();
+                        }
+                    }),
+            ])
+                ->label('Más acciones')
+                ->icon('heroicon-m-ellipsis-vertical')
                 ->color('gray')
-                ->visible(fn () => $this->record->isApproved() || $this->record->isDisbursed() || $this->record->isPaid())
-                ->url(fn () => route('advances.pdf', $this->record))
-                ->openUrlInNewTab(),
+                ->button(),
 
             EditAction::make()
                 ->label('Editar')

@@ -44,7 +44,7 @@ Entregado → Aprobado (revertir, solo si aún no fue descontado en nómina)
 - **Cancelar** — cancela el adelanto. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial).
 
 **Desde Aprobado:**
-- **Marcar Entregado** — registra fecha y hora de entrega. El **comprobante** (PDF/imagen) es obligatorio si el método de pago es transferencia, y opcional si es efectivo.
+- **Marcar Entregado** — registra fecha y hora de entrega. El **comprobante** (PDF/imagen) es obligatorio si el método de pago es transferencia, y opcional si es efectivo. El archivo se guarda en un almacenamiento privado y se abre desde **Ver comprobante** en el detalle, solo para quien puede ver el adelanto.
 - **Desaprobar** — vuelve a estado Pendiente (solo disponible si el adelanto todavía no forma parte de un lote bancario).
 - **Cancelar** — cancela el adelanto.
 
@@ -63,6 +63,8 @@ Los adelantos con método de pago **transferencia** no se marcan como Entregados
 Los adelantos en **efectivo**, en cambio, se marcan como Entregados directamente (individualmente o en bloque) desde este mismo listado.
 
 > Al **aprobar**, el sistema vuelve a verificar que el monto no supere el porcentaje máximo del salario de referencia (el mismo tope que se aplica al crear). Si lo supera, no se aprueba y el aviso indica el máximo en Gs.
+
+> **Acciones en pantalla:** en la ficha y en cada fila del listado quedan a la vista el paso siguiente del ciclo (**Aprobar** o **Marcar Entregado**) y **Editar** (solo pendientes). El resto —**Descargar PDF**, **Desaprobar**, **Revertir**, **Rechazar** y **Cancelar**, en rojo y al final— está en el menú **Más acciones**.
 
 ## Aprobación, rechazo y entrega masivos
 
