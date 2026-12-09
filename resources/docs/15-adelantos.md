@@ -40,7 +40,7 @@ Entregado → Aprobado (revertir, solo si aún no fue descontado en nómina)
 
 **Desde Pendiente:**
 - **Aprobar** — pide confirmar el **método de pago** (precargado con el valor del adelanto) y habilita la entrega al empleado.
-- **Rechazar** — rechaza el adelanto; se puede registrar un motivo.
+- **Rechazar** — rechaza el adelanto; el **motivo es obligatorio** y queda registrado junto con quién rechazó y cuándo (sección **Rechazo** del detalle). Los adelantos rechazados antes de este registro muestran «Sin registro».
 - **Cancelar** — cancela el adelanto. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial).
 
 **Desde Aprobado:**
@@ -62,12 +62,14 @@ Los adelantos con método de pago **transferencia** no se marcan como Entregados
 
 Los adelantos en **efectivo**, en cambio, se marcan como Entregados directamente (individualmente o en bloque) desde este mismo listado.
 
+> Al **aprobar**, el sistema vuelve a verificar que el monto no supere el porcentaje máximo del salario de referencia (el mismo tope que se aplica al crear). Si lo supera, no se aprueba y el aviso indica el máximo en Gs.
+
 ## Aprobación, rechazo y entrega masivos
 
 Desde el listado se pueden seleccionar varios adelantos y ejecutar acciones en bloque:
 
 - **Aprobar** — aprueba (pidiendo el método de pago a aplicar a todos) los seleccionados que estén en estado Pendiente; el resto se ignora.
-- **Rechazar** — rechaza los seleccionados que estén en estado Pendiente; el resto se ignora.
+- **Rechazar** — rechaza los seleccionados que estén en estado Pendiente, con un mismo motivo obligatorio; el resto se ignora.
 - **Marcar como Entregados (Efectivo)** — marca como Entregados solo los seleccionados que estén Aprobados **y** con método de pago Efectivo. Los de transferencia deben gestionarse desde el lote bancario.
 - **Revertir a Aprobado** — revierte a Aprobado los seleccionados que estén Entregados y aún no descontados.
 - **Descargar PDF** — descarga los comprobantes de los adelantos seleccionados.

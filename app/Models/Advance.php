@@ -41,9 +41,15 @@ class Advance extends Model implements Auditable
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
+        'reject_reason',
+        'rejected_by_id',
+        'rejected_at',
     ];
 
     protected $fillable = [
+        'reject_reason',
+        'rejected_by_id',
+        'rejected_at',
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
@@ -65,6 +71,7 @@ class Advance extends Model implements Auditable
 
     protected $casts = [
         'cancelled_at' => 'datetime',
+        'rejected_at' => 'datetime',
         'amount' => 'decimal:2',
         'approved_at' => 'datetime',
         'disbursed_at' => 'datetime',
@@ -87,6 +94,12 @@ class Advance extends Model implements Auditable
     }
 
     /** Usuario que aprobó el adelanto. */
+    /** Usuario que rechazó el adelanto. */
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by_id');
+    }
+
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by_id');
@@ -453,6 +466,16 @@ class Advance extends Model implements Auditable
             }
         }
 
+        $maxAmount = $this->employee->getMaxAdvanceAmount();
+        if ($maxAmount !== null && (float) $this->amount > $maxAmount) {
+            $percent = (int) app(PayrollSettings::class)->advance_max_percent;
+
+            return [
+                'success' => false,
+                'message' => 'El monto supera el máximo permitido por adelanto: Gs. '.number_format($maxAmount, 0, ',', '.')." ({$percent}% del salario de referencia).",
+            ];
+        }
+
         $this->update([
             'status' => 'approved',
             'payment_method' => $this->payment_method,
@@ -469,10 +492,11 @@ class Advance extends Model implements Auditable
     /**
      * Rechaza el adelanto (solo desde estado pending).
      *
-     * @param  string|null  $reason  Motivo del rechazo.
+     * @param  string|null  $reason  Motivo del rechazo (obligatorio).
+     * @param  int|null  $rejectedById  Usuario que rechaza.
      * @return array{success: bool, message: string}
      */
-    public function reject(?string $reason = null): array
+    public function reject(?string $reason = null, ?int $rejectedById = null): array
     {
         if (! $this->isPending()) {
             return [
@@ -481,14 +505,18 @@ class Advance extends Model implements Auditable
             ];
         }
 
-        $notes = $this->notes;
-        if ($reason) {
-            $notes = $notes ? "{$notes}\n\nRechazo: {$reason}" : "Rechazo: {$reason}";
+        if (blank($reason)) {
+            return [
+                'success' => false,
+                'message' => 'Debe indicar el motivo del rechazo.',
+            ];
         }
 
         $this->update([
             'status' => 'rejected',
-            'notes' => $notes,
+            'reject_reason' => trim($reason),
+            'rejected_by_id' => $rejectedById,
+            'rejected_at' => now(),
         ]);
 
         return [
@@ -554,7 +582,7 @@ class Advance extends Model implements Auditable
         if ($this->disbursement_batch_id !== null) {
             return [
                 'success' => false,
-                'message' => 'El adelanto pertenece a un lote de pago bancario. Retíralo del lote antes de desaprobar.',
+                'message' => 'El adelanto pertenece a un lote de pago bancario. Retirarlo del lote antes de desaprobar.',
             ];
         }
 
@@ -628,7 +656,7 @@ class Advance extends Model implements Auditable
         if ($this->payroll_id !== null) {
             return [
                 'success' => false,
-                'message' => 'Este adelanto fue descontado en nómina. Para revertirlo, eliminá la nómina correspondiente.',
+                'message' => 'Este adelanto fue descontado en nómina. Para revertirlo, eliminar la nómina correspondiente.',
             ];
         }
 
@@ -681,9 +709,15 @@ class Advance extends Model implements Auditable
             return null;
         }
 
+        $today = today()->toDateString();
+
         return PayrollPeriod::where('frequency', $payrollType)
-            ->where('start_date', '<=', now())
-            ->where('end_date', '>=', now())
+            ->when(
+                $this->employee->branch?->company_id,
+                fn ($query, $companyId) => $query->where('company_id', $companyId)
+            )
+            ->where('start_date', '<=', $today)
+            ->where('end_date', '>=', $today)
             ->first();
     }
 
@@ -808,6 +842,9 @@ class Advance extends Model implements Auditable
             'cancel_reason' => 'Motivo de cancelación',
             'cancelled_by_id' => 'Cancelado por',
             'cancelled_at' => 'Fecha de cancelación',
+            'reject_reason' => 'Motivo del rechazo',
+            'rejected_by_id' => 'Rechazado por',
+            'rejected_at' => 'Fecha de rechazo',
             'notes' => 'Notas',
         ];
 
@@ -838,9 +875,9 @@ class Advance extends Model implements Auditable
             'approved_by_id', 'disbursed_by_id' => User::find($value)?->name ?? "ID {$value}",
             'approved_at', 'disbursed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'notes' => Str::limit((string) $value, 120),
-            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
-            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
-            'cancel_reason' => Str::limit((string) $value, 120),
+            'cancelled_by_id', 'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at', 'rejected_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancel_reason', 'reject_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };
     }

@@ -270,6 +270,28 @@ class AdvanceResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
+                InfolistSection::make('Rechazo')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('rejected_at')
+                                ->label('Fecha de Rechazo')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('rejectedBy.name')
+                                ->label('Rechazado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('reject_reason')
+                                ->label('Motivo')
+                                ->placeholder('Sin motivo registrado (rechazado antes de este registro)')
+                                ->columnSpanFull(),
+                        ])->columns(2),
+                    ])
+                    ->visible(fn (Advance $record) => $record->status === 'rejected'),
+
                 InfolistSection::make('Cancelación')
                     ->schema([
                         Group::make([
@@ -585,10 +607,11 @@ class AdvanceResource extends Resource
                             Textarea::make('reason')
                                 ->label('Motivo del rechazo')
                                 ->placeholder('Ingrese el motivo...')
+                                ->required()
                                 ->rows(3),
                         ])
                         ->action(function (Advance $record, array $data) {
-                            $result = $record->reject($data['reason'] ?? null);
+                            $result = $record->reject($data['reason'] ?? null, auth()->id());
 
                             Notification::make()
                                 ->title($result['success'] ? 'Adelanto Rechazado' : 'Error')
@@ -756,6 +779,7 @@ class AdvanceResource extends Resource
                             Textarea::make('reason')
                                 ->label('Motivo del rechazo')
                                 ->placeholder('Ingrese el motivo...')
+                                ->required()
                                 ->rows(3),
                         ])
                         ->action(function (Collection $records, array $data) {
@@ -769,7 +793,7 @@ class AdvanceResource extends Resource
                                     continue;
                                 }
 
-                                $record->reject($data['reason'] ?? null);
+                                $record->reject($data['reason'] ?? null, auth()->id());
                                 $rejected++;
                             }
 

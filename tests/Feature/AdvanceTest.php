@@ -14,8 +14,10 @@ use App\Models\PayrollPeriod;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\BankPaymentExportService;
+use App\Settings\PayrollSettings;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -193,6 +195,16 @@ function getAdvAdmin(): User
 
 // ─── approve() ───────────────────────────────────────────────────────────────
 
+/** Sube el tope por solicitud al 100% para probar solo el tope por salario devengado. */
+function allowFullAdvance(): void
+{
+    DB::table('settings')->updateOrInsert(
+        ['group' => 'payroll', 'name' => 'advance_max_percent'],
+        ['payload' => json_encode(100)]
+    );
+    app()->forgetInstance(PayrollSettings::class);
+}
+
 it('aprueba un adelanto pendiente correctamente', function () {
     $employee = makeAdvEmployee();
     $advance = makeAdvance($employee);
@@ -243,6 +255,7 @@ it('permite aprobar múltiples adelantos para el mismo empleado', function () {
 });
 
 it('falla al aprobar adelanto de jornalero si supera el salario devengado en el período', function () {
+    allowFullAdvance();
     $employee = makeAdvJornalEmployee(dailyRate: 100_000);
     makeAdvCurrentPeriodWithAttendance($employee, presentDays: 5); // devengado: 500,000
 
@@ -255,6 +268,7 @@ it('falla al aprobar adelanto de jornalero si supera el salario devengado en el 
 });
 
 it('permite aprobar adelanto de jornalero dentro del salario devengado en el período', function () {
+    allowFullAdvance();
     $employee = makeAdvJornalEmployee(dailyRate: 100_000);
     makeAdvCurrentPeriodWithAttendance($employee, presentDays: 5); // devengado: 500,000
 
@@ -266,6 +280,7 @@ it('permite aprobar adelanto de jornalero dentro del salario devengado en el per
 });
 
 it('falla al aprobar adelanto de jornalero si la suma de adelantos activos supera lo devengado', function () {
+    allowFullAdvance();
     $employee = makeAdvJornalEmployee(dailyRate: 100_000);
     makeAdvCurrentPeriodWithAttendance($employee, presentDays: 5); // devengado: 500,000
 
@@ -296,13 +311,15 @@ it('rechaza un adelanto pendiente', function () {
     $employee = makeAdvEmployee();
     $advance = makeAdvance($employee);
 
-    $result = $advance->reject('No cumple requisitos');
+    $admin = getAdvAdmin();
+    $result = $advance->reject('No cumple requisitos', $admin->id);
 
     expect($result['success'])->toBeTrue();
 
     $advance->refresh();
     expect($advance->status)->toBe('rejected')
-        ->and($advance->notes)->toContain('No cumple requisitos');
+        ->and($advance->reject_reason)->toBe('No cumple requisitos')
+        ->and($advance->rejected_at)->not->toBeNull();
 });
 
 it('falla al rechazar si el adelanto no está pendiente', function () {
@@ -315,14 +332,75 @@ it('falla al rechazar si el adelanto no está pendiente', function () {
         ->and($result['message'])->toContain('Pendiente');
 });
 
-it('rechaza sin motivo sin error', function () {
+it('exige el motivo para rechazar y no cambia nada sin él', function () {
     $employee = makeAdvEmployee();
     $advance = makeAdvance($employee);
 
-    $result = $advance->reject();
+    $result = $advance->reject('   ');
 
-    expect($result['success'])->toBeTrue();
-    expect($advance->fresh()->status)->toBe('rejected');
+    expect($result['success'])->toBeFalse()
+        ->and($result['message'])->toContain('motivo')
+        ->and($advance->fresh()->status)->toBe('pending');
+});
+
+it('guarda quién rechazó el adelanto', function () {
+    $advance = makeAdvance(makeAdvEmployee());
+    $admin = getAdvAdmin();
+
+    $advance->reject('Sin presupuesto', $admin->id);
+
+    expect($advance->fresh()->rejected_by_id)->toBe($admin->id);
+});
+
+// ─── tope por solicitud y período vigente ────────────────────────────────────
+
+it('no aprueba un adelanto que supera el porcentaje máximo del salario', function () {
+    $employee = makeAdvEmployee(2_000_000); // tope 50% = 1.000.000
+    $advance = makeAdvance($employee, amount: 1_200_000);
+
+    $result = $advance->approve(getAdvAdmin()->id);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['message'])->toContain('1.000.000')
+        ->and($advance->fresh()->status)->toBe('pending');
+});
+
+it('aprueba un adelanto igual al máximo permitido', function () {
+    $employee = makeAdvEmployee(2_000_000);
+    $advance = makeAdvance($employee, amount: 1_000_000);
+
+    expect($advance->approve(getAdvAdmin()->id)['success'])->toBeTrue();
+});
+
+it('detecta la nómina ya generada el último día del período', function () {
+    $employee = makeAdvEmployee();
+    $company = $employee->branch->company;
+    Carbon::setTestNow('2026-03-31 15:30:00');
+
+    $period = makeAdvPeriod(3);
+    $period->update(['company_id' => $company->id]);
+    makeAdvPayroll($employee, $period);
+
+    $result = makeAdvance($employee)->approve(getAdvAdmin()->id);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['message'])->toContain('nómina del período actual');
+
+    Carbon::setTestNow();
+});
+
+it('no confunde el período de otra empresa al aprobar', function () {
+    $employee = makeAdvEmployee();
+    $other = makeAdvEmployee();
+    Carbon::setTestNow('2026-03-15 10:00:00');
+
+    $period = makeAdvPeriod(3);
+    $period->update(['company_id' => $other->branch->company_id]);
+    makeAdvPayroll($employee, $period);
+
+    expect(makeAdvance($employee)->approve(getAdvAdmin()->id)['success'])->toBeTrue();
+
+    Carbon::setTestNow();
 });
 
 // ─── cancel() ────────────────────────────────────────────────────────────────
