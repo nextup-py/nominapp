@@ -116,6 +116,12 @@ El botón **Ver Reporte** (encabezado del listado) abre una pantalla de reporte 
 
 > No existe un botón de exportación directa desde el listado principal de Adelantos — toda exportación a Excel/PDF de varios registros se hace desde este reporte (o, para comprobantes en PDF, con la acción bulk **Descargar PDF** sobre los seleccionados).
 
+## Reporte «Adelantos sin descontar»
+
+**Reportes → Créditos → Adelantos sin descontar** lista, por empleado, los adelantos que ya fueron **entregados** y todavía no figuran en ningún recibo de nómina (se descuentan en la próxima nómina que se genere). Cada fila muestra cuántos adelantos tiene, el **monto sin descontar**, la **entrega más antigua** y los **días sin descontar**; al abrir al empleado se ve el detalle de cada adelanto. Se ordena por mayor monto.
+
+Filtros: empresa (solo si hay más de una activa), sucursal, método de pago, días mínimos sin descontar (por ejemplo, 30 para ver lo entregado hace más de un mes) y búsqueda por nombre o CI. **Exportar a Excel** genera dos hojas, **Resumen** (una fila por empleado) y **Detalle** (un adelanto por fila), respetando los filtros. Es solo de consulta y lo ve quien puede ver Adelantos.
+
 ## Límites y configuración
 
 Los límites se configuran en **Configuración → Configuración de Nómina**, sección **Adelantos de Salario**:
