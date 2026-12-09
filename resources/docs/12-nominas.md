@@ -81,7 +81,7 @@ Para agregar manualmente un empleado que no fue incluido: clic en **Agregar Reci
 | Sección | Qué significa |
 |---------|---------------|
 | **Sin contrato vigente** | Empleado activo sin contrato activo: no entra en la nómina |
-| **Contrato sin salario** | El contrato no tiene salario ni jornal: no entra en la nómina |
+| **Contrato con salario en cero** | El contrato tiene salario o jornal en 0: no entra en la nómina |
 | **Salario bajo el mínimo legal** | Muestra el salario, el mínimo y cuánto falta. Puede ser un error de carga o un caso legítimo (medio tiempo): se decide uno por uno en el contrato |
 | **Sin descuento de IPS vigente hoy** | El recibo saldría sin descuento de IPS: asignar la deducción desde la ficha |
 | **Pago por débito sin cuenta principal activa** | No se puede incluir en el lote bancario: cargar la cuenta o cambiar la forma de pago |

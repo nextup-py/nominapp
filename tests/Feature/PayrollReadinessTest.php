@@ -40,7 +40,7 @@ beforeEach(function () {
     ]);
 });
 
-/** Empleado activo de la empresa con contrato opcional (salario nulo = sin salario). */
+/** Empleado activo de la empresa con contrato opcional (salario 0 = sin salario). */
 function readinessEmployee(Company $company, ?array $contract = [], bool $withIps = true): Employee
 {
     static $n = 4700000;
@@ -93,10 +93,10 @@ it('no muestra secciones cuando todo está en orden', function () {
     expect(readinessKeys($company->id))->toBe([]);
 });
 
-it('detecta sin contrato, sin salario, bajo el mínimo, sin IPS y débito sin cuenta', function () {
+it('detecta sin contrato, salario en cero, bajo el mínimo, sin IPS y débito sin cuenta', function () {
     $company = readinessCompany();
     readinessEmployee($company, null);
-    readinessEmployee($company, ['salary' => null]);
+    readinessEmployee($company, ['salary' => 0]);
     readinessEmployee($company, ['salary' => 1_000_000]);
     readinessEmployee($company, [], withIps: false);
     readinessEmployee($company, ['payment_method' => 'debit']);
