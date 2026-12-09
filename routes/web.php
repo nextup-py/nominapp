@@ -179,6 +179,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/asistencia/reporte/ausencias/pdf', [AttendancePdfReportController::class, 'absence'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.absence.pdf');
     Route::get('/asistencia/reporte/overtime/pdf', [AttendancePdfReportController::class, 'overtime'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.overtime.pdf');
     Route::get('/empleados/reporte/pdf', [EmployeeReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Employee')->name('employees.report.pdf');
+    Route::get('/adelantos/{advance}/comprobante', [AdvanceController::class, 'receipt'])->middleware('can:view,advance')->name('advances.receipt');
     Route::get('/adelantos/{advance}/pdf', [AdvanceController::class, 'show'])->middleware('can:view,advance')->name('advances.pdf');
 
     // Reportes de contratos (rutas estáticas deben ir ANTES de /contratos/{contract}/pdf)

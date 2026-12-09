@@ -196,6 +196,8 @@ pending/approved → cancelled
 
 **Período vigente y rechazo (dic. 2026):** `Advance::getCurrentPeriod()` compara por fecha (`today()->toDateString()`; antes comparaba la fecha de fin contra una hora y el último día del período no encontraba el período, saltándose la verificación de nómina ya generada) y filtra por la empresa del empleado y su frecuencia de nómina. `Advance::reject($reason, $rejectedById)` **exige el motivo** y guarda `reject_reason`, `rejected_by_id` y `rejected_at` (migración `add_rejection_to_advances_table`; en `$auditInclude`) en vez de agregar «Rechazo: …» a `notes`; los rechazados anteriores conservan ese texto en las notas y las columnas nuevas quedan nulas (sección **Rechazo** del detalle, «Sin registro»).
 
+**Pantalla y comprobante (dic. 2026):** la ficha (`ViewAdvance`) deja a la vista Aprobar, Marcar Entregado y Editar y agrupa en «Más acciones» Descargar PDF, Desaprobar, Revertir, Rechazar y Cancelar (rojo, al final); las filas del listado dejan Aprobar y Marcar Entregado y agrupan el resto. El comprobante de entrega va al disco privado `local` (`Advance::RECEIPT_DISK`, carpeta `advances/receipts`) y se sirve por `advances.receipt` (`can:view`, sin caché, 404 si falta el archivo); la migración `move_advance_receipts_to_private_disk` movió los existentes (idempotente, misma ruta relativa) y `revertToApproved()` borra el archivo del disco privado.
+
 **Configuración en `PayrollSettings`:**
 - `advance_max_percent`: % máximo del salario que puede representar cada adelanto individual.
 - `advance_max_per_period`: cantidad máxima de adelantos activos simultáneos (0 = sin límite).

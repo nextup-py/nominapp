@@ -11,7 +11,9 @@ use App\Models\Employee;
 use App\Models\Position;
 use App\Models\User;
 use Carbon\Carbon;
+use Filament\Actions\ActionGroup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -197,4 +199,74 @@ it('muestra la acción de exportar adelantos con el permiso export_advance', fun
 
     Livewire::test(AdvanceReport::class)
         ->assertActionVisible('export');
+});
+
+// ─── Agrupación de acciones y comprobante privado ──────────────────────────
+
+it('la ficha deja Aprobar y Editar a la vista y agrupa el resto con Cancelar al final', function () {
+    actingAsAdvancePermUser(['approve_advance', 'reject_advance', 'cancel_advance']);
+    $advance = makeAdvancePermAdvance(makeAdvancePermEmployee(), 'pending');
+
+    $headerActions = Livewire::test(ViewAdvance::class, ['record' => $advance->getRouteKey()])
+        ->instance()->getCachedHeaderActions();
+
+    $group = collect($headerActions)->first(fn ($action) => $action instanceof ActionGroup);
+
+    expect($group)->not->toBeNull()
+        ->and($group->getLabel())->toBe('Más acciones')
+        ->and(collect($group->getFlatActions())->keys()->last())->toBe('cancel')
+        ->and(collect($headerActions)->reject(fn ($action) => $action instanceof ActionGroup)->map->getName()->values()->all())
+        ->toBe(['approve', 'mark_disbursed', 'edit']);
+});
+
+it('sirve el comprobante de entrega desde el disco privado solo a quien puede ver el adelanto', function () {
+    Storage::fake('local');
+    $advance = makeAdvancePermAdvance(makeAdvancePermEmployee(), 'disbursed');
+    Storage::disk('local')->put('advances/receipts/c.pdf', '%PDF-1.4');
+    $advance->update(['transfer_receipt_path' => 'advances/receipts/c.pdf']);
+
+    actingAsAdvancePermUser([]);
+    test()->get(route('advances.receipt', $advance))->assertOk();
+
+    test()->actingAs(User::factory()->create())
+        ->get(route('advances.receipt', $advance))
+        ->assertForbidden();
+});
+
+it('responde 404 si el adelanto no tiene comprobante o el archivo falta', function () {
+    Storage::fake('local');
+    $advance = makeAdvancePermAdvance(makeAdvancePermEmployee(), 'disbursed');
+    actingAsAdvancePermUser([]);
+
+    test()->get(route('advances.receipt', $advance))->assertNotFound();
+
+    $advance->update(['transfer_receipt_path' => 'advances/receipts/falta.pdf']);
+    test()->get(route('advances.receipt', $advance))->assertNotFound();
+});
+
+it('al revertir un adelanto entregado borra el comprobante del disco privado', function () {
+    Storage::fake('local');
+    $advance = makeAdvancePermAdvance(makeAdvancePermEmployee(), 'disbursed');
+    Storage::disk('local')->put('advances/receipts/d.pdf', 'x');
+    $advance->update(['transfer_receipt_path' => 'advances/receipts/d.pdf']);
+
+    $advance->revertToApproved();
+
+    Storage::disk('local')->assertMissing('advances/receipts/d.pdf');
+    expect($advance->fresh()->transfer_receipt_path)->toBeNull();
+});
+
+it('la migración mueve los comprobantes del disco público al privado sin duplicar', function () {
+    Storage::fake('local');
+    Storage::fake('public');
+    $advance = makeAdvancePermAdvance(makeAdvancePermEmployee(), 'disbursed');
+    Storage::disk('public')->put('advances/receipts/e.pdf', 'contenido');
+    $advance->update(['transfer_receipt_path' => 'advances/receipts/e.pdf']);
+
+    $migration = require database_path('migrations/2026_12_20_110000_move_advance_receipts_to_private_disk.php');
+    $migration->up();
+    $migration->up();
+
+    Storage::disk('local')->assertExists('advances/receipts/e.pdf');
+    Storage::disk('public')->assertMissing('advances/receipts/e.pdf');
 });

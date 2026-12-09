@@ -353,7 +353,7 @@ class AdvanceResource extends Resource
                                 ->color(fn (?string $state) => $state ? 'success' : 'gray')
                                 ->badge()
                                 ->url(fn (Advance $record) => $record->transfer_receipt_path
-                                    ? asset('storage/'.$record->transfer_receipt_path)
+                                    ? route('advances.receipt', $record)
                                     : null)
                                 ->openUrlInNewTab(),
 
@@ -567,33 +567,79 @@ class AdvanceResource extends Resource
                         ->when($data['until'], fn ($q, $date) => $q->whereDate('approved_at', '<=', $date))),
             ])
             ->actions([
+                Action::make('approve')
+                    ->label('Aprobar')
+                    ->icon('heroicon-o-check')
+                    ->color('success')
+                    ->visible(fn (Advance $record) => $record->isPending() && auth()->user()->can('approve_advance'))
+                    ->modalHeading('Aprobar Adelanto')
+                    ->modalDescription(fn (Advance $record) => 'Se aprobará el adelanto de '.number_format((float) $record->amount, 0, ',', '.').' Gs. para '.($record->employee?->full_name ?? 'empleado eliminado').'. Se descontará automáticamente en la próxima liquidación de nómina.')
+                    ->modalSubmitActionLabel('Sí, aprobar')
+                    ->form([
+                        Select::make('payment_method')
+                            ->label('Método de pago')
+                            ->options(Advance::getPaymentMethodOptions())
+                            ->default(fn (Advance $record) => $record->payment_method)
+                            ->required()
+                            ->native(false),
+                    ])
+                    ->action(function (Advance $record, array $data) {
+                        $result = $record->approve(Auth::id(), $data['payment_method']);
+
+                        Notification::make()
+                            ->title($result['success'] ? 'Adelanto Aprobado' : 'Error')
+                            ->body($result['message'])
+                            ->{$result['success'] ? 'success' : 'danger'}()
+                            ->send();
+                    }),
+
+                Action::make('mark_disbursed')
+                    ->label('Marcar Entregado')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('primary')
+                    ->visible(fn (Advance $record) => $record->isApproved() && auth()->user()->can('disburse_advance'))
+                    ->modalHeading('Marcar Adelanto como Entregado')
+                    ->modalDescription(fn (Advance $record) => 'Se confirmará que el adelanto de '.number_format((float) $record->amount, 0, ',', '.').' Gs. fue entregado a '.($record->employee?->full_name ?? 'empleado eliminado').'. Se descontará en la próxima liquidación de nómina.')
+                    ->modalSubmitActionLabel('Sí, marcar como entregado')
+                    ->form(fn (Advance $record) => [
+                        DateTimePicker::make('disbursed_at')
+                            ->label('Fecha y hora de Entrega')
+                            ->required()
+                            ->native(false)
+                            ->default(now())
+                            ->displayFormat('d/m/Y H:i'),
+                        FileUpload::make('transfer_receipt_path')
+                            ->label('Comprobante')
+                            ->disk(Advance::RECEIPT_DISK)
+                            ->directory(Advance::RECEIPT_DIRECTORY)
+                            ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                            ->maxSize(5120)
+                            ->required($record->payment_method === 'transfer')
+                            ->getUploadedFileNameForStorageUsing(function ($file) use ($record): string {
+                                $ext = $file->getClientOriginalExtension();
+
+                                return 'comprobante_adelanto_'.$record->id.'_'.now()->format('Y-m-d_H-i-s').'.'.$ext;
+                            })
+                            ->helperText(($record->payment_method === 'transfer'
+                                ? 'Obligatorio para acreditación bancaria. '
+                                : 'Opcional. ')
+                                .'Formatos aceptados: PDF, JPG, PNG, WEBP. Tamaño máximo: 5 MB.'),
+                    ])
+                    ->action(function (Advance $record, array $data) {
+                        $result = $record->markAsDisbursed(
+                            $data['disbursed_at'],
+                            Auth::id(),
+                            $data['transfer_receipt_path'] ?? null,
+                        );
+
+                        Notification::make()
+                            ->title($result['success'] ? 'Adelanto Entregado' : 'Error')
+                            ->body($result['message'])
+                            ->{$result['success'] ? 'success' : 'danger'}()
+                            ->send();
+                    }),
+
                 ActionGroup::make([
-                    Action::make('approve')
-                        ->label('Aprobar')
-                        ->icon('heroicon-o-check')
-                        ->color('success')
-                        ->visible(fn (Advance $record) => $record->isPending() && auth()->user()->can('approve_advance'))
-                        ->modalHeading('Aprobar Adelanto')
-                        ->modalDescription(fn (Advance $record) => 'Se aprobará el adelanto de '.number_format((float) $record->amount, 0, ',', '.').' Gs. para '.($record->employee?->full_name ?? 'empleado eliminado').'. Se descontará automáticamente en la próxima liquidación de nómina.')
-                        ->modalSubmitActionLabel('Sí, aprobar')
-                        ->form([
-                            Select::make('payment_method')
-                                ->label('Método de pago')
-                                ->options(Advance::getPaymentMethodOptions())
-                                ->default(fn (Advance $record) => $record->payment_method)
-                                ->required()
-                                ->native(false),
-                        ])
-                        ->action(function (Advance $record, array $data) {
-                            $result = $record->approve(Auth::id(), $data['payment_method']);
-
-                            Notification::make()
-                                ->title($result['success'] ? 'Adelanto Aprobado' : 'Error')
-                                ->body($result['message'])
-                                ->{$result['success'] ? 'success' : 'danger'}()
-                                ->send();
-                        }),
-
                     Action::make('reject')
                         ->label('Rechazar')
                         ->icon('heroicon-o-x-circle')
@@ -639,52 +685,6 @@ class AdvanceResource extends Resource
                                 ->send();
                         }),
 
-                    Action::make('mark_disbursed')
-                        ->label('Marcar Entregado')
-                        ->icon('heroicon-o-banknotes')
-                        ->color('primary')
-                        ->visible(fn (Advance $record) => $record->isApproved() && auth()->user()->can('disburse_advance'))
-                        ->modalHeading('Marcar Adelanto como Entregado')
-                        ->modalDescription(fn (Advance $record) => 'Se confirmará que el adelanto de '.number_format((float) $record->amount, 0, ',', '.').' Gs. fue entregado a '.($record->employee?->full_name ?? 'empleado eliminado').'. Se descontará en la próxima liquidación de nómina.')
-                        ->modalSubmitActionLabel('Sí, marcar como entregado')
-                        ->form(fn (Advance $record) => [
-                            DateTimePicker::make('disbursed_at')
-                                ->label('Fecha y hora de Entrega')
-                                ->required()
-                                ->native(false)
-                                ->default(now())
-                                ->displayFormat('d/m/Y H:i'),
-                            FileUpload::make('transfer_receipt_path')
-                                ->label('Comprobante')
-                                ->disk('public')
-                                ->directory('advances/receipts')
-                                ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
-                                ->maxSize(5120)
-                                ->required($record->payment_method === 'transfer')
-                                ->getUploadedFileNameForStorageUsing(function ($file) use ($record): string {
-                                    $ext = $file->getClientOriginalExtension();
-
-                                    return 'comprobante_adelanto_'.$record->id.'_'.now()->format('Y-m-d_H-i-s').'.'.$ext;
-                                })
-                                ->helperText(($record->payment_method === 'transfer'
-                                    ? 'Obligatorio para acreditación bancaria. '
-                                    : 'Opcional. ')
-                                    .'Formatos aceptados: PDF, JPG, PNG, WEBP. Tamaño máximo: 5 MB.'),
-                        ])
-                        ->action(function (Advance $record, array $data) {
-                            $result = $record->markAsDisbursed(
-                                $data['disbursed_at'],
-                                Auth::id(),
-                                $data['transfer_receipt_path'] ?? null,
-                            );
-
-                            Notification::make()
-                                ->title($result['success'] ? 'Adelanto Entregado' : 'Error')
-                                ->body($result['message'])
-                                ->{$result['success'] ? 'success' : 'danger'}()
-                                ->send();
-                        }),
-
                     Action::make('revert_to_approved')
                         ->label('Revertir')
                         ->icon('heroicon-o-arrow-uturn-left')
@@ -711,8 +711,7 @@ class AdvanceResource extends Resource
                         ->visible(fn (Advance $record) => $record->isApproved() || $record->isDisbursed() || $record->isPaid())
                         ->url(fn (Advance $record) => route('advances.pdf', $record))
                         ->openUrlInNewTab(),
-                ])->tooltip('Acciones'),
-
+                ])->tooltip('Más acciones'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([

@@ -28,6 +28,12 @@ class Advance extends Model implements Auditable
 {
     use \OwenIt\Auditing\Auditable;
 
+    /** Disco privado del comprobante de entrega (se sirve por `advances.receipt`). */
+    public const RECEIPT_DISK = 'local';
+
+    /** Carpeta del comprobante de entrega dentro del disco. */
+    public const RECEIPT_DIRECTORY = 'advances/receipts';
+
     /** Campos auditados: solo cambios de estado y metadatos operacionales. */
     protected array $auditInclude = [
         'status',
@@ -661,7 +667,7 @@ class Advance extends Model implements Auditable
         }
 
         if ($this->transfer_receipt_path) {
-            Storage::disk('public')->delete($this->transfer_receipt_path);
+            Storage::disk(self::RECEIPT_DISK)->delete($this->transfer_receipt_path);
         }
 
         $this->update([
