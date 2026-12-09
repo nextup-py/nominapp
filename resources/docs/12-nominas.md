@@ -74,6 +74,20 @@ Para agregar manualmente un empleado que no fue incluido: clic en **Agregar Reci
 
 **Regenerar recibos:** para recalcular todos los recibos de la planilla de una sola vez (por ejemplo, tras corregir una asistencia o un contrato), usar **Regenerar Recibos** en el menú de acciones — revierte a Borrador cualquier recibo ya aprobado y vuelve a calcular percepciones, deducciones, horas extra, ausencias y cuotas. También se puede regenerar un recibo individual desde su propia fila (ver más abajo).
 
+### Preparación de nómina (antes de la primera nómina)
+
+**Nóminas → Preparación de nómina** lista, por empleado, lo que conviene corregir antes de generar. No depende de ninguna planilla: muestra cómo están los datos hoy. Con más de una empresa activa se elige la empresa arriba (**Todas** por defecto). Cada sección se puede plegar y trae el total, las primeras 100 filas y un enlace **Abrir** a la ficha del empleado o, en los casos de salario, a su contrato (el enlace aparece solo si el usuario puede abrir esa pantalla).
+
+| Sección | Qué significa |
+|---------|---------------|
+| **Sin contrato vigente** | Empleado activo sin contrato activo: no entra en la nómina |
+| **Contrato sin salario** | El contrato no tiene salario ni jornal: no entra en la nómina |
+| **Salario bajo el mínimo legal** | Muestra el salario, el mínimo y cuánto falta. Puede ser un error de carga o un caso legítimo (medio tiempo): se decide uno por uno en el contrato |
+| **Sin descuento de IPS vigente hoy** | El recibo saldría sin descuento de IPS: asignar la deducción desde la ficha |
+| **Pago por débito sin cuenta principal activa** | No se puede incluir en el lote bancario: cargar la cuenta o cambiar la forma de pago |
+
+Solo informa: no cambia ningún dato ni bloquea la generación. Las secciones sin casos no aparecen. La asistencia sin resolver depende del período y se revisa en el paso **Verificar** del generador de salarios. Lo ve quien puede ver el listado de Períodos de Nómina.
+
 ### Generador de salarios (paso a paso)
 
 **Nóminas → Generador de salarios** recorre el mes de la nómina en cinco pasos, apoyándose en las mismas pantallas y cálculos de siempre. Los pasos hechos se marcan, y se puede retomar otro día: la dirección de la pantalla lleva la planilla (`?planilla=`) y el avance sale del estado de la planilla.
