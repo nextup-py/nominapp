@@ -9,6 +9,7 @@ use App\Filament\Resources\EmployeeLeaveResource\RelationManagers\AuditsRelation
 use App\Filament\Traits\HasModuleAccess;
 use App\Models\Absence;
 use App\Models\EmployeeLeave;
+use App\Services\EmployeeLeaveBulkService;
 use App\Services\EmployeeLeaveDeductionService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -31,12 +32,14 @@ use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
+use Filament\Tables\Actions\BulkAction;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
 use pxlrbt\FilamentExcel\Exports\ExcelExport;
@@ -265,6 +268,39 @@ class EmployeeLeaveResource extends Resource
     }
 
     /**
+     * Texto del modal de anulación: qué se deshace, o por qué no se puede anular.
+     */
+    public static function cancellationDescription(EmployeeLeave $record): string
+    {
+        $blocker = $record->cancellationBlocker();
+
+        if ($blocker !== null) {
+            return "No se puede anular: {$blocker}";
+        }
+
+        $absences = $record->absences()->where('status', 'justified')->count();
+        $deductions = app(EmployeeLeaveDeductionService::class)->deductionCount($record);
+
+        return "Se anulará la licencia. {$absences} ausencia(s) justificada(s) vuelven a «Por resolver» y {$deductions} descuento(s) se eliminan. No se genera ningún descuento por las ausencias: RR.HH. decide de nuevo.";
+    }
+
+    /**
+     * Notifica el resultado de anular una licencia.
+     *
+     * @param  array{success: bool, message: string, absences: int, deductions: int}  $result
+     */
+    public static function notifyCancellation(array $result): void
+    {
+        $notification = Notification::make()->title($result['success'] ? 'Licencia anulada' : 'No se pudo anular');
+
+        $result['success']
+            ? $notification->success()->body("{$result['absences']} ausencia(s) volvieron a «Por resolver» y se eliminaron {$result['deductions']} descuento(s).")
+            : $notification->danger()->body($result['message']);
+
+        $notification->send();
+    }
+
+    /**
      * Campo del motivo que se pide al rechazar (fila, ficha y acciones masivas).
      */
     public static function rejectReasonField(): Textarea
@@ -327,6 +363,11 @@ class EmployeeLeaveResource extends Resource
     /**
      * Define la tabla con columnas, filtros y acciones de fila.
      */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with('employee');
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -486,10 +527,69 @@ class EmployeeLeaveResource extends Resource
                                 ->body($result['success'] ? null : $result['message'])
                                 ->send();
                         }),
+
+                    Action::make('cancel')
+                        ->label('Anular')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('danger')
+                        ->modalHeading('Anular licencia aprobada')
+                        ->modalDescription(fn (EmployeeLeave $record) => self::cancellationDescription($record))
+                        ->form([
+                            Textarea::make('reason')
+                                ->label('Motivo de la anulación')
+                                ->required()
+                                ->maxLength(500),
+                        ])
+                        ->modalSubmitActionLabel('Sí, anular')
+                        ->visible(fn (EmployeeLeave $record) => $record->status === 'approved' && auth()->user()->can('cancel_employee_leave'))
+                        ->action(fn (EmployeeLeave $record, array $data) => self::notifyCancellation($record->cancel(Auth::id(), $data['reason']))),
                 ]),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
+                    BulkAction::make('approve_selected')
+                        ->label('Aprobar')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->authorize(fn () => auth()->user()?->can('approve_employee_leave') ?? false)
+                        ->requiresConfirmation()
+                        ->modalHeading('Aprobar licencias')
+                        ->modalDescription('Se aprobarán las licencias seleccionadas que estén Pendientes: se justifican sus ausencias y se generan los descuentos que correspondan. Las demás se omiten; las que se pisen con otra licencia o con vacaciones se informan con su motivo.')
+                        ->modalSubmitActionLabel('Sí, aprobar seleccionadas')
+                        ->action(function (Collection $records): void {
+                            $result = EmployeeLeaveBulkService::approve($records, (int) Auth::id());
+
+                            Notification::make()
+                                ->title('Aprobación completada')
+                                ->body(EmployeeLeaveBulkService::summary($result, 'aprobadas'))
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
+                                ->persistent()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    BulkAction::make('reject_selected')
+                        ->label('Rechazar')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->authorize(fn () => auth()->user()?->can('reject_employee_leave') ?? false)
+                        ->requiresConfirmation()
+                        ->modalHeading('Rechazar licencias')
+                        ->modalDescription('Se rechazarán las licencias seleccionadas que estén Pendientes, todas con el mismo motivo. Las demás se omiten.')
+                        ->form([self::rejectReasonField()])
+                        ->modalSubmitActionLabel('Sí, rechazar seleccionadas')
+                        ->action(function (Collection $records, array $data): void {
+                            $result = EmployeeLeaveBulkService::reject($records, (int) Auth::id(), $data['reason']);
+
+                            Notification::make()
+                                ->title('Rechazo completado')
+                                ->body(EmployeeLeaveBulkService::summary($result, 'rechazadas'))
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
+                                ->persistent()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
                     DeleteBulkAction::make()
                         ->action(GuardedDeletion::bulk('licencias')),
                     ExportBulkAction::make()

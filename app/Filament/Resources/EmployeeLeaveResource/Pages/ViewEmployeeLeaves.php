@@ -4,7 +4,6 @@ namespace App\Filament\Resources\EmployeeLeaveResource\Pages;
 
 use App\Filament\Resources\EmployeeLeaveResource;
 use App\Models\Absence;
-use App\Services\EmployeeLeaveDeductionService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -91,18 +90,7 @@ class ViewEmployeeLeaves extends ViewRecord
                 ->icon('heroicon-o-arrow-uturn-left')
                 ->color('danger')
                 ->modalHeading('Anular licencia aprobada')
-                ->modalDescription(function () {
-                    $blocker = $this->record->cancellationBlocker();
-
-                    if ($blocker !== null) {
-                        return "No se puede anular: {$blocker}";
-                    }
-
-                    $absences = $this->record->absences()->where('status', 'justified')->count();
-                    $deductions = app(EmployeeLeaveDeductionService::class)->deductionCount($this->record);
-
-                    return "Se anulará la licencia. {$absences} ausencia(s) justificada(s) vuelven a «Por resolver» y {$deductions} descuento(s) se eliminan. No se genera ningún descuento por las ausencias: RR.HH. decide de nuevo.";
-                })
+                ->modalDescription(fn () => EmployeeLeaveResource::cancellationDescription($this->record))
                 ->form([
                     Textarea::make('reason')
                         ->label('Motivo de la anulación')
@@ -112,15 +100,7 @@ class ViewEmployeeLeaves extends ViewRecord
                 ->modalSubmitActionLabel('Sí, anular')
                 ->visible(fn () => $this->record->status === 'approved' && auth()->user()->can('cancel_employee_leave'))
                 ->action(function (array $data) {
-                    $result = $this->record->cancel(Auth::id(), $data['reason']);
-
-                    $notification = Notification::make()->title($result['success'] ? 'Licencia anulada' : 'No se pudo anular');
-
-                    $result['success']
-                        ? $notification->success()->body("{$result['absences']} ausencia(s) volvieron a «Por resolver» y se eliminaron {$result['deductions']} descuento(s).")
-                        : $notification->danger()->body($result['message']);
-
-                    $notification->send();
+                    EmployeeLeaveResource::notifyCancellation($this->record->cancel(Auth::id(), $data['reason']));
 
                     $this->refreshFormData(['status']);
                 }),

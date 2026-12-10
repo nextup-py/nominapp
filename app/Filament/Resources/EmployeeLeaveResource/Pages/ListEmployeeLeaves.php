@@ -4,6 +4,7 @@ namespace App\Filament\Resources\EmployeeLeaveResource\Pages;
 
 use App\Filament\Resources\EmployeeLeaveResource;
 use App\Models\EmployeeLeave;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Components\Tab;
 use Filament\Resources\Pages\ListRecords;
@@ -36,6 +37,7 @@ class ListEmployeeLeaves extends ListRecords
                 'pending' => $counts['pending'] ?? 0,
                 'approved' => $counts['approved'] ?? 0,
                 'rejected' => $counts['rejected'] ?? 0,
+                'cancelled' => $counts['cancelled'] ?? 0,
             ];
         }
 
@@ -45,7 +47,7 @@ class ListEmployeeLeaves extends ListRecords
     /**
      * Devuelve las acciones del encabezado de la página.
      *
-     * @return array<\Filament\Actions\Action>
+     * @return array<Action>
      */
     protected function getHeaderActions(): array
     {
@@ -88,11 +90,18 @@ class ListEmployeeLeaves extends ListRecords
                 ->badge($counts['rejected'])
                 ->badgeColor('danger')
                 ->icon('heroicon-o-x-circle'),
+
+            'cancelled' => Tab::make('Anuladas')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'cancelled'))
+                ->badge($counts['cancelled'])
+                ->badgeColor('gray')
+                ->icon('heroicon-o-arrow-uturn-left'),
         ];
     }
 
+    /** Abre en Pendientes: es lo que pide una decisión. */
     public function getDefaultActiveTab(): string|int|null
     {
-        return 'all';
+        return 'pending';
     }
 }
