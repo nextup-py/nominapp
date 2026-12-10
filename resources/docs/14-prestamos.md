@@ -28,13 +28,15 @@ Aprobado  → Cancelado
 - **Cancelar** — cancela la solicitud sin efecto en la nómina.
 
 **Desde Aprobado:**
-- **Marcar Entregado** — confirma que el dinero llegó al empleado y pasa el préstamo a **Desembolsado**. A partir de este momento el sistema comienza a descontar las cuotas en cada nómina.
+- **Marcar Entregado** — confirma que el dinero llegó al empleado y pasa el préstamo a **Desembolsado**. A partir de este momento el sistema comienza a descontar las cuotas en cada nómina. Se puede adjuntar el **comprobante de entrega** (PDF o imagen de hasta 5 MB); es opcional. El sistema guarda la fecha y quién lo marcó (sección **Entrega** del detalle). El comprobante se guarda en un almacenamiento privado y solo lo abre quien puede ver el préstamo.
 - **Cancelar** — cancela el préstamo antes de entregar el dinero. Si ya está en un lote de pago bancario no se puede cancelar: primero hay que retirarlo del lote; las cuotas generadas se anulan. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Los préstamos cancelados antes de este registro muestran «Sin registro».
 
 **Desde Desembolsado:**
 - Sin acciones de mutación. El préstamo sigue su curso hasta ser saldado.
 
 > El préstamo pasa a **Pagado** automáticamente al procesar en nómina la última cuota pendiente.
+
+En el detalle del préstamo, **Aprobar** o **Marcar como Entregado** (según el estado) y **Editar** quedan a la vista; **Descargar PDF**, **Rechazar** y **Cancelar** (en rojo, al final) están en el menú **Más acciones**. En el listado, cada fila deja visibles **Aprobar** o **Marcar Entregado** y agrupa **Cambiar método de pago**, **Rechazar** y **Descargar PDF** en el menú de tres puntos.
 
 ![Detalle de un préstamo aprobado](/docs-images/14-prestamo-detalle.png)
 

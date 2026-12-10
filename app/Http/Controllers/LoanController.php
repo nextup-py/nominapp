@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Loan;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 
 class LoanController extends Controller
 {
@@ -32,5 +34,19 @@ class LoanController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream("prestamo_{$loan->id}_{$loan->employee->ci}.pdf");
+    }
+
+    /** Sirve el comprobante de entrega desde el disco privado, sin dejarlo en caché. */
+    public function receipt(Loan $loan): Response
+    {
+        $path = $loan->disbursement_receipt_path;
+        $disk = Storage::disk(Loan::RECEIPT_DISK);
+
+        abort_unless($path && $disk->exists($path), 404);
+
+        return response()->file($disk->path($path), [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
     }
 }

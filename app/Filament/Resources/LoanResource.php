@@ -10,6 +10,7 @@ use App\Filament\Traits\HasModuleAccess;
 use App\Models\Loan;
 use App\Settings\PayrollSettings;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
@@ -26,6 +27,7 @@ use Filament\Infolists\Infolist;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Actions\BulkAction;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Columns\ImageColumn;
@@ -390,7 +392,33 @@ class LoanResource extends Resource
                                 ->placeholder('-'),
                         ])->columns(2),
                     ])
-                    ->visible(fn (Loan $record) => $record->isApproved() || $record->isPaid()),
+                    ->visible(fn (Loan $record) => $record->isApproved() || $record->isDisbursed() || $record->isPaid()),
+
+                InfolistSection::make('Entrega')
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('disbursed_at')
+                                ->label('Fecha de Entrega')
+                                ->dateTime('d/m/Y H:i')
+                                ->icon('heroicon-o-calendar')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('disbursedBy.name')
+                                ->label('Entregado por')
+                                ->icon('heroicon-o-user-circle')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('disbursement_receipt_path')
+                                ->label('Comprobante')
+                                ->formatStateUsing(fn (?string $state) => $state ? 'Ver comprobante' : 'Sin comprobante')
+                                ->icon(fn (?string $state) => $state ? 'heroicon-o-paper-clip' : 'heroicon-o-no-symbol')
+                                ->color(fn (?string $state) => $state ? 'success' : 'gray')
+                                ->badge()
+                                ->url(fn (Loan $record) => $record->disbursement_receipt_path ? route('loans.receipt', $record) : null)
+                                ->openUrlInNewTab(),
+                        ])->columns(3),
+                    ])
+                    ->visible(fn (Loan $record) => $record->isDisbursed() || $record->isPaid()),
             ]);
     }
 
@@ -541,31 +569,6 @@ class LoanResource extends Resource
                     }),
             ])
             ->actions([
-                Action::make('change_payment_method')
-                    ->label('Cambiar método de pago')
-                    ->icon('heroicon-o-credit-card')
-                    ->color('gray')
-                    ->modalHeading('Cambiar método de pago')
-                    ->modalSubmitActionLabel('Guardar')
-                    ->fillForm(fn (Loan $record) => ['payment_method' => $record->payment_method])
-                    ->form([
-                        Select::make('payment_method')
-                            ->label('Método de pago')
-                            ->options(Loan::getPaymentMethodOptions())
-                            ->required()
-                            ->native(false),
-                    ])
-                    ->action(function (Loan $record, array $data) {
-                        $record->update(['payment_method' => $data['payment_method']]);
-
-                        Notification::make()
-                            ->success()
-                            ->title('Método de pago actualizado')
-                            ->body('Se actualizó el método de pago de '.($record->employee?->full_name ?? 'empleado eliminado').' a '.Loan::getPaymentMethodLabel($data['payment_method']).'.')
-                            ->send();
-                    })
-                    ->visible(fn (Loan $record) => $record->isPending() || $record->isApproved()),
-
                 Action::make('activate')
                     ->label('Aprobar')
                     ->icon('heroicon-o-check')
@@ -589,32 +592,6 @@ class LoanResource extends Resource
                             ->send();
                     }),
 
-                Action::make('reject')
-                    ->label('Rechazar')
-                    ->icon('heroicon-o-x-circle')
-                    ->color('warning')
-                    ->visible(fn (Loan $record) => $record->isPending() && auth()->user()->can('reject_loan'))
-                    ->requiresConfirmation()
-                    ->modalHeading('Rechazar Préstamo')
-                    ->modalDescription(fn (Loan $record) => 'Se rechazará la solicitud de préstamo de '.number_format((float) $record->amount, 0, ',', '.').' Gs. para '.$record->employee->full_name.'. El préstamo quedará en estado Rechazado.')
-                    ->modalSubmitActionLabel('Sí, rechazar')
-                    ->form([
-                        Textarea::make('reason')
-                            ->label('Motivo del rechazo')
-                            ->placeholder('Ingrese el motivo...')
-                            ->required()
-                            ->rows(3),
-                    ])
-                    ->action(function (Loan $record, array $data) {
-                        $result = $record->reject($data['reason'] ?? null, auth()->id());
-
-                        Notification::make()
-                            ->title($result['success'] ? 'Préstamo Rechazado' : 'Error')
-                            ->body($result['message'])
-                            ->{$result['success'] ? 'warning' : 'danger'}()
-                            ->send();
-                    }),
-
                 Action::make('mark_disbursed')
                     ->label('Marcar Entregado')
                     ->icon('heroicon-o-banknotes')
@@ -624,8 +601,20 @@ class LoanResource extends Resource
                     ->modalHeading('Marcar Préstamo como Entregado')
                     ->modalDescription(fn (Loan $record) => 'Confirme que el dinero de Gs. '.number_format((float) $record->amount, 0, ',', '.').' fue entregado a '.($record->employee?->full_name ?? 'empleado eliminado').'. Las cuotas comenzarán a descontarse en la próxima nómina.')
                     ->modalSubmitActionLabel('Sí, marcar como entregado')
-                    ->action(function (Loan $record) {
-                        $result = $record->disburse(Auth::id());
+                    ->form([
+                        FileUpload::make('disbursement_receipt_path')
+                            ->label('Comprobante de entrega')
+                            ->disk(Loan::RECEIPT_DISK)
+                            ->directory(Loan::RECEIPT_DIRECTORY)
+                            ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                            ->maxSize(5120)
+                            ->getUploadedFileNameForStorageUsing(function ($file): string {
+                                return 'comprobante_prestamo_'.now()->format('Y-m-d_H-i-s').'_'.str()->random(4).'.'.$file->getClientOriginalExtension();
+                            })
+                            ->helperText('Opcional. PDF o imagen de hasta 5 MB.'),
+                    ])
+                    ->action(function (Loan $record, array $data) {
+                        $result = $record->disburse(Auth::id(), $data['disbursement_receipt_path'] ?? null);
 
                         Notification::make()
                             ->title($result['success'] ? 'Préstamo Desembolsado' : 'Error')
@@ -634,13 +623,66 @@ class LoanResource extends Resource
                             ->send();
                     }),
 
-                Action::make('export_pdf')
-                    ->label('PDF')
-                    ->icon('heroicon-o-arrow-down-tray')
-                    ->color('gray')
-                    ->visible(fn (Loan $record) => $record->isApproved() || $record->isDisbursed() || $record->isPaid())
-                    ->url(fn (Loan $record) => route('loans.pdf', $record))
-                    ->openUrlInNewTab(),
+                ActionGroup::make([
+                    Action::make('change_payment_method')
+                        ->label('Cambiar método de pago')
+                        ->icon('heroicon-o-credit-card')
+                        ->color('gray')
+                        ->modalHeading('Cambiar método de pago')
+                        ->modalSubmitActionLabel('Guardar')
+                        ->fillForm(fn (Loan $record) => ['payment_method' => $record->payment_method])
+                        ->form([
+                            Select::make('payment_method')
+                                ->label('Método de pago')
+                                ->options(Loan::getPaymentMethodOptions())
+                                ->required()
+                                ->native(false),
+                        ])
+                        ->action(function (Loan $record, array $data) {
+                            $record->update(['payment_method' => $data['payment_method']]);
+
+                            Notification::make()
+                                ->success()
+                                ->title('Método de pago actualizado')
+                                ->body('Se actualizó el método de pago de '.($record->employee?->full_name ?? 'empleado eliminado').' a '.Loan::getPaymentMethodLabel($data['payment_method']).'.')
+                                ->send();
+                        })
+                        ->visible(fn (Loan $record) => $record->isPending() || $record->isApproved()),
+
+                    Action::make('reject')
+                        ->label('Rechazar')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('warning')
+                        ->visible(fn (Loan $record) => $record->isPending() && auth()->user()->can('reject_loan'))
+                        ->requiresConfirmation()
+                        ->modalHeading('Rechazar Préstamo')
+                        ->modalDescription(fn (Loan $record) => 'Se rechazará la solicitud de préstamo de '.number_format((float) $record->amount, 0, ',', '.').' Gs. para '.$record->employee->full_name.'. El préstamo quedará en estado Rechazado.')
+                        ->modalSubmitActionLabel('Sí, rechazar')
+                        ->form([
+                            Textarea::make('reason')
+                                ->label('Motivo del rechazo')
+                                ->placeholder('Ingrese el motivo...')
+                                ->required()
+                                ->rows(3),
+                        ])
+                        ->action(function (Loan $record, array $data) {
+                            $result = $record->reject($data['reason'] ?? null, auth()->id());
+
+                            Notification::make()
+                                ->title($result['success'] ? 'Préstamo Rechazado' : 'Error')
+                                ->body($result['message'])
+                                ->{$result['success'] ? 'warning' : 'danger'}()
+                                ->send();
+                        }),
+
+                    Action::make('export_pdf')
+                        ->label('Descargar PDF')
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->color('gray')
+                        ->visible(fn (Loan $record) => $record->isApproved() || $record->isDisbursed() || $record->isPaid())
+                        ->url(fn (Loan $record) => route('loans.pdf', $record))
+                        ->openUrlInNewTab(),
+                ])->tooltip('Más acciones'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
