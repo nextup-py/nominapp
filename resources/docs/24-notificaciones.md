@@ -124,6 +124,12 @@ Requieren el permiso **Editar Terminal**.
 
 Los días y los interruptores de estos avisos se definen en **Configuración de nómina → Vacaciones → Avisos de vacaciones**.
 
+### Nómina
+
+| Aviso | Permiso necesario | Cuándo llega |
+|-------|-------------------|--------------|
+| **Liquidaciones sin cerrar** | Cerrar liquidaciones | Resumen semanal (lunes 08:30) de las liquidaciones calculadas que llevan más de los días configurados sin cerrarse (por defecto 7, en **Configuración de nómina**). No se repite mientras el anterior esté sin leer |
+
 ### Aprobaciones y sistema
 
 | Aviso | Permiso necesario | Cuándo llega |

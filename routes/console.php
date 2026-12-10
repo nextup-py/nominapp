@@ -152,6 +152,10 @@ Schedule::command('attendance:notify-silent-branches')
     ->days([1, 2, 3, 4, 5, 6])
     ->withoutOverlapping();
 
+Schedule::command('liquidaciones:notify-unclosed')
+    ->weeklyOn(1, '08:30')
+    ->withoutOverlapping();
+
 Schedule::command('attendance:notify-silent-employees')
     ->weeklyOn(1, '08:58')
     ->withoutOverlapping();

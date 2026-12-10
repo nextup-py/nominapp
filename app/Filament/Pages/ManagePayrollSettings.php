@@ -185,6 +185,15 @@ class ManagePayrollSettings extends SettingsPage
                                     ->suffix('días')
                                     ->helperText('Default: 15 días/año'),
                             ]),
+
+                        TextInput::make('liquidacion_unclosed_alert_days')
+                            ->label('Aviso de liquidaciones sin cerrar')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(90)
+                            ->required()
+                            ->suffix('días')
+                            ->helperText('Avisa cada lunes a quien puede cerrar liquidaciones de las calculadas que llevan más de estos días sin cerrarse. 0 = no avisar.'),
                     ]),
 
                 Section::make('Salarios Mínimos Legales')
