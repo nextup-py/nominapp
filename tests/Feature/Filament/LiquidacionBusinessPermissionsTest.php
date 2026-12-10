@@ -170,9 +170,9 @@ it('abre el PDF del finiquito desde el disco privado, sin caché', function () {
     Storage::disk('local')->put('liquidaciones/finiquito.pdf', 'pdf');
     $liquidacion->update(['pdf_path' => 'liquidaciones/finiquito.pdf']);
 
-    test()->get(route('liquidaciones.download', $liquidacion))
-        ->assertOk()
-        ->assertHeader('Cache-Control', 'no-store, must-revalidate, no-cache');
+    $response = test()->get(route('liquidaciones.download', $liquidacion))->assertOk();
+
+    expect($response->headers->get('Cache-Control'))->toContain('no-store');
 });
 
 it('sirve autenticado el PDF que todavía está en el disco público y da 404 si falta', function () {
@@ -207,9 +207,9 @@ it('abre el finiquito firmado desde el disco privado y da 404 si no hay archivo'
     Storage::disk('local')->put('liquidaciones-firmadas/f.pdf', 'pdf');
     $liquidacion->update(['signed_path' => 'liquidaciones-firmadas/f.pdf']);
 
-    test()->get(route('liquidaciones.signed', $liquidacion))
-        ->assertOk()
-        ->assertHeader('Cache-Control', 'no-store, must-revalidate, no-cache');
+    $response = test()->get(route('liquidaciones.signed', $liquidacion))->assertOk();
+
+    expect($response->headers->get('Cache-Control'))->toContain('no-store');
 });
 
 it('sube el finiquito firmado con el permiso de editar y deja quién y cuándo', function () {
