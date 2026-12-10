@@ -128,9 +128,9 @@ it('los permisos por horas solo chocan si sus horas se cruzan', function () {
     $crossing = leaveRulesLeave($employee, ['start_date' => '2026-11-02', 'end_date' => '2026-11-02', 'start_time' => '09:30', 'end_time' => '11:00']);
     $fullDay = leaveRulesLeave($employee, ['start_date' => '2026-11-02', 'end_date' => '2026-11-02']);
 
-    expect($apart->overlapBlocker())->toBeNull()
-        ->and($crossing->overlapBlocker())->not->toBeNull()
-        ->and($fullDay->overlapBlocker())->not->toBeNull();
+    expect($apart->overlapBlocker(['approved']))->toBeNull()
+        ->and($crossing->overlapBlocker(['approved']))->not->toBeNull()
+        ->and($fullDay->overlapBlocker(['approved']))->not->toBeNull();
 });
 
 it('el formulario de alta bloquea fechas que se pisan con otra licencia', function () {
