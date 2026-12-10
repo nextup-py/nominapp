@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -17,6 +19,7 @@ class Liquidacion extends Model implements Auditable
     protected array $auditInclude = [
         'status',
         'closed_at',
+        'closed_by_id',
         'pdf_path',
     ];
 
@@ -55,6 +58,7 @@ class Liquidacion extends Model implements Auditable
         'pdf_path',
         'calculated_at',
         'closed_at',
+        'closed_by_id',
         'created_by_id',
         'notes',
     ];
@@ -96,6 +100,38 @@ class Liquidacion extends Model implements Auditable
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_id');
+    }
+
+    /** Usuario que cerró la liquidación (null en las cerradas antes de registrarlo). */
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by_id');
+    }
+
+    /**
+     * Registra el borrado y limpia el PDF; una liquidación cerrada nunca se elimina.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Liquidacion $record): void {
+            if ($blocker = $record->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+
+        static::deleted(function (Liquidacion $record): void {
+            if ($record->pdf_path) {
+                Storage::disk('public')->delete($record->pdf_path);
+            }
+        });
+    }
+
+    /** Motivo por el que no se puede eliminar, o null si se puede. */
+    public function deletionBlocker(): ?string
+    {
+        return $this->isClosed()
+            ? 'Una liquidación cerrada se conserva como historial: el empleado ya fue dado de baja con ella.'
+            : null;
     }
 
     public function items(): HasMany
@@ -214,6 +250,7 @@ class Liquidacion extends Model implements Auditable
         $fieldLabels = [
             'status' => 'Estado',
             'closed_at' => 'Fecha de cierre',
+            'closed_by_id' => 'Cerrada por',
             'pdf_path' => 'PDF generado',
         ];
 
@@ -237,7 +274,8 @@ class Liquidacion extends Model implements Auditable
 
         return match ($key) {
             'status' => static::getStatusLabel($value),
-            'closed_at' => \Carbon\Carbon::parse($value)->format('d/m/Y H:i'),
+            'closed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'closed_by_id' => User::find($value)?->name ?? "ID {$value}",
             'pdf_path' => basename((string) $value),
             default => (string) $value,
         };

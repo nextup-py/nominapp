@@ -369,6 +369,8 @@
                                 'Base: ' . \App\Models\Liquidacion::formatCurrency($meta['base'] ?? 0) .
                                 ' × ' . ($meta['rate'] ?? 9) . '%',
                             'loan' => 'Saldo pendiente de préstamos',
+                            'advance' => 'Adelantos entregados sin descontar',
+                            'merchandise' => 'Cuotas pendientes de retiros de mercadería',
                             'ausencias' =>
                                 ($meta['days'] ?? '-') . ' día(s) × ' .
                                 (isset($meta['daily_salary'])
