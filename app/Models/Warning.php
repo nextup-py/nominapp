@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Services\SuspensionService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
@@ -38,6 +41,8 @@ class Warning extends Model implements Auditable
         'suspension_summary_done',
         'notes',
         'document_path',
+        'cancelled_at',
+        'cancel_reason',
     ];
 
     protected $fillable = [
@@ -52,6 +57,9 @@ class Warning extends Model implements Auditable
         'suspension_summary_done',
         'notes',
         'document_path',
+        'cancel_reason',
+        'cancelled_by_id',
+        'cancelled_at',
     ];
 
     protected $casts = [
@@ -59,7 +67,23 @@ class Warning extends Model implements Auditable
         'suspension_start_date' => 'date',
         'suspension_days' => 'integer',
         'suspension_summary_done' => 'boolean',
+        'cancelled_at' => 'datetime',
     ];
+
+    /** Ventana (en meses) de los antecedentes que se muestran al emitir una amonestación. */
+    public const HISTORY_MONTHS = 12;
+
+    /**
+     * Impide eliminar lo que ya tuvo efecto: se anula, no se elimina.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Warning $warning): void {
+            if ($blocker = $warning->deletionBlocker()) {
+                throw new \DomainException($blocker);
+            }
+        });
+    }
 
     // =========================================================================
     // RELACIONES
@@ -81,6 +105,130 @@ class Warning extends Model implements Auditable
     public function suspensionDays(): HasMany
     {
         return $this->hasMany(WarningSuspensionDay::class)->orderBy('date');
+    }
+
+    /** Usuario que anuló la amonestación. */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
+    }
+
+    /** Indica si la amonestación fue anulada. */
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
+    }
+
+    /**
+     * Solo las vigentes (no anuladas).
+     *
+     * @param  Builder<Warning>  $query
+     * @return Builder<Warning>
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereNull('cancelled_at');
+    }
+
+    /**
+     * Motivo por el que no se puede eliminar, o null si se puede: lo que tuvo efecto (suspensión, documento
+     * firmado) o ya está anulado se conserva como historial y se anula en vez de eliminarse.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->isCancelled()) {
+            return 'Está anulada: la anulación queda como historial.';
+        }
+
+        if ($this->hasSuspension()) {
+            return 'Tiene una suspensión disciplinaria registrada: anularla en lugar de eliminarla.';
+        }
+
+        if (filled($this->document_path)) {
+            return 'Tiene el documento firmado adjunto: anularla en lugar de eliminarla.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Anula la amonestación: exige el motivo, revierte la suspensión (deducciones y días) si no hay nómina de esas
+     * fechas y guarda quién la anuló y cuándo. La amonestación se conserva como historial.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function cancel(string $reason, ?int $cancelledById = null): array
+    {
+        if ($this->isCancelled()) {
+            return ['success' => false, 'message' => 'La amonestación ya está anulada.'];
+        }
+
+        if (blank(trim($reason))) {
+            return ['success' => false, 'message' => 'Indicar el motivo de la anulación.'];
+        }
+
+        try {
+            app(SuspensionService::class)->revert($this);
+        } catch (ValidationException $e) {
+            return ['success' => false, 'message' => collect($e->errors())->flatten()->implode(' ')];
+        }
+
+        $this->forceFill([
+            'cancelled_at' => now(),
+            'cancelled_by_id' => $cancelledById,
+            'cancel_reason' => trim($reason),
+        ])->save();
+
+        return ['success' => true, 'message' => 'Amonestación anulada.'];
+    }
+
+    /**
+     * Resumen de las amonestaciones vigentes del empleado en los últimos {@see self::HISTORY_MONTHS} meses,
+     * para decidir la gravedad al emitir una nueva.
+     *
+     * @return array{total: int, by_type: array<string, int>, with_suspension: int, last_date: Carbon|null}
+     */
+    public static function recentSummaryFor(int $employeeId, ?int $ignoreId = null): array
+    {
+        $rows = static::query()
+            ->active()
+            ->where('employee_id', $employeeId)
+            ->when($ignoreId, fn (Builder $q, int $id) => $q->whereKeyNot($id))
+            ->where('issued_at', '>=', Carbon::today()->subMonths(self::HISTORY_MONTHS)->toDateString())
+            ->get(['id', 'type', 'issued_at', 'suspension_days', 'suspension_start_date']);
+
+        return [
+            'total' => $rows->count(),
+            'by_type' => $rows->countBy('type')->all(),
+            'with_suspension' => $rows->filter(fn (Warning $w) => $w->hasSuspension())->count(),
+            'last_date' => $rows->max('issued_at'),
+        ];
+    }
+
+    /**
+     * Texto de los antecedentes del empleado (para el formulario), o null si no tiene.
+     */
+    public static function describeRecentSummary(int $employeeId, ?int $ignoreId = null): ?string
+    {
+        $summary = static::recentSummaryFor($employeeId, $ignoreId);
+
+        if ($summary['total'] === 0) {
+            return null;
+        }
+
+        $parts = collect(static::getTypeOptions())
+            ->filter(fn ($label, $type) => ($summary['by_type'][$type] ?? 0) > 0)
+            ->map(fn ($label, $type) => $summary['by_type'][$type].' '.mb_strtolower($label))
+            ->implode(', ');
+
+        $text = $summary['total'].($summary['total'] === 1 ? ' amonestación' : ' amonestaciones')
+            .' vigente'.($summary['total'] === 1 ? '' : 's').' en los últimos '.self::HISTORY_MONTHS." meses ({$parts})";
+
+        if ($summary['with_suspension'] > 0) {
+            $text .= ', '.$summary['with_suspension'].' con suspensión';
+        }
+
+        return $text.'. La última, el '.Carbon::parse($summary['last_date'])->format('d/m/Y').'.';
     }
 
     /** Indica si la amonestación lleva una suspensión disciplinaria. */
@@ -203,6 +351,9 @@ class Warning extends Model implements Auditable
             'suspension_summary_done' => 'Sumario instruido',
             'notes' => 'Notas',
             'document_path' => 'Documento firmado',
+            'cancel_reason' => 'Motivo de la anulación',
+            'cancelled_by_id' => 'Anulada por',
+            'cancelled_at' => 'Anulada el',
         ];
 
         $html = '<ul class="space-y-0.5 text-sm">';
@@ -228,6 +379,8 @@ class Warning extends Model implements Auditable
             'reason' => static::getReasonLabel($value),
             'issued_at',
             'suspension_start_date' => Carbon::parse($value)->format('d/m/Y'),
+            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
             'suspension_summary_done' => $value ? 'Sí' : 'No',
             'document_path' => basename((string) $value),
             'description',

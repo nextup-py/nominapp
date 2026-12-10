@@ -32,10 +32,13 @@ El módulo de Amonestaciones permite registrar formalmente las sanciones discipl
    - **Empleado** (solo se muestran empleados activos)
    - **Tipo** (Verbal, Escrita o Grave)
    - **Motivo** (categoría predefinida)
+   - **Fecha de emisión** (hoy por defecto; se puede cargar una amonestación de días anteriores con su fecha real, nunca una fecha futura)
    - **Descripción del hecho** (detalle libre)
 4. Guardar
 
-> La fecha de emisión y el emisor se registran automáticamente con la fecha actual y el usuario logueado. Este formulario **no** tiene un campo de observaciones adicionales — para eso, cargar la amonestación desde el perfil del empleado (ver abajo).
+> Al elegir el empleado, el formulario muestra sus **Antecedentes**: cuántas amonestaciones vigentes tiene en los últimos 12 meses, de qué tipo y cuántas llevaron suspensión, para decidir la gravedad. Las anuladas no cuentan.
+>
+> El emisor se registra automáticamente con el usuario logueado. Este formulario **no** tiene un campo de observaciones adicionales — para eso, cargar la amonestación desde el perfil del empleado (ver abajo).
 
 ### Desde el perfil del empleado
 
@@ -44,15 +47,30 @@ El módulo de Amonestaciones permite registrar formalmente las sanciones discipl
 3. Clic en **Nueva Amonestación**
 4. Completar el formulario — acá sí hay un campo adicional **Observaciones adicionales** (opcional) — y guardar
 
-## Editar o eliminar una amonestación
+## Editar, anular o eliminar una amonestación
 
 Desde la vista de detalle, clic en **Editar**. En el formulario de edición están disponibles adicionalmente:
 
-- **Fecha de emisión** — si se necesita corregir la fecha (no permite fechas futuras)
 - **Emitida por** — si se necesita cambiar el emisor
 - **Documento Firmado** — para adjuntar el PDF escaneado con la firma del empleado
 
-Una amonestación no tiene ciclo de vida ni estados — es un registro documental permanente. Si se cargó por error, se puede **Eliminar** desde el encabezado de la pantalla de edición (acción irreversible, sin confirmación adicional más allá del modal estándar).
+La **Fecha de emisión** se puede corregir desde la edición (no permite fechas futuras).
+
+### Anular
+
+Una amonestación que se cargó por error o que ya no corresponde se **anula** en lugar de eliminarse, así el registro queda como historial:
+
+1. Abrir la amonestación y clic en **Anular** (en la fila del listado también está disponible)
+2. Escribir el **motivo de la anulación** (obligatorio)
+3. Confirmar con **Sí, anular**
+
+La amonestación pasa a **Anulada** y guarda el motivo, quién la anuló y cuándo (sección **Anulación** del detalle). Una anulada ya no se edita, no cuenta en los antecedentes del empleado y su PDF lleva la marca **Documento anulado**. Si tenía **suspensión disciplinaria**, se eliminan sus descuentos y se recalcula la asistencia de esos días; si el empleado ya tiene una nómina que cubre esas fechas, no se puede anular y se avisa.
+
+> Anular requiere el permiso **Anular** de Amonestaciones (RR.HH. lo tiene). Las amonestaciones anteriores a esta función no tienen anulaciones.
+
+### Eliminar
+
+**Eliminar** solo aparece en las amonestaciones que **nunca tuvieron efecto**: sin suspensión disciplinaria, sin documento firmado y no anuladas. Es una acción irreversible desde el encabezado de la pantalla de edición. En el borrado masivo se omiten las que no cumplen eso y se informa cuántas.
 
 ## Documento PDF
 

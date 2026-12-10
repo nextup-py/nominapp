@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\GuardedDeletion;
+use App\Filament\Actions\WarningActions;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\WarningResource\Pages;
 use App\Filament\Resources\WarningResource\RelationManagers\AuditsRelationManager;
@@ -24,7 +26,6 @@ use Filament\Infolists\Components\Group;
 use Filament\Infolists\Components\Section as InfolistSection;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Infolist;
-use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -36,10 +37,8 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
 use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
@@ -66,6 +65,12 @@ class WarningResource extends Resource
     protected static ?string $navigationGroup = 'Empleados';
 
     protected static ?int $navigationSort = 3;
+
+    /** Una amonestación anulada es historial: no se edita. */
+    public static function canEdit(Model $record): bool
+    {
+        return ! $record->isCancelled() && parent::canEdit($record);
+    }
 
     /**
      * Define el formulario de creación/edición de amonestaciones.
@@ -94,7 +99,15 @@ class WarningResource extends Resource
                             ->required()
                             ->columnSpanFull()
                             ->disabled(fn (string $operation) => $operation === 'edit')
+                            ->live()
                             ->helperText('Solo se muestran empleados activos.'),
+
+                        Placeholder::make('recent_history')
+                            ->label('Antecedentes')
+                            ->content(fn (Get $get, ?Warning $record): string => Warning::describeRecentSummary((int) $get('employee_id'), $record?->id)
+                                ?? 'Sin amonestaciones vigentes en los últimos '.Warning::HISTORY_MONTHS.' meses.')
+                            ->visible(fn (Get $get) => filled($get('employee_id')))
+                            ->columnSpanFull(),
 
                         Select::make('type')
                             ->label('Tipo')
@@ -115,8 +128,7 @@ class WarningResource extends Resource
                             ->closeOnDateSelection()
                             ->required()
                             ->default(now())
-                            ->maxDate(now())
-                            ->visibleOn('edit'),
+                            ->maxDate(now()),
 
                         Select::make('issued_by_id')
                             ->label('Emitida por')
@@ -269,6 +281,26 @@ class WarningResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
+                InfolistSection::make('Anulación')
+                    ->icon('heroicon-o-x-circle')
+                    ->visible(fn (Warning $record) => $record->isCancelled())
+                    ->schema([
+                        Group::make([
+                            TextEntry::make('cancelledBy.name')
+                                ->label('Anulada por')
+                                ->placeholder('Sin registro'),
+
+                            TextEntry::make('cancelled_at')
+                                ->label('Anulada el')
+                                ->dateTime('d/m/Y H:i'),
+                        ])->columns(2),
+
+                        TextEntry::make('cancel_reason')
+                            ->label('Motivo')
+                            ->placeholder('Sin motivo registrado')
+                            ->columnSpanFull(),
+                    ]),
+
                 InfolistSection::make('Suspensión disciplinaria')
                     ->icon('heroicon-o-no-symbol')
                     ->visible(fn (Warning $record) => $record->hasSuspension())
@@ -360,6 +392,12 @@ class WarningResource extends Resource
                     ->sortable()
                     ->toggleable(),
 
+                TextColumn::make('cancelled_at')
+                    ->label('Estado')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'Anulada' : 'Vigente')
+                    ->color(fn ($state) => $state ? 'gray' : 'success'),
+
                 TextColumn::make('suspension_days')
                     ->label('Suspensión')
                     ->badge()
@@ -446,6 +484,8 @@ class WarningResource extends Resource
                     ->action(fn (Warning $record) => response()->download(
                         Storage::disk('public')->path($record->document_path)
                     )),
+
+                (new WarningActions(Action::class))->cancel(),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -459,21 +499,9 @@ class WarningResource extends Resource
                         ->icon('heroicon-o-arrow-down-tray'),
 
                     DeleteBulkAction::make()
-                        ->before(function (DeleteBulkAction $action, Collection $records) {
-                            foreach ($records as $record) {
-                                try {
-                                    app(SuspensionService::class)->assertCanRevert($record);
-                                } catch (ValidationException $e) {
-                                    Notification::make()
-                                        ->danger()
-                                        ->title('No se puede eliminar')
-                                        ->body("Amonestación #{$record->id}: ".collect($e->errors())->flatten()->implode(' '))
-                                        ->persistent()
-                                        ->send();
-                                    $action->cancel();
-                                }
-                            }
-                        }),
+                        ->modalHeading('Eliminar amonestaciones')
+                        ->modalDescription('Solo se eliminan las que nunca tuvieron suspensión ni documento firmado; el resto se anula.')
+                        ->action(GuardedDeletion::bulk('amonestaciones')),
                 ]),
             ])
             ->emptyStateHeading('No hay amonestaciones registradas')

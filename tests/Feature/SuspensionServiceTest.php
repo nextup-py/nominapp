@@ -215,26 +215,37 @@ it('bloquea fechas ya cubiertas por otra suspensión del empleado', function () 
 
 // ─── Reversión ──────────────────────────────────────────────────────────────
 
-it('al eliminar la amonestación revierte deducciones y días suspendidos', function () {
+it('al anular la amonestación revierte deducciones y días suspendidos', function () {
     $employee = makeSuspEmployee();
     $warning = makeSuspWarning($employee, 2);
 
-    $warning->delete();
+    $result = $warning->cancel('Cargada por error');
 
-    expect(EmployeeDeduction::count())->toBe(0)
-        ->and(WarningSuspensionDay::count())->toBe(0);
+    expect($result['success'])->toBeTrue()
+        ->and(EmployeeDeduction::count())->toBe(0)
+        ->and(WarningSuspensionDay::count())->toBe(0)
+        ->and($warning->fresh()->isCancelled())->toBeTrue();
 });
 
-it('bloquea eliminar o reducir la suspensión si ya hay nómina de esas fechas', function () {
+it('una amonestación con suspensión no se elimina: se anula', function () {
+    $employee = makeSuspEmployee();
+    $warning = makeSuspWarning($employee, 2);
+
+    expect(fn () => $warning->delete())->toThrow(DomainException::class)
+        ->and(EmployeeDeduction::count())->toBe(2);
+});
+
+it('bloquea anular o reducir la suspensión si ya hay nómina de esas fechas', function () {
     $employee = makeSuspEmployee();
     $warning = makeSuspWarning($employee, 2);
     makeSuspPayroll($employee);
 
-    expect(fn () => $warning->delete())->toThrow(ValidationException::class);
+    expect($warning->cancel('Cargada por error')['success'])->toBeFalse();
     expect(fn () => $warning->update(['suspension_days' => 1]))->toThrow(ValidationException::class);
 
     expect(WarningSuspensionDay::where('warning_id', $warning->id)->count())->toBe(2)
-        ->and(EmployeeDeduction::count())->toBe(2);
+        ->and(EmployeeDeduction::count())->toBe(2)
+        ->and($warning->fresh()->isCancelled())->toBeFalse();
 });
 
 // ─── Integración con nómina y asistencia ────────────────────────────────────
@@ -266,7 +277,7 @@ it('deja on_leave un día ya registrado como ausente y lo restituye al revertir'
 
     expect($day->fresh()->status)->toBe('on_leave');
 
-    $warning->delete();
+    $warning->cancel('Prueba');
 
     expect($day->fresh()->status)->not->toBe('on_leave');
 });
