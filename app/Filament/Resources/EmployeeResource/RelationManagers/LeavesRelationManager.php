@@ -269,7 +269,15 @@ class LeavesRelationManager extends RelationManager
                     ->icon('heroicon-o-plus')
                     ->modalHeading('Registrar nueva licencia')
                     ->modalSubmitActionLabel('Registrar')
-                    ->modalWidth('2xl'),
+                    ->modalWidth('2xl')
+                    ->before(function (array $data, CreateAction $action): void {
+                        $notice = EmployeeLeaveResource::overlapNotice($data, employeeId: $this->getOwnerRecord()->id);
+
+                        if ($notice !== null) {
+                            Notification::make()->danger()->title('Las fechas se pisan con otra licencia')->body($notice)->persistent()->send();
+                            $action->halt();
+                        }
+                    }),
             ])
             ->actions([
                 Action::make('approve')
@@ -305,15 +313,7 @@ class LeavesRelationManager extends RelationManager
                     })
                     ->modalSubmitActionLabel('Sí, aprobar')
                     ->action(function (EmployeeLeave $record) {
-                        $result = $record->approve(Auth::id());
-
-                        $body = EmployeeLeaveResource::approvalBody($record, $result);
-
-                        Notification::make()
-                            ->success()
-                            ->title('Licencia aprobada')
-                            ->body($body)
-                            ->send();
+                        EmployeeLeaveResource::notifyApproval($record, $record->approve(Auth::id()));
                     }),
 
                 Action::make('reject')
@@ -324,14 +324,16 @@ class LeavesRelationManager extends RelationManager
                     ->visible(fn ($record) => $record->status === 'pending')
                     ->requiresConfirmation()
                     ->modalHeading('Rechazar licencia')
-                    ->modalDescription('Se rechazará esta solicitud de licencia.')
+                    ->modalDescription('Se rechazará esta solicitud de licencia. El motivo queda registrado.')
+                    ->form([EmployeeLeaveResource::rejectReasonField()])
                     ->modalSubmitActionLabel('Sí, rechazar')
-                    ->action(function (EmployeeLeave $record) {
-                        $record->reject();
+                    ->action(function (EmployeeLeave $record, array $data) {
+                        $result = $record->reject(Auth::id(), $data['reason']);
 
                         Notification::make()
-                            ->warning()
-                            ->title('Licencia rechazada')
+                            ->{$result['success'] ? 'warning' : 'danger'}()
+                            ->title($result['success'] ? 'Licencia rechazada' : 'No se pudo rechazar')
+                            ->body($result['success'] ? null : $result['message'])
                             ->send();
                     }),
 
@@ -354,7 +356,15 @@ class LeavesRelationManager extends RelationManager
                         ->color('primary')
                         ->modalHeading('Editar licencia')
                         ->modalSubmitActionLabel('Guardar cambios')
-                        ->modalWidth('2xl'),
+                        ->modalWidth('2xl')
+                        ->before(function (array $data, EditAction $action, EmployeeLeave $record): void {
+                            $notice = EmployeeLeaveResource::overlapNotice($data, $record->id, $record->employee_id);
+
+                            if (in_array($record->status, ['pending', 'approved'], true) && $notice !== null) {
+                                Notification::make()->danger()->title('Las fechas se pisan con otra licencia')->body($notice)->persistent()->send();
+                                $action->halt();
+                            }
+                        }),
 
                     DeleteAction::make()
                         ->visible(fn ($record) => GuardedDeletion::canDelete($record))
@@ -387,18 +397,23 @@ class LeavesRelationManager extends RelationManager
                         ->modalSubmitActionLabel('Sí, aprobar')
                         ->action(function ($records) {
                             $processed = 0;
+                            $blocked = [];
                             foreach ($records as $record) {
-                                if ($record->status === 'pending') {
-                                    $record->approve(Auth::id());
-                                    $processed++;
+                                if ($record->status !== 'pending') {
+                                    continue;
                                 }
+
+                                $result = $record->approve(Auth::id());
+
+                                filled($result['blocked'] ?? null) ? $blocked[] = $result['blocked'] : $processed++;
                             }
 
-                            Notification::make()
-                                ->success()
+                            $notification = Notification::make()
+                                ->{$blocked === [] ? 'success' : 'warning'}()
                                 ->title('Licencias aprobadas')
-                                ->body("{$processed} licencia(s) aprobada(s).")
-                                ->send();
+                                ->body("{$processed} licencia(s) aprobada(s)."
+                                    .($blocked === [] ? '' : ' '.count($blocked).' no se pudieron aprobar: '.implode(' ', array_slice(array_unique($blocked), 0, 3))));
+                            $notification->send();
                         }),
 
                     BulkAction::make('reject_selected')
@@ -408,13 +423,13 @@ class LeavesRelationManager extends RelationManager
                         ->color('danger')
                         ->requiresConfirmation()
                         ->modalHeading('Rechazar licencias')
-                        ->modalDescription('Se rechazarán las licencias seleccionadas que estén en estado pendiente.')
+                        ->modalDescription('Se rechazarán las licencias seleccionadas que estén en estado pendiente, con el mismo motivo.')
+                        ->form([EmployeeLeaveResource::rejectReasonField()])
                         ->modalSubmitActionLabel('Sí, rechazar')
-                        ->action(function ($records) {
+                        ->action(function ($records, array $data) {
                             $processed = 0;
                             foreach ($records as $record) {
-                                if ($record->status === 'pending') {
-                                    $record->reject();
+                                if ($record->status === 'pending' && $record->reject(Auth::id(), $data['reason'])['success']) {
                                     $processed++;
                                 }
                             }
@@ -428,7 +443,7 @@ class LeavesRelationManager extends RelationManager
 
                     DeleteBulkAction::make()
                         ->modalHeading('Eliminar licencias')
-                        ->modalDescription('¿Estás seguro de que deseas eliminar estas licencias? Esta acción no se puede deshacer.')
+                        ->modalDescription('Se eliminarán las licencias seleccionadas. Esta acción no se puede deshacer.')
                         ->action(GuardedDeletion::bulk('licencias', function ($record): void {
                             if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
                                 Storage::disk('public')->delete($record->document_path);

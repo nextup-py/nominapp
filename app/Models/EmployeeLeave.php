@@ -23,6 +23,8 @@ class EmployeeLeave extends Model implements Auditable
         'type',
         'generates_deduction',
         'reason',
+        'reject_reason',
+        'rejected_by_id',
     ];
 
     protected $fillable = [
@@ -42,9 +44,13 @@ class EmployeeLeave extends Model implements Auditable
         'cancelled_by_id',
         'cancelled_at',
         'cancel_reason',
+        'reject_reason',
+        'rejected_by_id',
+        'rejected_at',
     ];
 
     protected $casts = [
+        'rejected_at' => 'datetime',
         'start_date' => 'date',
         'end_date' => 'date',
         'generates_deduction' => 'boolean',
@@ -97,6 +103,12 @@ class EmployeeLeave extends Model implements Auditable
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by_id');
+    }
+
+    /** Usuario que rechazó la licencia. */
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by_id');
     }
 
     /** Días descontados de una licencia de día completo con descuento. */
@@ -182,10 +194,26 @@ class EmployeeLeave extends Model implements Auditable
      *   laborable de una licencia de día completo); ver `EmployeeLeaveDeductionService`.
      * - Licencias de día completo: justifica automáticamente las ausencias del período.
      *
-     * @return array{justified_count: int, justified_dates: list<Carbon>, deduction_count: int, deduction_amount: float, deduction_warning: ?string}
+     * Si no se puede aprobar (ya no está pendiente o se pisa con otra licencia o vacaciones aprobadas) no cambia nada y
+     * devuelve el motivo en `blocked`.
+     *
+     * @return array{justified_count: int, justified_dates: list<Carbon>, deduction_count: int, deduction_amount: float, deduction_warning: ?string, blocked: ?string}
      */
     public function approve(int $approvedById): array
     {
+        $blocked = $this->approvalBlocker();
+
+        if ($blocked !== null) {
+            return [
+                'justified_count' => 0,
+                'justified_dates' => [],
+                'deduction_count' => 0,
+                'deduction_amount' => 0.0,
+                'deduction_warning' => null,
+                'blocked' => $blocked,
+            ];
+        }
+
         $this->update(['status' => 'approved', 'approved_by_id' => $approvedById, 'approved_at' => now()]);
 
         $deduction = app(EmployeeLeaveDeductionService::class)->apply($this);
@@ -199,7 +227,94 @@ class EmployeeLeave extends Model implements Auditable
             'deduction_count' => $deduction['count'],
             'deduction_amount' => $deduction['amount'],
             'deduction_warning' => $deduction['warning'],
+            'blocked' => null,
         ];
+    }
+
+    /**
+     * Motivo por el que no se puede aprobar, o null si se puede: solo las pendientes y que no se pisen con otra
+     * licencia aprobada ni con vacaciones aprobadas del mismo empleado.
+     */
+    public function approvalBlocker(): ?string
+    {
+        if ($this->status !== 'pending') {
+            return 'Solo se pueden aprobar licencias pendientes.';
+        }
+
+        return $this->overlapBlocker(['approved']);
+    }
+
+    /**
+     * Describe con qué se pisa esta licencia (otra licencia en esos estados o vacaciones aprobadas), o null si no choca.
+     * Un permiso por horas solo choca con otro si sus horas se cruzan; uno de día completo choca con cualquiera de esos días.
+     *
+     * @param  list<string>  $statuses  Estados de las otras licencias contra las que se compara.
+     */
+    public function overlapBlocker(array $statuses = ['pending', 'approved']): ?string
+    {
+        return self::overlapMessage(
+            (int) $this->employee_id,
+            $this->start_date,
+            $this->end_date,
+            $this->start_time,
+            $this->end_time,
+            $statuses,
+            $this->id,
+        );
+    }
+
+    /**
+     * Misma comprobación que `overlapBlocker()` a partir de datos sueltos (formularios aún sin guardar).
+     *
+     * @param  list<string>  $statuses
+     */
+    public static function overlapMessage(int $employeeId, mixed $start, mixed $end, ?string $startTime, ?string $endTime, array $statuses = ['pending', 'approved'], ?int $ignoreId = null): ?string
+    {
+        if ($employeeId === 0 || blank($start) || blank($end)) {
+            return null;
+        }
+
+        $start = Carbon::parse($start)->startOfDay();
+        $end = Carbon::parse($end)->startOfDay();
+        $partial = filled($startTime) && filled($endTime);
+
+        $others = self::where('employee_id', $employeeId)
+            ->whereIn('status', $statuses)
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->get();
+
+        foreach ($others as $other) {
+            $otherPartial = $other->isPartialDay();
+
+            if ($partial && $otherPartial && ! self::timesOverlap($startTime, $endTime, $other->start_time, $other->end_time)) {
+                continue;
+            }
+
+            $label = self::getTypeOptions()[$other->type] ?? $other->type;
+            $status = strtolower(self::getStatusOptions()[$other->status] ?? $other->status);
+
+            return "Se pisa con la licencia «{$label}» ({$status}) del {$other->start_date->format('d/m/Y')} al {$other->end_date->format('d/m/Y')}.";
+        }
+
+        $vacation = Vacation::where('employee_id', $employeeId)
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->first();
+
+        return $vacation
+            ? "Se pisa con vacaciones aprobadas del {$vacation->start_date->format('d/m/Y')} al {$vacation->end_date->format('d/m/Y')}."
+            : null;
+    }
+
+    /** Indica si dos franjas horarias («HH:MM» o «HH:MM:SS») se cruzan. */
+    private static function timesOverlap(string $aFrom, string $aTo, ?string $bFrom, ?string $bTo): bool
+    {
+        $minutes = fn (string $time): int => (int) Carbon::parse($time)->format('H') * 60 + (int) Carbon::parse($time)->format('i');
+
+        return $minutes($aFrom) < $minutes((string) $bTo) && $minutes((string) $bFrom) < $minutes($aTo);
     }
 
     /**
@@ -308,10 +423,29 @@ class EmployeeLeave extends Model implements Auditable
         });
     }
 
-    /** Rechaza la licencia. */
-    public function reject(): void
+    /**
+     * Rechaza una licencia pendiente: exige el motivo y registra quién y cuándo.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function reject(int $rejectedById, string $reason): array
     {
-        $this->update(['status' => 'rejected']);
+        if ($this->status !== 'pending') {
+            return ['success' => false, 'message' => 'Solo se pueden rechazar licencias pendientes.'];
+        }
+
+        if (trim($reason) === '') {
+            return ['success' => false, 'message' => 'Indicar el motivo del rechazo.'];
+        }
+
+        $this->update([
+            'status' => 'rejected',
+            'reject_reason' => trim($reason),
+            'rejected_by_id' => $rejectedById,
+            'rejected_at' => now(),
+        ]);
+
+        return ['success' => true, 'message' => 'La licencia fue rechazada.'];
     }
 
     // ─── Opciones estáticas ───────────────────────────────────────────────────
@@ -433,6 +567,8 @@ class EmployeeLeave extends Model implements Auditable
             'type' => 'Tipo',
             'generates_deduction' => 'Genera descuento',
             'reason' => 'Motivo',
+            'reject_reason' => 'Motivo del rechazo',
+            'rejected_by_id' => 'Rechazada por',
         ];
 
         $html = '<ul class="space-y-0.5 text-sm">';
@@ -457,7 +593,8 @@ class EmployeeLeave extends Model implements Auditable
             'status' => static::getStatusOptions()[$value] ?? $value,
             'type' => static::getTypeOptions()[$value] ?? $value,
             'generates_deduction' => $value ? 'Sí' : 'No',
-            'reason' => Str::limit((string) $value, 120),
+            'reason', 'reject_reason' => Str::limit((string) $value, 120),
+            'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
             default => (string) $value,
         };
     }

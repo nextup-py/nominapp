@@ -16,6 +16,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
@@ -248,6 +249,51 @@ class EmployeeLeaveResource extends Resource
     }
 
     /**
+     * Notifica el resultado de aprobar: éxito con el detalle, o el motivo por el que no se pudo aprobar.
+     *
+     * @param  array{justified_count: int, justified_dates?: list<Carbon>, deduction_count: int, deduction_amount: float, deduction_warning: ?string, blocked?: ?string}  $result
+     */
+    public static function notifyApproval(EmployeeLeave $record, array $result): void
+    {
+        if (filled($result['blocked'] ?? null)) {
+            Notification::make()->danger()->title('No se pudo aprobar')->body($result['blocked'])->send();
+
+            return;
+        }
+
+        Notification::make()->success()->title('Licencia aprobada')->body(self::approvalBody($record, $result))->send();
+    }
+
+    /**
+     * Campo del motivo que se pide al rechazar (fila, ficha y acciones masivas).
+     */
+    public static function rejectReasonField(): Textarea
+    {
+        return Textarea::make('reason')
+            ->label('Motivo del rechazo')
+            ->required()
+            ->maxLength(500);
+    }
+
+    /**
+     * Aviso de superposición para un formulario aún sin guardar, o null si no choca con nada.
+     *
+     * @param  array<string, mixed>  $data  Estado del formulario (empleado, fechas y horas).
+     */
+    public static function overlapNotice(array $data, ?int $ignoreId = null, ?int $employeeId = null): ?string
+    {
+        return EmployeeLeave::overlapMessage(
+            (int) ($employeeId ?? $data['employee_id'] ?? 0),
+            $data['start_date'] ?? null,
+            $data['end_date'] ?? null,
+            $data['start_time'] ?? null,
+            $data['end_time'] ?? null,
+            ['pending', 'approved'],
+            $ignoreId,
+        );
+    }
+
+    /**
      * Texto de la notificación tras aprobar: qué se justificó, qué descuento se generó y, si no se pudo generar, por qué.
      *
      * @param  array{justified_count: int, justified_dates?: list<Carbon>, deduction_count: int, deduction_amount: float, deduction_warning: ?string}  $result
@@ -418,15 +464,7 @@ class EmployeeLeaveResource extends Resource
                         ->modalSubmitActionLabel('Sí, aprobar')
                         ->visible(fn (EmployeeLeave $record) => $record->status === 'pending' && auth()->user()->can('approve_employee_leave'))
                         ->action(function (EmployeeLeave $record) {
-                            $result = $record->approve(Auth::id());
-
-                            $body = self::approvalBody($record, $result);
-
-                            Notification::make()
-                                ->success()
-                                ->title('Licencia aprobada')
-                                ->body($body)
-                                ->send();
+                            self::notifyApproval($record, $record->approve(Auth::id()));
                         }),
 
                     Action::make('reject')
@@ -435,15 +473,17 @@ class EmployeeLeaveResource extends Resource
                         ->color('danger')
                         ->requiresConfirmation()
                         ->modalHeading('Rechazar Licencia')
-                        ->modalDescription('Se rechazará esta solicitud de licencia.')
+                        ->modalDescription('Se rechazará esta solicitud de licencia. El motivo queda registrado.')
+                        ->form([self::rejectReasonField()])
                         ->modalSubmitActionLabel('Sí, rechazar')
                         ->visible(fn (EmployeeLeave $record) => $record->status === 'pending' && auth()->user()->can('reject_employee_leave'))
-                        ->action(function (EmployeeLeave $record) {
-                            $record->reject();
+                        ->action(function (EmployeeLeave $record, array $data) {
+                            $result = $record->reject(Auth::id(), $data['reason']);
 
                             Notification::make()
-                                ->warning()
-                                ->title('Licencia rechazada')
+                                ->{$result['success'] ? 'warning' : 'danger'}()
+                                ->title($result['success'] ? 'Licencia rechazada' : 'No se pudo rechazar')
+                                ->body($result['success'] ? null : $result['message'])
                                 ->send();
                         }),
                 ]),
@@ -625,6 +665,16 @@ class EmployeeLeaveResource extends Resource
                     ])
                     ->columns(4)
                     ->visible(fn (EmployeeLeave $record) => in_array($record->status, ['approved', 'cancelled'], true)),
+
+                InfolistSection::make('Rechazo')
+                    ->collapsible()
+                    ->schema([
+                        TextEntry::make('rejectedBy.name')->label('Rechazada por')->placeholder('Sin registro'),
+                        TextEntry::make('rejected_at')->label('Rechazada el')->dateTime('d/m/Y H:i')->placeholder('Sin registro'),
+                        TextEntry::make('reject_reason')->label('Motivo del rechazo')->placeholder('Sin registro')->columnSpanFull(),
+                    ])
+                    ->columns(2)
+                    ->visible(fn (EmployeeLeave $record) => $record->status === 'rejected'),
             ]);
     }
 

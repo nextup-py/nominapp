@@ -40,6 +40,18 @@ class EditEmployeeLeaves extends EditRecord
         ];
     }
 
+    /** Bloquea el guardado si las fechas se pisan con otra licencia o con vacaciones aprobadas. */
+    protected function beforeSave(): void
+    {
+        $notice = EmployeeLeaveResource::overlapNotice($this->data, $this->record->id, $this->record->employee_id);
+
+        if ($this->record->status !== 'rejected' && $this->record->status !== 'cancelled' && $notice !== null) {
+            Notification::make()->danger()->title('Las fechas se pisan con otra licencia')->body($notice)->persistent()->send();
+
+            $this->halt();
+        }
+    }
+
     protected function getSavedNotification(): ?Notification
     {
         return Notification::make()
