@@ -42,6 +42,9 @@ class PayrollSettings extends Settings
 
     public int $indemnizacion_days_per_year;
 
+    /** Días que una liquidación calculada puede esperar sin cerrarse antes de avisar (0 = no avisar). */
+    public int $liquidacion_unclosed_alert_days;
+
     // Salarios mínimos legales vigentes (Ministerio de Trabajo)
     public int $min_salary_monthly;
 

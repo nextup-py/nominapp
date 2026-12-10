@@ -102,6 +102,7 @@ Los multiplicadores y los límites de horas extra se configuran en **Configuraci
 - **Aporte IPS Obrero (%):** por defecto 9%.
 - **Código deducción IPS:** código de la deducción en el catálogo (por defecto `IPS001`).
 - **Días de indemnización por año:** por defecto 15 días/año.
+- **Aviso de liquidaciones sin cerrar:** días que una liquidación calculada puede esperar sin cerrarse antes de avisar (por defecto 7; 0 = no avisar).
 
 ### Salarios Mínimos Legales
 

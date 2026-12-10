@@ -135,6 +135,28 @@ Desde el listado, header action **Exportar a Excel** (respeta los filtros y la p
 
 ---
 
+## Aviso de liquidaciones sin cerrar
+
+Una liquidación **Calculada** deja al empleado como activo y con su contrato vigente hasta que se cierra. Para que no queden abiertas por olvido, cada **lunes (08:30)** se envía un aviso por la campanita a quienes pueden cerrar liquidaciones, con las calculadas que llevan más de **7 días** sin cerrarse y los días de espera de cada una. Si el usuario ya tiene un aviso sin leer, no se repite.
+
+Los días se cambian en **Configuración → Configuración de Nómina → Liquidación / Finiquito → Aviso de liquidaciones sin cerrar** (0 apaga el aviso). Cada usuario puede apagarlo o cambiar el canal en **Mis notificaciones**.
+
+---
+
+## Reporte «Liquidaciones»
+
+Ir a **Reportes → Liquidaciones** para ver las bajas liquidadas en un período, con sus haberes, descuentos y neto.
+
+**Dos vistas en la misma pantalla:**
+- **Resumen por tipo de baja:** cantidad, haberes, descuentos y neto de cada tipo, con el total general.
+- **Detalle por liquidación:** Empleado (con enlace a su liquidación), Sucursal, fecha de baja, tipo, estado, haberes, descuentos, neto y **días sin cerrar** (solo en las calculadas).
+
+**Filtros:** fecha de baja **desde** y **hasta**, Estado, Tipo de baja, Empresa (solo si hay más de una activa), Sucursal y búsqueda por nombre o CI.
+
+**Exportar:** botón **Exportar a Excel**, con las hojas **Liquidaciones** (una por fila), **Por tipo de baja** y **Conceptos** (cada haber o descuento por fila). Respeta los filtros elegidos. Lo ve quien puede ver Liquidaciones.
+
+---
+
 ## Parámetros de cálculo
 
 Los parámetros de indemnización (días por año de servicio) y las tasas de IPS se configuran en **Configuración → Configuración de Nómina**, sección **Liquidación / Finiquito**:
