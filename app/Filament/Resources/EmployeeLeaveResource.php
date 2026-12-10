@@ -221,8 +221,8 @@ class EmployeeLeaveResource extends Resource
                             ->helperText(fn (Get $get) => $get('type') === 'medical_leave'
                                 ? 'Comprobante médico obligatorio. PDF o imagen, máximo 5 MB.'
                                 : 'Opcional. PDF o imagen, máximo 5 MB.')
-                            ->disk('public')
-                            ->directory('employee-leaves')
+                            ->disk(EmployeeLeave::DOCUMENT_DISK)
+                            ->directory(EmployeeLeave::DOCUMENT_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf', 'image/*'])
                             ->maxSize(5120)
                             ->downloadable()
@@ -674,7 +674,7 @@ class EmployeeLeaveResource extends Resource
                             ->label('Documento adjunto')
                             ->formatStateUsing(fn ($state) => $state ? 'Ver documento' : 'Sin documento adjunto')
                             ->url(fn ($record) => $record->document_path
-                                ? asset('storage/'.$record->document_path)
+                                ? route('employee-leaves.document', $record)
                                 : null)
                             ->openUrlInNewTab()
                             ->icon(fn ($state) => $state ? 'heroicon-o-document-text' : 'heroicon-o-x-circle')

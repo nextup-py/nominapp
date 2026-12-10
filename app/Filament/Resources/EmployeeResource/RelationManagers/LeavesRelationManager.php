@@ -32,7 +32,6 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 /** Gestiona las licencias del empleado desde su vista de detalle. */
 class LeavesRelationManager extends RelationManager
@@ -151,10 +150,9 @@ class LeavesRelationManager extends RelationManager
 
                 FileUpload::make('document_path')
                     ->label('Documento comprobante')
-                    ->helperText('Sube un certificado médico, solicitud u otro documento. Formatos: PDF o imágenes. Máximo 10 MB')
-                    ->disk('public')
-                    ->directory('employee_leaves')
-                    ->visibility('public')
+                    ->helperText('Subir un certificado médico, solicitud u otro documento. Formatos: PDF o imágenes. Máximo 10 MB')
+                    ->disk(EmployeeLeave::DOCUMENT_DISK)
+                    ->directory(EmployeeLeave::DOCUMENT_DIRECTORY)
                     ->nullable()
                     ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/gif'])
                     ->maxSize(10240)
@@ -343,12 +341,8 @@ class LeavesRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('info')
                     ->visible(fn ($record) => $record->document_path !== null)
-                    ->action(function ($record) {
-                        return response()->download(
-                            Storage::disk('public')->path($record->document_path),
-                            'licencia_'.$record->type.'_'.$record->start_date->format('Y-m-d').'.'.pathinfo($record->document_path, PATHINFO_EXTENSION)
-                        );
-                    }),
+                    ->url(fn ($record) => route('employee-leaves.document', $record))
+                    ->openUrlInNewTab(),
 
                 ActionGroup::make([
                     EditAction::make()
@@ -374,12 +368,7 @@ class LeavesRelationManager extends RelationManager
                         ->color('danger')
                         ->modalHeading('¿Eliminar licencia?')
                         ->modalDescription('¿Estás seguro de que deseas eliminar esta licencia? Esta acción no se puede deshacer.')
-                        ->modalSubmitActionLabel('Sí, eliminar')
-                        ->before(function ($record) {
-                            if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                                Storage::disk('public')->delete($record->document_path);
-                            }
-                        }),
+                        ->modalSubmitActionLabel('Sí, eliminar'),
                 ])
                     ->icon('heroicon-o-ellipsis-vertical')
                     ->color('gray')
@@ -429,11 +418,7 @@ class LeavesRelationManager extends RelationManager
                     DeleteBulkAction::make()
                         ->modalHeading('Eliminar licencias')
                         ->modalDescription('Se eliminarán las licencias seleccionadas. Esta acción no se puede deshacer.')
-                        ->action(GuardedDeletion::bulk('licencias', function ($record): void {
-                            if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                                Storage::disk('public')->delete($record->document_path);
-                            }
-                        })),
+                        ->action(GuardedDeletion::bulk('licencias')),
                 ]),
             ])
             ->defaultSort('start_date', 'desc')
