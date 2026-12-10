@@ -198,6 +198,8 @@ pending/approved → cancelled
 
 **Pantalla y comprobante (dic. 2026):** la ficha (`ViewAdvance`) deja a la vista Aprobar, Marcar Entregado y Editar y agrupa en «Más acciones» Descargar PDF, Desaprobar, Revertir, Rechazar y Cancelar (rojo, al final); las filas del listado dejan Aprobar y Marcar Entregado y agrupan el resto. El comprobante de entrega va al disco privado `local` (`Advance::RECEIPT_DISK`, carpeta `advances/receipts`) y se sirve por `advances.receipt` (`can:view`, sin caché, 404 si falta el archivo); la migración `move_advance_receipts_to_private_disk` movió los existentes (idempotente, misma ruta relativa) y `revertToApproved()` borra el archivo del disco privado.
 
+**Reporte «Adelantos sin descontar» (dic. 2026):** `AdvanceBalanceService` es la única definición de «adelanto sin descontar» (estado `disbursed` y `payroll_id` nulo): `rows($filters)` agrupa por empleado con su detalle y los días desde la entrega (`daysSince()`: `disbursed_at`, luego `approved_at`) y filtra por empresa, sucursal, método de pago, `min_days` y búsqueda por nombre o CI. La página `AdvanceBalanceReport` (slug `reporte-adelantos-sin-descontar`, en `ReportsIndex`, acceso = `AdvanceResource::canViewAny()`; empresa solo con más de una activa) y su Excel `AdvanceBalanceExport` (hojas Resumen y Detalle) lo usan. Solo consulta. El listado de Adelantos precarga `employee.branch.company` (antes consultaba sucursal y empresa por fila).
+
 **Configuración en `PayrollSettings`:**
 - `advance_max_percent`: % máximo del salario que puede representar cada adelanto individual.
 - `advance_max_per_period`: cantidad máxima de adelantos activos simultáneos (0 = sin límite).

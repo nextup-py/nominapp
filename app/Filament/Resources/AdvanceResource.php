@@ -389,7 +389,7 @@ class AdvanceResource extends Resource
     {
         return $table
             ->modifyQueryUsing(
-                fn (Builder $query) => $query->with(['employee', 'approvedBy', 'payroll.period'])
+                fn (Builder $query) => $query->with(['employee.branch.company', 'approvedBy', 'payroll.period'])
             )
             ->columns([
                 TextColumn::make('id')
