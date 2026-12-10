@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Absence;
+use App\Models\Advance;
 use App\Models\AttendanceDay;
 use App\Models\Branch;
 use App\Models\Company;
@@ -9,6 +10,8 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Liquidacion;
 use App\Models\Loan;
+use App\Models\MerchandiseWithdrawal;
+use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
 use App\Models\Position;
@@ -20,6 +23,7 @@ use App\Services\LiquidacionService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -707,4 +711,122 @@ it('jornalero: no genera descuento por ausencias ni por suspensión', function (
     $result = makeLiqService()->calculate($liquidacion);
 
     expect($result->items()->whereIn('category', ['ausencias', 'suspension'])->exists())->toBeFalse();
+});
+
+// ─── Cierre: saldos de préstamos, adelantos y mercadería ─────────────────────
+
+it('descuenta los adelantos entregados sin descontar y los pasa a descontados al cerrar', function () {
+    seedLiqSettings();
+    $employee = makeLiqEmployee(startDate: Carbon::create(2023, 3, 15));
+    $liquidacion = makeLiquidacion($employee);
+
+    $pending = Advance::create(['employee_id' => $employee->id, 'amount' => 300_000, 'status' => 'disbursed', 'payment_method' => 'cash']);
+    Advance::create(['employee_id' => $employee->id, 'amount' => 999_000, 'status' => 'approved', 'payment_method' => 'cash']);
+
+    $service = makeLiqService();
+    $liquidacion = $service->calculate($liquidacion);
+
+    expect((float) $liquidacion->items()->where('category', 'advance')->sum('amount'))->toBe(300_000.0)
+        ->and((float) $liquidacion->other_deductions)->toBe(300_000.0);
+
+    $service->close($liquidacion->fresh());
+
+    expect($pending->fresh()->status)->toBe('paid')
+        ->and($pending->fresh()->notes)->toContain("liquidación #{$liquidacion->id}");
+});
+
+it('descuenta las cuotas pendientes de mercadería y cancela el retiro al cerrar', function () {
+    seedLiqSettings();
+    $employee = makeLiqEmployee(startDate: Carbon::create(2023, 3, 15));
+    $liquidacion = makeLiquidacion($employee);
+
+    $withdrawal = MerchandiseWithdrawal::create([
+        'employee_id' => $employee->id,
+        'total_amount' => 400_000,
+        'installments_count' => 2,
+        'installment_amount' => 200_000,
+        'outstanding_balance' => 400_000,
+        'status' => 'approved',
+    ]);
+    foreach ([1, 2] as $n) {
+        MerchandiseWithdrawalInstallment::create([
+            'merchandise_withdrawal_id' => $withdrawal->id,
+            'installment_number' => $n,
+            'amount' => 200_000,
+            'due_date' => Carbon::today()->addMonths($n),
+            'status' => 'pending',
+        ]);
+    }
+
+    $service = makeLiqService();
+    $liquidacion = $service->calculate($liquidacion);
+
+    expect((float) $liquidacion->items()->where('category', 'merchandise')->sum('amount'))->toBe(400_000.0);
+
+    $service->close($liquidacion->fresh(), $userId = User::factory()->create()->id);
+
+    $withdrawal->refresh();
+    expect($withdrawal->status)->toBe('cancelled')
+        ->and($withdrawal->cancelled_by_id)->toBe($userId)
+        ->and($withdrawal->installments()->where('status', 'pending')->count())->toBe(0);
+});
+
+it('cancela también los préstamos entregados, cuyo saldo se descontó en la liquidación', function () {
+    seedLiqSettings();
+    $employee = makeLiqEmployee(startDate: Carbon::create(2023, 3, 15));
+    $liquidacion = makeLiquidacion($employee);
+
+    $loan = Loan::create([
+        'employee_id' => $employee->id,
+        'type' => 'loan',
+        'amount' => 1_000_000,
+        'remaining_debt' => 1_000_000,
+        'outstanding_balance' => 1_000_000,
+        'installment_amount' => 100_000,
+        'status' => 'disbursed',
+    ]);
+
+    $service = makeLiqService();
+    $liquidacion = $service->calculate($liquidacion);
+
+    expect((float) $liquidacion->loan_deduction)->toBe(1_000_000.0);
+
+    $service->close($liquidacion->fresh());
+
+    expect($loan->fresh()->status)->toBe('cancelled')
+        ->and((float) $loan->fresh()->outstanding_balance)->toBe(0.0);
+});
+
+it('close registra quién cerró y termina el contrato con la fecha, tipo y motivo de la liquidación', function () {
+    seedLiqSettings();
+    $employee = makeLiqEmployee(startDate: Carbon::create(2023, 3, 15));
+    $liquidacion = makeLiquidacion($employee, [
+        'status' => 'calculated',
+        'termination_type' => 'resignation',
+        'termination_reason' => 'Renuncia presentada por escrito',
+    ]);
+    $user = User::factory()->create();
+
+    makeLiqService()->close($liquidacion, $user->id);
+
+    $contract = $employee->fresh()->contracts()->first();
+    expect($liquidacion->fresh()->closed_by_id)->toBe($user->id)
+        ->and($contract->terminated_at->toDateString())->toBe('2026-03-15')
+        ->and($contract->termination_type)->toBe('resignation')
+        ->and($contract->termination_reason)->toBe('Renuncia presentada por escrito');
+});
+
+it('no se elimina una liquidación cerrada y al eliminar una abierta se borra su PDF', function () {
+    seedLiqSettings();
+    $employee = makeLiqEmployee(startDate: Carbon::create(2023, 3, 15));
+
+    $closed = makeLiquidacion($employee, ['status' => 'closed']);
+    expect(fn () => $closed->delete())->toThrow(DomainException::class);
+
+    Storage::fake('public');
+    Storage::disk('public')->put('liquidaciones/x.pdf', 'pdf');
+    $open = makeLiquidacion($employee, ['status' => 'calculated', 'pdf_path' => 'liquidaciones/x.pdf']);
+    $open->delete();
+
+    Storage::disk('public')->assertMissing('liquidaciones/x.pdf');
 });

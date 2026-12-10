@@ -31,7 +31,7 @@ dataset('guarded models', [
     'Payroll', 'DisbursementBatch', 'CashPaymentSheet',
     'Aguinaldo', 'AguinaldoPeriod',
     'EmployeeDeduction', 'EmployeePerception',
-    'Loan', 'Advance', 'MerchandiseWithdrawal',
+    'Loan', 'Advance', 'MerchandiseWithdrawal', 'Liquidacion',
     'AttendanceDay', 'AttendanceEvent', 'Absence',
     'EmployeeLeave', 'Vacation', 'EmployeeChild', 'EmployeeBankAccount',
     'Company', 'Branch', 'Department', 'Position', 'CompanyBankAccount',

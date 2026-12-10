@@ -83,7 +83,7 @@ class ViewLiquidacion extends ViewRecord
 
                     $this->redirect($this->getResource()::getUrl('view', ['record' => $this->record]));
                 })
-                ->visible(fn () => $this->record->pdf_path === null && ! $this->record->isDraft()),
+                ->visible(fn () => $this->record->pdf_path === null && ! $this->record->isDraft() && auth()->user()->can('calculate_liquidacion')),
 
             Action::make('download_pdf')
                 ->label('Descargar PDF')

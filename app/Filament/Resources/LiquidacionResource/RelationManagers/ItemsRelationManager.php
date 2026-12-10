@@ -52,6 +52,8 @@ class ItemsRelationManager extends RelationManager
                     'suspension' => 'Suspensión Disciplinaria',
                     'ips' => 'IPS',
                     'loan' => 'Préstamo',
+                    'advance' => 'Adelanto',
+                    'merchandise' => 'Mercadería',
                     'other' => 'Otro',
                 ])
                 ->native(false)
@@ -104,6 +106,8 @@ class ItemsRelationManager extends RelationManager
                         'suspension' => 'Suspensión Disciplinaria',
                         'ips' => 'IPS',
                         'loan' => 'Préstamo',
+                        'advance' => 'Adelanto',
+                        'merchandise' => 'Mercadería',
                         'other' => 'Otro',
                         default => $state,
                     }),

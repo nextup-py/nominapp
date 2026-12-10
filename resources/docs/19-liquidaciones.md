@@ -79,7 +79,9 @@ Si ya está calculada y hace falta rehacerla (ej. se corrigió un dato del contr
 **Deducciones:**
 - **Ausencias injustificadas** — días ausentes sin justificar entre la fecha de ingreso y la de desvinculación (no aplica a jornaleros)
 - **Aporte IPS Obrero** (9% por defecto) — solo si el empleado tiene la deducción de IPS activa en su perfil; se calcula sobre salario pendiente + vacaciones (preaviso, indemnización y aguinaldo están exentos)
-- **Saldo de préstamos/adelantos pendientes** — deuda activa total del empleado
+- **Saldo de préstamos pendientes** — saldo de los préstamos aprobados o entregados
+- **Adelantos entregados sin descontar** — adelantos en estado Entregado que ninguna nómina descontó todavía
+- **Saldo de retiros de mercadería** — cuotas pendientes de los retiros aprobados
 
 ---
 
@@ -94,11 +96,14 @@ En la pestaña **Desglose de la Liquidación** de la vista de detalle se pueden 
 ## Cerrar la liquidación
 
 Al ejecutar la acción **Cerrar y Desactivar Empleado** (solo disponible en estado Calculada), el sistema automáticamente:
-- Marca el contrato activo del empleado como **Terminado**
+- Marca el contrato activo del empleado como **Terminado**, con la fecha de desvinculación, el tipo y el motivo de la liquidación
 - Actualiza el estado del empleado a **Inactivo**
-- Cancela todos los préstamos activos pendientes (y sus cuotas)
+- Cancela los préstamos pendientes, aprobados y entregados (y sus cuotas), porque su saldo ya se descontó en la liquidación
+- Pasa a **Descontados** los adelantos entregados que se cobraron en la liquidación
+- Cancela los retiros de mercadería con cuotas pendientes cuyo saldo se descontó en la liquidación
+- Registra quién cerró la liquidación (se ve en el historial de cambios)
 
-> No es necesario hacer estos cambios manualmente. El cierre es **irreversible**.
+> No es necesario hacer estos cambios manualmente. El cierre es **irreversible** y una liquidación cerrada no se puede eliminar.
 
 ---
 
@@ -107,7 +112,7 @@ Al ejecutar la acción **Cerrar y Desactivar Empleado** (solo disponible en esta
 | Acción | Disponible cuando | Qué hace |
 |--------|--------------------|----------|
 | **Descargar PDF** | Hay un PDF generado (`pdf_path` no vacío) | Abre el recibo de finiquito en una pestaña nueva |
-| **Regenerar PDF** | No hay PDF generado (ej. se invalidó tras editar un ítem) y la liquidación no está en Borrador | Genera un PDF nuevo con los datos actuales |
+| **Regenerar PDF** | No hay PDF generado (ej. se invalidó tras editar un ítem), la liquidación no está en Borrador y el usuario puede calcular liquidaciones | Genera un PDF nuevo con los datos actuales |
 
 ---
 

@@ -608,6 +608,18 @@ class LiquidacionResource extends Resource
                                 ->money('PYG', locale: 'es_PY')
                                 ->color('danger'),
                         ])->columns(2),
+                        TextEntry::make('advance_deduction')
+                            ->label('Adelantos sin descontar')
+                            ->state(fn (Liquidacion $record) => (float) $record->items()->where('category', 'advance')->sum('amount'))
+                            ->money('PYG', locale: 'es_PY')
+                            ->color('danger')
+                            ->visible(fn (Liquidacion $record) => $record->items()->where('category', 'advance')->exists()),
+                        TextEntry::make('merchandise_deduction')
+                            ->label('Retiros de mercadería pendientes')
+                            ->state(fn (Liquidacion $record) => (float) $record->items()->where('category', 'merchandise')->sum('amount'))
+                            ->money('PYG', locale: 'es_PY')
+                            ->color('danger')
+                            ->visible(fn (Liquidacion $record) => $record->items()->where('category', 'merchandise')->exists()),
                         TextEntry::make('ausencias_deduction')
                             ->label('Ausencias Injustificadas')
                             ->state(fn (Liquidacion $record) => (float) $record->items()->where('category', 'ausencias')->sum('amount'))
@@ -708,7 +720,7 @@ class LiquidacionResource extends Resource
     public static function performClose(Liquidacion $record, LiquidacionService $service): void
     {
         try {
-            $service->close($record);
+            $service->close($record, auth()->id());
 
             Notification::make()
                 ->success()

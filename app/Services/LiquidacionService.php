@@ -3,16 +3,20 @@
 namespace App\Services;
 
 use App\Models\Absence;
+use App\Models\Advance;
 use App\Models\Aguinaldo;
 use App\Models\AttendanceDay;
 use App\Models\Employee;
 use App\Models\Liquidacion;
 use App\Models\Loan;
+use App\Models\MerchandiseWithdrawal;
+use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\Payroll;
 use App\Models\VacationBalance;
 use App\Models\WarningSuspensionDay;
 use App\Settings\PayrollSettings;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -250,9 +254,35 @@ class LiquidacionService
                 $items[] = [
                     'type' => 'deduction',
                     'category' => 'loan',
-                    'description' => 'Saldo de préstamos/adelantos pendientes',
+                    'description' => 'Saldo de préstamos pendientes',
                     'amount' => $loanDeduction,
                     'metadata' => ['loan_ids' => $this->getPendingLoanIds($employee)],
+                ];
+            }
+
+            // Adelantos entregados que todavía no se descontaron en ninguna nómina
+            $advanceDeduction = $this->calculatePendingAdvances($employee);
+            if ($advanceDeduction > 0) {
+                $totalDeductions += $advanceDeduction;
+                $items[] = [
+                    'type' => 'deduction',
+                    'category' => 'advance',
+                    'description' => 'Adelantos entregados sin descontar',
+                    'amount' => $advanceDeduction,
+                    'metadata' => ['advance_ids' => $this->pendingAdvances($employee)->pluck('id')->all()],
+                ];
+            }
+
+            // Cuotas pendientes de retiros de mercadería aprobados
+            $merchandiseDeduction = $this->calculatePendingMerchandise($employee);
+            if ($merchandiseDeduction > 0) {
+                $totalDeductions += $merchandiseDeduction;
+                $items[] = [
+                    'type' => 'deduction',
+                    'category' => 'merchandise',
+                    'description' => 'Saldo de retiros de mercadería pendientes',
+                    'amount' => $merchandiseDeduction,
+                    'metadata' => ['withdrawal_ids' => $this->pendingMerchandise($employee)->pluck('id')->all()],
                 ];
             }
 
@@ -279,6 +309,7 @@ class LiquidacionService
                 'salario_pendiente_amount' => $salarioPendienteAmount,
                 'ips_deduction' => $ipsDeduction,
                 'loan_deduction' => $loanDeduction,
+                'other_deductions' => $advanceDeduction + $merchandiseDeduction,
                 'total_haberes' => $totalHaberes,
                 'total_deductions' => $totalDeductions,
                 'net_amount' => $netAmount,
@@ -303,24 +334,36 @@ class LiquidacionService
         }
     }
 
-    public function close(Liquidacion $liquidacion): void
+    /**
+     * Cierra la liquidación: da de baja al empleado y a su contrato (con la fecha, tipo y motivo de la
+     * liquidación) y salda lo que se descontó en ella: préstamos, adelantos y retiros de mercadería.
+     *
+     * @param  int|null  $closedById  Usuario que cierra (queda registrado en la liquidación).
+     */
+    public function close(Liquidacion $liquidacion, ?int $closedById = null): void
     {
-        DB::transaction(function () use ($liquidacion) {
+        DB::transaction(function () use ($liquidacion, $closedById) {
             $liquidacion->update([
                 'status' => 'closed',
                 'closed_at' => now(),
+                'closed_by_id' => $closedById,
             ]);
 
             $liquidacion->employee->update(['status' => 'inactive']);
 
-            $liquidacion->employee->activeContract?->update([
-                'status' => 'terminated',
-                'terminated_at' => now(),
-                'end_date' => $liquidacion->termination_date,
-            ]);
+            if ($contract = $liquidacion->employee->activeContract) {
+                ContractService::terminate(
+                    $contract,
+                    $liquidacion->termination_reason,
+                    Carbon::parse($liquidacion->termination_date),
+                    $liquidacion->termination_type
+                );
+            }
 
             $cancelledLoans = $this->getPendingLoanIds($liquidacion->employee);
-            $this->cancelPendingLoans($liquidacion->employee);
+            $this->cancelPendingLoans($liquidacion->employee, $closedById);
+            $this->settleAdvances($liquidacion);
+            $this->settleMerchandise($liquidacion, $closedById);
 
             $empName = "{$liquidacion->employee->first_name} {$liquidacion->employee->last_name}";
             Log::info("Liquidación cerrada — {$empName}: Gs. {$liquidacion->net_amount} neto liquidado, empleado desactivado", [
@@ -639,18 +682,21 @@ class LiquidacionService
         return Loan::getTotalActiveDebtForEmployee($employee->id);
     }
 
+    /** Estados de préstamo con saldo que la liquidación cancela al cerrar (los entregados son los que se descuentan). */
+    private const OPEN_LOAN_STATUSES = ['pending', 'approved', 'disbursed'];
+
     protected function getPendingLoanIds(Employee $employee): array
     {
         return Loan::where('employee_id', $employee->id)
-            ->whereIn('status', ['approved', 'pending'])
+            ->whereIn('status', self::OPEN_LOAN_STATUSES)
             ->pluck('id')
             ->toArray();
     }
 
-    protected function cancelPendingLoans(Employee $employee): void
+    protected function cancelPendingLoans(Employee $employee, ?int $cancelledById = null): void
     {
         $activeLoans = Loan::where('employee_id', $employee->id)
-            ->whereIn('status', ['approved', 'pending'])
+            ->whereIn('status', self::OPEN_LOAN_STATUSES)
             ->get();
 
         foreach ($activeLoans as $loan) {
@@ -660,10 +706,78 @@ class LiquidacionService
             ]);
             $loan->update([
                 'status' => 'cancelled',
+                'outstanding_balance' => 0,
                 'cancel_reason' => 'Cancelado por liquidación. Saldo deducido de la liquidación.',
+                'cancelled_by_id' => $cancelledById,
                 'cancelled_at' => now(),
                 'notes' => ($loan->notes ? $loan->notes."\n\n" : '')
                     .'Cancelado por liquidación. Saldo deducido de la liquidación.',
+            ]);
+        }
+    }
+
+    /**
+     * Adelantos entregados que ninguna nómina descontó todavía.
+     *
+     * @return Collection<int, Advance>
+     */
+    protected function pendingAdvances(Employee $employee)
+    {
+        return Advance::where('employee_id', $employee->id)
+            ->where('status', 'disbursed')
+            ->whereNull('payroll_id')
+            ->get();
+    }
+
+    protected function calculatePendingAdvances(Employee $employee): float
+    {
+        return (float) $this->pendingAdvances($employee)->sum('amount');
+    }
+
+    /**
+     * Retiros de mercadería aprobados que todavía tienen cuotas por descontar.
+     *
+     * @return Collection<int, MerchandiseWithdrawal>
+     */
+    protected function pendingMerchandise(Employee $employee)
+    {
+        return MerchandiseWithdrawal::where('employee_id', $employee->id)
+            ->where('status', 'approved')
+            ->whereHas('installments', fn ($q) => $q->where('status', 'pending'))
+            ->get();
+    }
+
+    protected function calculatePendingMerchandise(Employee $employee): float
+    {
+        return (float) MerchandiseWithdrawalInstallment::query()
+            ->where('status', 'pending')
+            ->whereIn('merchandise_withdrawal_id', $this->pendingMerchandise($employee)->pluck('id'))
+            ->sum('amount');
+    }
+
+    /** Pasa a descontados los adelantos que la liquidación cobró, dejando constancia en sus notas. */
+    protected function settleAdvances(Liquidacion $liquidacion): void
+    {
+        foreach ($this->pendingAdvances($liquidacion->employee) as $advance) {
+            $advance->update([
+                'status' => 'paid',
+                'notes' => ($advance->notes ? $advance->notes."\n\n" : '')
+                    ."Descontado en la liquidación #{$liquidacion->id}.",
+            ]);
+        }
+    }
+
+    /** Cancela las cuotas pendientes de los retiros de mercadería que la liquidación cobró. */
+    protected function settleMerchandise(Liquidacion $liquidacion, ?int $cancelledById): void
+    {
+        foreach ($this->pendingMerchandise($liquidacion->employee) as $withdrawal) {
+            $withdrawal->installments()->where('status', 'pending')->update(['status' => 'cancelled']);
+            $withdrawal->update([
+                'status' => 'cancelled',
+                'outstanding_balance' => 0,
+                'cancel_reason' => 'Cancelado por liquidación. Saldo deducido de la liquidación.',
+                'cancelled_by_id' => $cancelledById,
+                'cancelled_at' => now(),
             ]);
         }
     }
