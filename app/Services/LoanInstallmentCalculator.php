@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\Log;
  * usando el código PRE001, de modo que DeductionCalculator las procese junto al
  * resto de deducciones del empleado.
  *
+ * Cobra también las cuotas pendientes con vencimiento anterior al período (por ejemplo, de meses sin nómina
+ * generada): sin eso quedaban vencidas para siempre y el préstamo nunca llegaba a Pagado.
+ *
  * Los adelantos de salario son manejados por AdvanceCalculator.
  */
 class LoanInstallmentCalculator
@@ -40,7 +43,7 @@ class LoanInstallmentCalculator
         $deductionId = $this->getLoanDeductionId();
 
         if ($deductionId === null) {
-            Log::warning("LoanInstallmentCalculator: deducción PRE001 no encontrada — cuotas de préstamos omitidas para CI {$employee->ci} {$employee->first_name}. Verificá el seeder.", [
+            Log::warning("LoanInstallmentCalculator: deducción PRE001 no encontrada — cuotas de préstamos omitidas para CI {$employee->ci} {$employee->first_name}. Verificar el seeder.", [
                 'employee_id' => $employee->id,
                 'period_id' => $period->id,
             ]);
@@ -53,17 +56,24 @@ class LoanInstallmentCalculator
                 ->where('employee_id', $employee->id)
                 ->where('status', 'disbursed'))
             ->where('status', 'pending')
-            ->whereBetween('due_date', [$period->start_date, $period->end_date])
+            ->whereDate('due_date', '<=', $period->end_date)
             ->with('loan')
             ->orderBy('due_date')
             ->lockForUpdate()
             ->get();
 
         // Una sola deducción por día: varias cuotas con el mismo vencimiento comparten fila (restricción única).
-        foreach ($installments->groupBy(fn ($installment) => $installment->due_date->toDateString()) as $date => $group) {
+        // Las vencidas de períodos anteriores (nunca cobradas) se cobran en este período y van en la fila del primer día.
+        $periodStart = $period->start_date->toDateString();
+
+        foreach ($installments->groupBy(fn ($installment) => max($installment->due_date->toDateString(), $periodStart)) as $date => $group) {
+            $overdue = $group->filter(fn ($installment) => $installment->due_date->toDateString() < $periodStart)->count();
             $notes = $group->count() === 1
                 ? "Préstamo - Cuota {$group->first()->installment_number}/{$group->first()->loan->installments_count}"
                 : "Préstamo - {$group->count()} cuotas";
+            if ($overdue > 0) {
+                $notes .= " ({$overdue} vencida(s) de períodos anteriores)";
+            }
 
             $employeeDeduction = $this->syncDayDeduction(
                 $employee->id, $deductionId, $date, (float) $group->sum(fn ($installment) => (float) $installment->amount), $notes

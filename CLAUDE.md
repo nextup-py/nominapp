@@ -145,7 +145,7 @@ Los pasos 4, 5 y 6 deben correr **antes** que el paso 7 porque crean los `Employ
 
 ### Módulo de Préstamos
 
-**Ciclo de vida:** `pending` → `approve()` → `approved` → auto-`paid` (cuando todas las cuotas están pagadas). Desde `pending`: `reject()` → `rejected`. Desde `pending` / `approved`: `cancel()` → `cancelled`.
+**Ciclo de vida:** `pending` → `activate()` → `approved` → `disburse()` → `disbursed` → auto-`paid` (`checkIfPaid()` cuando todas las cuotas están pagadas). Desde `pending`: `reject()` → `rejected`. Desde `pending` / `approved`: `cancel()` → `cancelled`.
 
 **Integración con nómina — pipeline de deducción:**
 `LoanInstallmentCalculator.calculate()` se ejecuta **antes** que `DeductionCalculator` en `PayrollService`. Por cada cuota con `due_date` dentro del período y estado `pending`, crea un `EmployeeDeduction` puntual (`start_date = end_date = due_date`) usando el código `PRE001`. `DeductionCalculator` luego las procesa junto al resto de deducciones del empleado de forma uniforme.
@@ -160,6 +160,8 @@ Los pasos 4, 5 y 6 deben correr **antes** que el paso 7 porque crean los `Employ
 - `pending`: Aprobar, Rechazar, Editar. Sin DeleteAction en ViewRecord.
 - `approved`: Cancelar, Descargar PDF.
 - `rejected` / `cancelled` / `paid`: sin acciones disponibles.
+
+**Reglas de préstamos (dic. 2026):** `LoanInstallmentCalculator` cobra **todas** las cuotas `pending` de préstamos `disbursed` con `due_date` hasta el fin del período, no solo las del período: las vencidas de períodos anteriores (Macro casi no generó nóminas, así que quedaban sin cobrar y el préstamo nunca llegaba a `paid`) se agrupan en la deducción PRE001 fechada con el inicio del período (`max(due_date, start_date)`) para que `DeductionCalculator` las tome, con la nota «N vencida(s) de períodos anteriores». No hay `disbursed_at`: un préstamo entregado después de su primer vencimiento cobra las anteriores en la siguiente nómina. `PayrollPreflightService` suma dos avisos informativos (no están en `RESOLVE_FIRST`): `overdue_loan_installments` y `loan_cap_exceeded` (suma de cuotas a cobrar sobre `loan_installment_cap_percent` de `Loan::deductionBaseFor()`); solo informan, no recortan. `Loan::reject($reason, $rejectedById)` **exige el motivo** y guarda `reject_reason`, `rejected_by_id` y `rejected_at` (migración `add_rejection_to_loans_table`; en `$auditInclude`; los rechazados anteriores conservan el texto en `notes` y muestran «Sin registro» en la sección **Rechazo**). `Loan::cancel()` se bloquea con `disbursement_batch_id` (retirarlo del lote primero). `generateInstallments()` usa `addMonthsNoOverflow($i - 1)` desde la primera cuota (antes `addMonth()` acumulado: 31/1 → 3/3). Se quitó de `CreateLoan` la advertencia de deuda total, inalcanzable porque un préstamo activo ya detiene la creación.
 
 ### Módulo de Adelantos
 

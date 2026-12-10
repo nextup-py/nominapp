@@ -9,6 +9,8 @@ use App\Models\Contract;
 use App\Models\Deduction;
 use App\Models\Employee;
 use App\Models\EmployeePerception;
+use App\Models\Loan;
+use App\Models\LoanInstallment;
 use App\Models\PayrollPeriod;
 use App\Settings\PayrollSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -62,6 +64,8 @@ class PayrollPreflightService
             ['key' => 'pending_absences', 'label' => 'ausencias del período sin revisar (no se descuentan hasta resolverlas)', 'count' => $this->pendingAbsences($period)],
             ['key' => 'absences_with_marks', 'label' => 'ausencias pendientes en días que tienen marcaciones (revisarlas antes de descontar)', 'count' => $this->pendingAbsencesWithMarks($period)],
             ['key' => 'long_absence_runs', 'label' => 'empleados con '.self::LONG_ABSENCE_RUN.' o más ausencias pendientes en el período (¿licencia o vacaciones sin cargar?)', 'count' => $this->employeesWithManyPendingAbsences($period)],
+            ['key' => 'overdue_loan_installments', 'label' => 'cuotas de préstamos vencidas de períodos anteriores que se cobrarán en esta nómina', 'count' => $this->overdueLoanInstallments($period)],
+            ['key' => 'loan_cap_exceeded', 'label' => 'empleados cuyas cuotas de préstamos de esta nómina superan el tope legal del salario', 'count' => $this->employeesOverLoanCap($period)],
             ['key' => 'pending_mark_failures', 'label' => 'fallos de marcación del período sin resolver', 'count' => $this->pendingMarkFailures($period)],
         ];
 
@@ -242,6 +246,58 @@ class PayrollPreflightService
             ->pendingToReview()
             ->whereBetween('created_at', [$period->start_date->copy()->startOfDay(), $period->end_date->copy()->endOfDay()])
             ->whereIn('employee_id', $this->payrollEmployees($period)->select('employees.id'))
+            ->count();
+    }
+
+    /**
+     * Cuotas pendientes de préstamos entregados, de empleados de la nómina, que vencieron antes del período:
+     * el cálculo las cobra junto con las del período.
+     */
+    private function overdueLoanInstallments(PayrollPeriod $period): int
+    {
+        return LoanInstallment::query()
+            ->where('status', 'pending')
+            ->whereDate('due_date', '<', $period->start_date)
+            ->whereHas('loan', fn (Builder $q) => $q->where('status', 'disbursed')
+                ->whereIn('employee_id', $this->payrollEmployees($period)->select('employees.id')))
+            ->count();
+    }
+
+    /**
+     * Empleados cuya suma de cuotas a cobrar en el período (vencidas incluidas) supera el tope legal del salario
+     * (`loan_installment_cap_percent`). Solo informa: RR.HH. decide qué hacer.
+     */
+    private function employeesOverLoanCap(PayrollPeriod $period): int
+    {
+        $capPercent = (float) app(PayrollSettings::class)->loan_installment_cap_percent;
+
+        if ($capPercent <= 0) {
+            return 0;
+        }
+
+        $totals = LoanInstallment::query()
+            ->join('loans', 'loans.id', '=', 'loan_installments.loan_id')
+            ->where('loans.status', 'disbursed')
+            ->where('loan_installments.status', 'pending')
+            ->whereDate('loan_installments.due_date', '<=', $period->end_date)
+            ->whereIn('loans.employee_id', $this->payrollEmployees($period)->select('employees.id'))
+            ->groupBy('loans.employee_id')
+            ->selectRaw('loans.employee_id, SUM(loan_installments.amount) as total')
+            ->pluck('total', 'employee_id');
+
+        if ($totals->isEmpty()) {
+            return 0;
+        }
+
+        return Employee::query()
+            ->with('activeContract')
+            ->whereIn('id', $totals->keys())
+            ->get()
+            ->filter(function (Employee $employee) use ($totals, $capPercent): bool {
+                $base = Loan::deductionBaseFor($employee);
+
+                return $base > 0 && (float) $totals[$employee->id] > round($base * $capPercent / 100, 2);
+            })
             ->count();
     }
 }
