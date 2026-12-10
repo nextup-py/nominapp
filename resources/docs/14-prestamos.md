@@ -119,6 +119,18 @@ Ir a **Reportes → Reporte de Préstamos** para ver todos los préstamos de la 
 
 ![Reporte de Préstamos](/docs-images/14-reporte-prestamos.png)
 
+## Reporte «Saldo de préstamos»
+
+Ir a **Reportes → Saldo de préstamos** para ver cuánto debe cada empleado de préstamos ya entregados (estado **Desembolsado**) y qué cuotas ya vencieron sin descontarse.
+
+**Columnas:** Empleado, Sucursal, Cuotas pendientes, Saldo pendiente, Cuotas vencidas, Monto vencido y Próximo vencimiento. Al abrir a un empleado se ven sus préstamos y el detalle de cada cuota vencida con los días de atraso.
+
+**Filtros:** Empresa (solo si hay más de una activa), Sucursal, Método de pago, **Solo con cuotas vencidas** y búsqueda por nombre o CI.
+
+> Una cuota está **vencida** cuando su fecha es anterior a hoy y todavía no se descontó. La nómina cobra las cuotas vencidas junto con las del período, así que este reporte permite ver cuánto se va a descontar de una sola vez antes de generar.
+
+**Exportar:** botón **Exportar a Excel**, con las hojas **Resumen** (una fila por empleado) y **Detalle** (una cuota pendiente por fila, con el indicador de vencida). Respeta los filtros elegidos. Lo ve quien puede ver Préstamos.
+
 ## Límites y validaciones
 
 ### Límite de cuota por salario (Art. 245 CLT)
