@@ -96,7 +96,7 @@ El descuento se registra como una deducción **fechada el día del permiso** y s
 Los permisos se pueden gestionar desde tres lugares:
 
 **Desde el listado global:**
-1. Ir a **Licencias y vacaciones → Licencias**
+1. Ir a **Licencias y vacaciones → Licencias** (abre en la pestaña **Pendientes**; las demás son Aprobadas, Rechazadas, Anuladas y Todas, cada una con su conteo)
 2. En la fila del permiso → menú de acciones → **Aprobar** o **Rechazar**
 
 **Desde el detalle del permiso:**
@@ -107,6 +107,8 @@ Los permisos se pueden gestionar desde tres lugares:
 1. Abrir el empleado en **Empleados**
 2. Ir a la pestaña **Licencias**
 3. En la fila del permiso → **Aprobar** o **Rechazar**
+
+**Aprobar o rechazar varias a la vez.** En el listado global, seleccionar las licencias y usar **Aprobar** o **Rechazar** del menú de acciones masivas (**Rechazar** pide un solo motivo para todas). Se omiten las que no están Pendientes, y las que no se pueden aprobar —por ejemplo porque se pisan con otra licencia o con vacaciones— se informan con su motivo. **Anular** una licencia aprobada también está en el menú de la fila.
 
 **Rechazar exige un motivo.** El modal de **Rechazar** pide el motivo; queda guardado junto con quién rechazó y cuándo, y se ve en la sección **Rechazo** del detalle y en el historial de cambios. En el rechazo masivo del perfil del empleado el mismo motivo se aplica a todas las seleccionadas. Las licencias rechazadas antes de este cambio muestran «Sin registro».
 

@@ -6,6 +6,7 @@ use App\Filament\Actions\GuardedDeletion;
 use App\Filament\Resources\EmployeeLeaveResource;
 use App\Models\Absence;
 use App\Models\EmployeeLeave;
+use App\Services\EmployeeLeaveBulkService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -396,24 +397,13 @@ class LeavesRelationManager extends RelationManager
                         ->modalDescription('Se aprobarán las licencias seleccionadas que estén en estado pendiente.')
                         ->modalSubmitActionLabel('Sí, aprobar')
                         ->action(function ($records) {
-                            $processed = 0;
-                            $blocked = [];
-                            foreach ($records as $record) {
-                                if ($record->status !== 'pending') {
-                                    continue;
-                                }
+                            $result = EmployeeLeaveBulkService::approve($records, (int) Auth::id());
 
-                                $result = $record->approve(Auth::id());
-
-                                filled($result['blocked'] ?? null) ? $blocked[] = $result['blocked'] : $processed++;
-                            }
-
-                            $notification = Notification::make()
-                                ->{$blocked === [] ? 'success' : 'warning'}()
+                            Notification::make()
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
                                 ->title('Licencias aprobadas')
-                                ->body("{$processed} licencia(s) aprobada(s)."
-                                    .($blocked === [] ? '' : ' '.count($blocked).' no se pudieron aprobar: '.implode(' ', array_slice(array_unique($blocked), 0, 3))));
-                            $notification->send();
+                                ->body(EmployeeLeaveBulkService::summary($result, 'aprobadas'))
+                                ->send();
                         }),
 
                     BulkAction::make('reject_selected')
@@ -427,17 +417,12 @@ class LeavesRelationManager extends RelationManager
                         ->form([EmployeeLeaveResource::rejectReasonField()])
                         ->modalSubmitActionLabel('Sí, rechazar')
                         ->action(function ($records, array $data) {
-                            $processed = 0;
-                            foreach ($records as $record) {
-                                if ($record->status === 'pending' && $record->reject(Auth::id(), $data['reason'])['success']) {
-                                    $processed++;
-                                }
-                            }
+                            $result = EmployeeLeaveBulkService::reject($records, (int) Auth::id(), $data['reason']);
 
                             Notification::make()
-                                ->warning()
+                                ->{$result['failed'] === [] ? 'success' : 'warning'}()
                                 ->title('Licencias rechazadas')
-                                ->body("{$processed} licencia(s) rechazada(s).")
+                                ->body(EmployeeLeaveBulkService::summary($result, 'rechazadas'))
                                 ->send();
                         }),
 
