@@ -171,3 +171,12 @@ Desde ahí se puede registrar, editar, aprobar, rechazar y descargar documentos 
 ## Eliminar una licencia
 
 **Eliminar** solo está disponible para licencias **Pendientes** o **Rechazadas**. Una licencia aprobada se **anula** (revierte las ausencias justificadas y los descuentos) y una anulada se conserva como historial. La eliminación masiva omite las que no se pueden borrar e informa cuántas omitió.
+
+---
+
+## Documento de soporte
+
+El documento de soporte (reposo médico, solicitud u otro comprobante; PDF o imagen) se guarda en un almacenamiento **privado**: no tiene un enlace público y solo se abre estando conectado al panel, con permiso para ver licencias. Se ve desde **Documento adjunto → Ver documento** en el detalle de la licencia, desde la columna **Documento** de la pestaña **Licencias** del empleado (acción **Descargar**) y desde el propio campo del formulario de edición.
+
+> Los documentos cargados antes de este cambio se movieron al almacenamiento privado al actualizar el sistema. Al eliminar una licencia (solo Pendiente o Rechazada) también se borra su documento.
+

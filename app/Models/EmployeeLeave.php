@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -61,12 +62,25 @@ class EmployeeLeave extends Model implements Auditable
     // ─── Relaciones ──────────────────────────────────────────────────────────
 
     /** Empleado al que pertenece la licencia. */
-    /** Red de seguridad: un registro que ya tuvo efecto no se elimina. */
+    /** Disco privado del documento de soporte (reposos médicos y otros: dato de salud, nunca por URL pública). */
+    public const DOCUMENT_DISK = 'local';
+
+    /** Carpeta del documento de soporte dentro del disco. */
+    public const DOCUMENT_DIRECTORY = 'employee-leaves';
+
+    /** Red de seguridad: un registro que ya tuvo efecto no se elimina; al eliminarse se borra su documento. */
     protected static function booted(): void
     {
         static::deleting(function (EmployeeLeave $record): void {
             if ($blocker = $record->deletionBlocker()) {
                 throw new \DomainException($blocker);
+            }
+        });
+
+        static::deleted(function (EmployeeLeave $record): void {
+            if ($record->document_path) {
+                Storage::disk(self::DOCUMENT_DISK)->delete($record->document_path);
+                Storage::disk('public')->delete($record->document_path);
             }
         });
     }

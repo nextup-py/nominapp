@@ -13,6 +13,7 @@ use App\Http\Controllers\DisbursementBatchController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeFaceController;
+use App\Http\Controllers\EmployeeLeaveController;
 use App\Http\Controllers\EmployeeReportController;
 use App\Http\Controllers\FaceEnrollmentController;
 use App\Http\Controllers\LiquidacionController;
@@ -180,6 +181,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/asistencia/reporte/ausencias/pdf', [AttendancePdfReportController::class, 'absence'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.absence.pdf');
     Route::get('/asistencia/reporte/overtime/pdf', [AttendancePdfReportController::class, 'overtime'])->middleware('can:viewAny,App\\Models\\AttendanceDay')->name('attendance.report.overtime.pdf');
     Route::get('/empleados/reporte/pdf', [EmployeeReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\Employee')->name('employees.report.pdf');
+    Route::get('/licencias/{leave}/documento', [EmployeeLeaveController::class, 'document'])->middleware('can:view,leave')->name('employee-leaves.document');
     Route::get('/adelantos/{advance}/comprobante', [AdvanceController::class, 'receipt'])->middleware('can:view,advance')->name('advances.receipt');
     Route::get('/adelantos/{advance}/pdf', [AdvanceController::class, 'show'])->middleware('can:view,advance')->name('advances.pdf');
 
