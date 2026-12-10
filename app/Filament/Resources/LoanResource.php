@@ -410,6 +410,7 @@ class LoanResource extends Resource
 
                             TextEntry::make('disbursement_receipt_path')
                                 ->label('Comprobante')
+                                ->placeholder('Sin comprobante')
                                 ->formatStateUsing(fn (?string $state) => $state ? 'Ver comprobante' : 'Sin comprobante')
                                 ->icon(fn (?string $state) => $state ? 'heroicon-o-paper-clip' : 'heroicon-o-no-symbol')
                                 ->color(fn (?string $state) => $state ? 'success' : 'gray')

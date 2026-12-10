@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Loan;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 class LoanController extends Controller
 {

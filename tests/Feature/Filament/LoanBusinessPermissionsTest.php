@@ -207,7 +207,7 @@ it('muestra Descargar PDF y la sección Entrega con el préstamo entregado', fun
     $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'disbursed');
 
     Livewire::test(ViewLoan::class, ['record' => $loan->getRouteKey()])
-        ->assertSee('Entrega')
+        ->assertSee('Fecha de Entrega')
         ->assertSee('Sin comprobante');
 });
 
