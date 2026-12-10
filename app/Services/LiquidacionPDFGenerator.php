@@ -30,7 +30,7 @@ class LiquidacionPDFGenerator
         $employee = $liquidacion->employee;
         $fileName = 'liquidaciones/liquidacion_'.$liquidacion->id.'-'.str_replace(' ', '_', $employee?->full_name ?? 'unknown').'.pdf';
 
-        Storage::disk('public')->put($fileName, $pdf->output());
+        Storage::disk(Liquidacion::PDF_DISK)->put($fileName, $pdf->output());
 
         return $fileName;
     }

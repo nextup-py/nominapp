@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\LiquidacionFiniquitoActions;
 use App\Filament\Concerns\UsesNavigationLayout;
 use App\Filament\Resources\LiquidacionResource\Pages;
 use App\Filament\Resources\LiquidacionResource\RelationManagers\AuditsRelationManager;
@@ -26,6 +27,7 @@ use Filament\Infolists\Infolist;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\ActionGroup as TableActionGroup;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
@@ -271,6 +273,8 @@ class LiquidacionResource extends Resource
 
     public static function table(Table $table): Table
     {
+        $finiquito = new LiquidacionFiniquitoActions(Action::class);
+
         return $table
             ->columns([
                 TextColumn::make('employee.ci')
@@ -392,21 +396,6 @@ class LiquidacionResource extends Resource
                     )
                     ->visible(fn (Liquidacion $record) => $record->isDraft() && auth()->user()->can('calculate_liquidacion')),
 
-                Action::make('recalculate')
-                    ->label('Recalcular')
-                    ->icon('heroicon-o-arrow-path')
-                    ->color('warning')
-                    ->requiresConfirmation()
-                    ->modalHeading('Recalcular Liquidación')
-                    ->modalDescription(
-                        fn (Liquidacion $record) => "¿Recalcular la liquidación de {$record->employee->full_name}? ".
-                            'Se eliminarán los conceptos actuales y se recalculará desde cero. '.
-                            'Los cambios manuales en los items se perderán.'
-                    )
-                    ->action(fn (Liquidacion $record, LiquidacionService $service) => static::performCalculation($record, $service, 'Liquidación recalculada')
-                    )
-                    ->visible(fn (Liquidacion $record) => $record->isCalculated() && auth()->user()->can('calculate_liquidacion')),
-
                 Action::make('close')
                     ->label('Cerrar')
                     ->icon('heroicon-o-lock-closed')
@@ -422,14 +411,33 @@ class LiquidacionResource extends Resource
                     )
                     ->visible(fn (Liquidacion $record) => $record->isCalculated() && auth()->user()->can('close_liquidacion')),
 
-                Action::make('download_pdf')
-                    ->label('PDF')
-                    ->icon('heroicon-o-arrow-down-tray')
-                    ->color('gray')
-                    ->url(fn (Liquidacion $record) => route('liquidaciones.download', $record))
-                    ->openUrlInNewTab()
-                    ->visible(fn (Liquidacion $record) => $record->pdf_path !== null),
+                TableActionGroup::make([
+                    Action::make('recalculate')
+                        ->label('Recalcular')
+                        ->icon('heroicon-o-arrow-path')
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->modalHeading('Recalcular Liquidación')
+                        ->modalDescription(
+                            fn (Liquidacion $record) => "¿Recalcular la liquidación de {$record->employee->full_name}? ".
+                                'Se eliminarán los conceptos actuales y se recalculará desde cero. '.
+                                'Los cambios manuales en los items se perderán.'
+                        )
+                        ->action(fn (Liquidacion $record, LiquidacionService $service) => static::performCalculation($record, $service, 'Liquidación recalculada')
+                        )
+                        ->visible(fn (Liquidacion $record) => $record->isCalculated() && auth()->user()->can('calculate_liquidacion')),
 
+                    Action::make('download_pdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->color('gray')
+                        ->url(fn (Liquidacion $record) => route('liquidaciones.download', $record))
+                        ->openUrlInNewTab()
+                        ->visible(fn (Liquidacion $record) => $record->pdf_path !== null),
+
+                    $finiquito->upload(),
+                    $finiquito->download(),
+                ]),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -676,6 +684,20 @@ class LiquidacionResource extends Resource
                                 ->color(fn ($state) => $state ? 'success' : 'gray'),
                         ])->columns(2),
                         Group::make([
+                            TextEntry::make('signed_path')
+                                ->label('Finiquito firmado')
+                                ->formatStateUsing(fn ($state) => $state ? 'Adjunto' : 'Sin adjuntar')
+                                ->badge()
+                                ->color(fn ($state) => $state ? 'success' : 'gray'),
+                            TextEntry::make('signedUploadedBy.name')
+                                ->label('Subido por')
+                                ->placeholder('Sin registro'),
+                            TextEntry::make('signed_uploaded_at')
+                                ->label('Subido el')
+                                ->dateTime('d/m/Y H:i')
+                                ->placeholder('Sin registro'),
+                        ])->columns(3),
+                        Group::make([
                             TextEntry::make('calculated_at')
                                 ->label('Calculada')
                                 ->dateTime('d/m/Y H:i')
@@ -684,7 +706,10 @@ class LiquidacionResource extends Resource
                                 ->label('Cerrada')
                                 ->dateTime('d/m/Y H:i')
                                 ->placeholder('Pendiente'),
-                        ])->columns(2),
+                            TextEntry::make('closedBy.name')
+                                ->label('Cerrada por')
+                                ->placeholder('Sin registro'),
+                        ])->columns(3),
                         TextEntry::make('notes')
                             ->label('Notas')
                             ->placeholder('Sin notas')

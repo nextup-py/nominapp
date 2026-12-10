@@ -146,6 +146,7 @@ Route::middleware(['auth'])->group(function () {
     // Liquidaciones (finiquitos)
     Route::prefix('liquidaciones/{liquidacion}')->name('liquidaciones.')->middleware('can:view,liquidacion')->group(function () {
         Route::get('/download', [LiquidacionController::class, 'download'])->name('download');
+        Route::get('/firmado', [LiquidacionController::class, 'signed'])->name('signed');
         Route::get('/view', [LiquidacionController::class, 'view'])->name('view');
     });
 
