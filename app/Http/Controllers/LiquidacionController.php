@@ -4,20 +4,42 @@ namespace App\Http\Controllers;
 
 use App\Models\Liquidacion;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 class LiquidacionController extends Controller
 {
-    public function download(Liquidacion $liquidacion)
+    /**
+     * Abre el PDF del finiquito; si todavía está en el disco público lo sirve igual, pero autenticado.
+     */
+    public function download(Liquidacion $liquidacion): Response
     {
-        if ($liquidacion->pdf_path && Storage::disk('public')->exists($liquidacion->pdf_path)) {
-            $path = Storage::disk('public')->path($liquidacion->pdf_path);
+        $path = $liquidacion->pdf_path;
 
-            return response()->file($path, [
-                'Content-Type' => 'application/pdf',
-            ]);
-        } else {
-            return redirect()->back()->with('error', 'El archivo PDF no existe.');
+        foreach ([Liquidacion::PDF_DISK, 'public'] as $disk) {
+            if ($path && Storage::disk($disk)->exists($path)) {
+                return response()->file(Storage::disk($disk)->path($path), [
+                    'Content-Type' => 'application/pdf',
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate',
+                    'Pragma' => 'no-cache',
+                ]);
+            }
         }
+
+        abort(404);
+    }
+
+    /** Abre el finiquito firmado por el empleado (disco privado, sin caché; 404 si falta el archivo). */
+    public function signed(Liquidacion $liquidacion): Response
+    {
+        $path = $liquidacion->signed_path;
+        $disk = Storage::disk(Liquidacion::SIGNED_DISK);
+
+        abort_unless($path && $disk->exists($path), 404);
+
+        return response()->file($disk->path($path), [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
     }
 
     public function view(Liquidacion $liquidacion)

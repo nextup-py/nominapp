@@ -109,17 +109,23 @@ Al ejecutar la acción **Cerrar y Desactivar Empleado** (solo disponible en esta
 
 ## Documentos de la liquidación
 
+En la ficha, **Calcular** y **Cerrar** quedan a la vista junto con **Editar**; el resto está en el menú **Más acciones**. En el listado cada fila deja a la vista **Calcular** y **Cerrar**, y agrupa **Recalcular**, **PDF** y el finiquito firmado en el menú de la fila.
+
 | Acción | Disponible cuando | Qué hace |
 |--------|--------------------|----------|
-| **Descargar PDF** | Hay un PDF generado (`pdf_path` no vacío) | Abre el recibo de finiquito en una pestaña nueva |
+| **Descargar PDF** | Hay un PDF generado | Abre el recibo de finiquito en una pestaña nueva |
 | **Regenerar PDF** | No hay PDF generado (ej. se invalidó tras editar un ítem), la liquidación no está en Borrador y el usuario puede calcular liquidaciones | Genera un PDF nuevo con los datos actuales |
+| **Subir finiquito firmado** / **Reemplazar finiquito firmado** | La liquidación está Calculada o Cerrada y el usuario puede editar liquidaciones | Adjunta el finiquito firmado por el empleado (PDF, JPG o PNG de hasta 5 MB); al reemplazarlo, el archivo anterior se borra y el cambio queda en el historial |
+| **Ver finiquito firmado** | Hay un finiquito adjunto | Lo abre en una pestaña nueva |
+
+> Los archivos se guardan en un disco privado y solo se abren con sesión iniciada y permiso para ver liquidaciones. La sección **Estado y Sistema** del detalle muestra si el finiquito está adjunto, quién lo subió y cuándo (las liquidaciones anteriores muestran «Sin registro»).
 
 ---
 
 ## Editar y eliminar
 
 - **Editar**: disponible mientras la liquidación no esté Cerrada. Si está Calculada y se cambia el **tipo de terminación** o el **preaviso otorgado**, la liquidación vuelve a **Borrador** (se eliminan los conceptos y el PDF) y debe recalcularse.
-- **Eliminar**: disponible mientras la liquidación no esté Cerrada — individualmente desde **Editar** o en bloque desde el listado (la eliminación masiva ignora las que ya estén Cerradas).
+- **Eliminar**: disponible mientras la liquidación no esté Cerrada — individualmente desde **Editar** o en bloque desde el listado (la eliminación masiva ignora las que ya estén Cerradas). Al eliminar se borran también sus archivos.
 
 ---
 

@@ -12,6 +12,8 @@ use App\Models\Position;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -157,4 +159,116 @@ it('muestra exportar en ListLiquidaciones con el permiso export_liquidacion', fu
 
     Livewire::test(ListLiquidaciones::class)
         ->assertActionVisible('export_excel');
+});
+
+// ─── Finiquito: PDF privado y constancia firmada ─────────────────────────────
+
+it('abre el PDF del finiquito desde el disco privado, sin caché', function () {
+    Storage::fake('local');
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('calculated');
+    Storage::disk('local')->put('liquidaciones/finiquito.pdf', 'pdf');
+    $liquidacion->update(['pdf_path' => 'liquidaciones/finiquito.pdf']);
+
+    test()->get(route('liquidaciones.download', $liquidacion))
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, must-revalidate, no-cache');
+});
+
+it('sirve autenticado el PDF que todavía está en el disco público y da 404 si falta', function () {
+    Storage::fake('local');
+    Storage::fake('public');
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('calculated');
+    $liquidacion->update(['pdf_path' => 'liquidaciones/viejo.pdf']);
+
+    test()->get(route('liquidaciones.download', $liquidacion))->assertNotFound();
+
+    Storage::disk('public')->put('liquidaciones/viejo.pdf', 'pdf');
+
+    test()->get(route('liquidaciones.download', $liquidacion))->assertOk();
+});
+
+it('no entrega el PDF ni el finiquito firmado sin el permiso de ver', function () {
+    actingAsWithLiquidacionPerms(['view_any_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('calculated');
+
+    test()->get(route('liquidaciones.download', $liquidacion))->assertForbidden();
+    test()->get(route('liquidaciones.signed', $liquidacion))->assertForbidden();
+});
+
+it('abre el finiquito firmado desde el disco privado y da 404 si no hay archivo', function () {
+    Storage::fake('local');
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('closed');
+
+    test()->get(route('liquidaciones.signed', $liquidacion))->assertNotFound();
+
+    Storage::disk('local')->put('liquidaciones-firmadas/f.pdf', 'pdf');
+    $liquidacion->update(['signed_path' => 'liquidaciones-firmadas/f.pdf']);
+
+    test()->get(route('liquidaciones.signed', $liquidacion))
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, must-revalidate, no-cache');
+});
+
+it('sube el finiquito firmado con el permiso de editar y deja quién y cuándo', function () {
+    Storage::fake('local');
+    $user = actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion', 'update_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('closed');
+
+    Livewire::test(ViewLiquidacion::class, ['record' => $liquidacion->getRouteKey()])
+        ->callAction('upload_signed', ['signed' => UploadedFile::fake()->create('finiquito.pdf', 100, 'application/pdf')])
+        ->assertHasNoActionErrors();
+
+    $liquidacion->refresh();
+
+    expect($liquidacion->hasSignedVoucher())->toBeTrue()
+        ->and($liquidacion->signed_uploaded_by_id)->toBe($user->id)
+        ->and($liquidacion->signed_uploaded_at)->not->toBeNull();
+
+    Storage::disk('local')->assertExists($liquidacion->signed_path);
+});
+
+it('reemplazar el finiquito firmado borra el archivo anterior', function () {
+    Storage::fake('local');
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion', 'update_liquidacion']);
+    $liquidacion = makeLiquidacionPermTest('closed');
+
+    Storage::disk('local')->put('liquidaciones-firmadas/a.pdf', 'a');
+    Storage::disk('local')->put('liquidaciones-firmadas/b.pdf', 'b');
+    $liquidacion->attachSignedVoucher('liquidaciones-firmadas/a.pdf', null);
+    $liquidacion->attachSignedVoucher('liquidaciones-firmadas/b.pdf', null);
+
+    Storage::disk('local')->assertMissing('liquidaciones-firmadas/a.pdf');
+    Storage::disk('local')->assertExists('liquidaciones-firmadas/b.pdf');
+});
+
+it('oculta subir el finiquito firmado en borrador o sin el permiso de editar', function () {
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion', 'update_liquidacion']);
+    $draft = makeLiquidacionPermTest('draft');
+
+    Livewire::test(ViewLiquidacion::class, ['record' => $draft->getRouteKey()])
+        ->assertActionHidden('upload_signed');
+
+    actingAsWithLiquidacionPerms(['view_any_liquidacion', 'view_liquidacion']);
+    $closed = makeLiquidacionPermTest('closed');
+
+    Livewire::test(ViewLiquidacion::class, ['record' => $closed->getRouteKey()])
+        ->assertActionHidden('upload_signed');
+});
+
+it('la migración mueve los PDF de liquidaciones al disco privado y es idempotente', function () {
+    Storage::fake('local');
+    Storage::fake('public');
+    $liquidacion = makeLiquidacionPermTest('calculated');
+    Storage::disk('public')->put('liquidaciones/m.pdf', 'pdf');
+    $liquidacion->update(['pdf_path' => 'liquidaciones/m.pdf']);
+
+    $migration = require database_path('migrations/2026_12_23_120000_move_liquidacion_pdfs_to_private_disk.php');
+    $migration->up();
+    $migration->up();
+
+    Storage::disk('local')->assertExists('liquidaciones/m.pdf');
+    Storage::disk('public')->assertMissing('liquidaciones/m.pdf');
 });

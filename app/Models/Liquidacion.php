@@ -21,6 +21,8 @@ class Liquidacion extends Model implements Auditable
         'closed_at',
         'closed_by_id',
         'pdf_path',
+        'signed_path',
+        'signed_uploaded_by_id',
     ];
 
     protected $table = 'liquidaciones';
@@ -56,6 +58,9 @@ class Liquidacion extends Model implements Auditable
         'net_amount',
         'status',
         'pdf_path',
+        'signed_path',
+        'signed_uploaded_by_id',
+        'signed_uploaded_at',
         'calculated_at',
         'closed_at',
         'closed_by_id',
@@ -102,6 +107,46 @@ class Liquidacion extends Model implements Auditable
         return $this->belongsTo(User::class, 'created_by_id');
     }
 
+    /** Disco del PDF del finiquito (privado: tiene montos y datos personales). */
+    public const PDF_DISK = 'local';
+
+    /** Disco y carpeta del finiquito firmado por el empleado. */
+    public const SIGNED_DISK = 'local';
+
+    public const SIGNED_DIRECTORY = 'liquidaciones-firmadas';
+
+    /** Usuario que subió el finiquito firmado. */
+    public function signedUploadedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_uploaded_by_id');
+    }
+
+    /** Indica si el finiquito firmado ya fue adjuntado. */
+    public function hasSignedVoucher(): bool
+    {
+        return filled($this->signed_path);
+    }
+
+    /**
+     * Guarda el finiquito firmado y borra el archivo anterior si se reemplaza.
+     *
+     * Es el único punto que lo guarda: `signed_path` queda en el historial con quién lo subió.
+     */
+    public function attachSignedVoucher(string $path, ?int $userId): void
+    {
+        $previous = $this->signed_path;
+
+        $this->update([
+            'signed_path' => $path,
+            'signed_uploaded_by_id' => $userId,
+            'signed_uploaded_at' => now(),
+        ]);
+
+        if ($previous && $previous !== $path) {
+            Storage::disk(self::SIGNED_DISK)->delete($previous);
+        }
+    }
+
     /** Usuario que cerró la liquidación (null en las cerradas antes de registrarlo). */
     public function closedBy(): BelongsTo
     {
@@ -121,7 +166,12 @@ class Liquidacion extends Model implements Auditable
 
         static::deleted(function (Liquidacion $record): void {
             if ($record->pdf_path) {
+                Storage::disk(self::PDF_DISK)->delete($record->pdf_path);
                 Storage::disk('public')->delete($record->pdf_path);
+            }
+
+            if ($record->signed_path) {
+                Storage::disk(self::SIGNED_DISK)->delete($record->signed_path);
             }
         });
     }
@@ -251,6 +301,8 @@ class Liquidacion extends Model implements Auditable
             'status' => 'Estado',
             'closed_at' => 'Fecha de cierre',
             'closed_by_id' => 'Cerrada por',
+            'signed_path' => 'Finiquito firmado',
+            'signed_uploaded_by_id' => 'Finiquito subido por',
             'pdf_path' => 'PDF generado',
         ];
 
@@ -275,7 +327,8 @@ class Liquidacion extends Model implements Auditable
         return match ($key) {
             'status' => static::getStatusLabel($value),
             'closed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
-            'closed_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'closed_by_id', 'signed_uploaded_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'signed_path' => basename((string) $value),
             'pdf_path' => basename((string) $value),
             default => (string) $value,
         };
