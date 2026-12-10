@@ -11,7 +11,9 @@ use App\Models\Loan;
 use App\Models\Position;
 use App\Models\User;
 use Carbon\Carbon;
+use Filament\Actions\ActionGroup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -180,4 +182,78 @@ it('muestra la acción de exportar préstamos con el permiso export_loan', funct
 
     Livewire::test(ListLoans::class)
         ->assertActionVisible('export');
+});
+
+// ─── Pantalla y comprobante de entrega ─────────────────────────────────────
+
+it('la ficha deja Aprobar y Editar a la vista y agrupa el resto con Cancelar al final', function () {
+    actingAsLoanPermUser(['approve_loan', 'reject_loan', 'cancel_loan']);
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'pending');
+
+    $headerActions = Livewire::test(ViewLoan::class, ['record' => $loan->getRouteKey()])
+        ->instance()->getCachedHeaderActions();
+
+    $group = collect($headerActions)->first(fn ($action) => $action instanceof ActionGroup);
+
+    expect($group)->not->toBeNull()
+        ->and($group->getLabel())->toBe('Más acciones')
+        ->and(collect($group->getFlatActions())->keys()->last())->toBe('cancel')
+        ->and(collect($headerActions)->reject(fn ($action) => $action instanceof ActionGroup)->map->getName()->values()->all())
+        ->toBe(['activate', 'mark_disbursed', 'edit']);
+});
+
+it('muestra Descargar PDF y la sección Entrega con el préstamo entregado', function () {
+    actingAsLoanPermUser([]);
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'disbursed');
+
+    Livewire::test(ViewLoan::class, ['record' => $loan->getRouteKey()])
+        ->assertSee('Fecha de Entrega')
+        ->assertSee('Sin comprobante');
+});
+
+it('guarda la fecha, el responsable y el comprobante al marcar como entregado', function () {
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'approved');
+    $user = User::factory()->create();
+
+    $result = $loan->disburse($user->id, 'loans/receipts/c.pdf');
+
+    $loan->refresh();
+    expect($result['success'])->toBeTrue()
+        ->and($loan->status)->toBe('disbursed')
+        ->and($loan->disbursed_at)->not->toBeNull()
+        ->and($loan->disbursed_by_id)->toBe($user->id)
+        ->and($loan->disbursement_receipt_path)->toBe('loans/receipts/c.pdf');
+});
+
+it('el comprobante es opcional al marcar como entregado', function () {
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'approved');
+
+    $loan->disburse(User::factory()->create()->id);
+
+    expect($loan->fresh()->disbursement_receipt_path)->toBeNull();
+});
+
+it('sirve el comprobante de entrega desde el disco privado solo a quien puede ver el préstamo', function () {
+    Storage::fake('local');
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'disbursed');
+    Storage::disk('local')->put('loans/receipts/c.pdf', '%PDF-1.4');
+    $loan->update(['disbursement_receipt_path' => 'loans/receipts/c.pdf']);
+
+    actingAsLoanPermUser([]);
+    test()->get(route('loans.receipt', $loan))->assertOk();
+
+    test()->actingAs(User::factory()->create())
+        ->get(route('loans.receipt', $loan))
+        ->assertForbidden();
+});
+
+it('responde 404 si el préstamo no tiene comprobante o el archivo falta', function () {
+    Storage::fake('local');
+    $loan = makeLoanPermLoan(makeLoanPermEmployee(), 'disbursed');
+    actingAsLoanPermUser([]);
+
+    test()->get(route('loans.receipt', $loan))->assertNotFound();
+
+    $loan->update(['disbursement_receipt_path' => 'loans/receipts/falta.pdf']);
+    test()->get(route('loans.receipt', $loan))->assertNotFound();
 });

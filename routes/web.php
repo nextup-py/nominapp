@@ -164,6 +164,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Préstamos y adelantos (rutas estáticas deben ir ANTES de las dinámicas con {advance})
     Route::get('/prestamos/{loan}/pdf', [LoanController::class, 'show'])->middleware('can:view,loan')->name('loans.pdf');
+    Route::get('/prestamos/{loan}/comprobante', [LoanController::class, 'receipt'])->middleware('can:view,loan')->name('loans.receipt');
     Route::get('/retiros-mercaderia/reporte/pdf', [MerchandiseReportController::class, 'pdf'])->middleware('can:viewAny,App\\Models\\MerchandiseWithdrawal')->name('merchandise.report.pdf');
     Route::get('/retiros-mercaderia/{merchandiseWithdrawal}/pdf', [MerchandiseWithdrawalController::class, 'show'])->middleware('can:view,merchandiseWithdrawal')->name('merchandise-withdrawals.pdf');
     Route::get('/retiros-mercaderia/{merchandiseWithdrawal}/firmado', [MerchandiseWithdrawalController::class, 'signed'])->middleware('can:view,merchandiseWithdrawal')->name('merchandise-withdrawals.signed');

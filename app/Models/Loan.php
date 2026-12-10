@@ -28,8 +28,17 @@ class Loan extends Model implements Auditable
 {
     use \OwenIt\Auditing\Auditable;
 
+    /** Disco privado del comprobante de entrega (se sirve por `loans.receipt`). */
+    public const RECEIPT_DISK = 'local';
+
+    /** Carpeta del comprobante de entrega dentro del disco privado. */
+    public const RECEIPT_DIRECTORY = 'loans/receipts';
+
     /** Campos auditados: solo cambios de estado y metadatos operacionales. */
     protected array $auditInclude = [
+        'disbursed_at',
+        'disbursed_by_id',
+        'disbursement_receipt_path',
         'status',
         'payment_method',
         'granted_at',
@@ -46,6 +55,9 @@ class Loan extends Model implements Auditable
     ];
 
     protected $fillable = [
+        'disbursed_at',
+        'disbursed_by_id',
+        'disbursement_receipt_path',
         'reject_reason',
         'rejected_by_id',
         'rejected_at',
@@ -69,6 +81,7 @@ class Loan extends Model implements Auditable
     ];
 
     protected $casts = [
+        'disbursed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'rejected_at' => 'datetime',
         'amount' => 'decimal:2',
@@ -93,6 +106,12 @@ class Loan extends Model implements Auditable
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by_id');
+    }
+
+    /** Usuario que marcó el préstamo como entregado. */
+    public function disbursedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'disbursed_by_id');
     }
 
     /** Usuario que rechazó el préstamo. */
@@ -594,9 +613,10 @@ class Loan extends Model implements Auditable
      * se procesará en la siguiente nómina por LoanInstallmentCalculator.
      *
      * @param  int  $disbursedById  ID del usuario que registra el desembolso.
+     * @param  string|null  $receiptPath  Ruta del comprobante en el disco privado (opcional).
      * @return array{success: bool, message: string}
      */
-    public function disburse(int $disbursedById): array
+    public function disburse(int $disbursedById, ?string $receiptPath = null): array
     {
         if (! $this->isApproved()) {
             return [
@@ -607,6 +627,9 @@ class Loan extends Model implements Auditable
 
         $this->update([
             'status' => 'disbursed',
+            'disbursed_at' => now(),
+            'disbursed_by_id' => $disbursedById,
+            'disbursement_receipt_path' => $receiptPath,
         ]);
 
         return [
@@ -853,6 +876,9 @@ class Loan extends Model implements Auditable
             'cancel_reason' => 'Motivo de cancelación',
             'cancelled_by_id' => 'Cancelado por',
             'cancelled_at' => 'Fecha de cancelación',
+            'disbursed_at' => 'Fecha de entrega',
+            'disbursed_by_id' => 'Entregado por',
+            'disbursement_receipt_path' => 'Comprobante de entrega',
             'reject_reason' => 'Motivo del rechazo',
             'rejected_by_id' => 'Rechazado por',
             'rejected_at' => 'Fecha de rechazo',
@@ -886,8 +912,9 @@ class Loan extends Model implements Auditable
             'granted_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'disbursement_batch_id' => "Lote #{$value}",
             'notes' => Str::limit((string) $value, 120),
-            'cancelled_by_id', 'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
-            'cancelled_at', 'rejected_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancelled_by_id', 'rejected_by_id', 'disbursed_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at', 'rejected_at', 'disbursed_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'disbursement_receipt_path' => 'Comprobante adjunto',
             'cancel_reason', 'reject_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };

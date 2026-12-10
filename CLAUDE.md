@@ -157,11 +157,14 @@ Los pasos 4, 5 y 6 deben correr **antes** que el paso 7 porque crean los `Employ
 **Limpieza al eliminar nómina:** `Payroll::booted()` revierte las cuotas a `pending` y elimina los `EmployeeDeduction` asociados al período.
 
 **UI — acciones disponibles según estado:**
-- `pending`: Aprobar, Rechazar, Editar. Sin DeleteAction en ViewRecord.
-- `approved`: Cancelar, Descargar PDF.
-- `rejected` / `cancelled` / `paid`: sin acciones disponibles.
+- `pending`: Aprobar, Rechazar, Cancelar, Editar. Sin DeleteAction en ViewRecord.
+- `approved`: Marcar como Entregado, Cancelar, Descargar PDF.
+- `disbursed` / `paid`: Descargar PDF. Sin acciones de mutación.
+- `rejected` / `cancelled`: sin acciones disponibles.
 
 **Reglas de préstamos (dic. 2026):** `LoanInstallmentCalculator` cobra **todas** las cuotas `pending` de préstamos `disbursed` con `due_date` hasta el fin del período, no solo las del período: las vencidas de períodos anteriores (Macro casi no generó nóminas, así que quedaban sin cobrar y el préstamo nunca llegaba a `paid`) se agrupan en la deducción PRE001 fechada con el inicio del período (`max(due_date, start_date)`) para que `DeductionCalculator` las tome, con la nota «N vencida(s) de períodos anteriores». No hay `disbursed_at`: un préstamo entregado después de su primer vencimiento cobra las anteriores en la siguiente nómina. `PayrollPreflightService` suma dos avisos informativos (no están en `RESOLVE_FIRST`): `overdue_loan_installments` y `loan_cap_exceeded` (suma de cuotas a cobrar sobre `loan_installment_cap_percent` de `Loan::deductionBaseFor()`); solo informan, no recortan. `Loan::reject($reason, $rejectedById)` **exige el motivo** y guarda `reject_reason`, `rejected_by_id` y `rejected_at` (migración `add_rejection_to_loans_table`; en `$auditInclude`; los rechazados anteriores conservan el texto en `notes` y muestran «Sin registro» en la sección **Rechazo**). `Loan::cancel()` se bloquea con `disbursement_batch_id` (retirarlo del lote primero). `generateInstallments()` usa `addMonthsNoOverflow($i - 1)` desde la primera cuota (antes `addMonth()` acumulado: 31/1 → 3/3). Se quitó de `CreateLoan` la advertencia de deuda total, inalcanzable porque un préstamo activo ya detiene la creación.
+
+**Pantalla y comprobante de entrega (dic. 2026):** la ficha (`ViewLoan`) deja a la vista Aprobar, Marcar como Entregado y Editar y agrupa en «Más acciones» Descargar PDF, Rechazar y Cancelar (rojo, al final); las filas del listado dejan Aprobar y Marcar Entregado y agrupan Cambiar método de pago, Rechazar y Descargar PDF. `Loan::disburse($userId, ?$receiptPath)` guarda `disbursed_at`, `disbursed_by_id` y `disbursement_receipt_path` (migración `add_disbursement_to_loans_table`; en `$auditInclude`; lo anterior queda en nulo y la sección **Entrega** del detalle muestra «Sin registro»). El comprobante es **opcional** y va al disco privado `local` (`Loan::RECEIPT_DISK`, carpeta `loans/receipts`) servido por `loans.receipt` (`can:view`, sin caché, 404 si falta el archivo). También lo guardan los otros caminos de `disburse()` (lote bancario y planilla de efectivo, sin comprobante). La sección **Aprobación** del detalle ahora también se ve con el préstamo entregado (antes solo Aprobado o Pagado). `disbursed_at` aún **no** lo usa el calculador de cuotas.
 
 ### Módulo de Adelantos
 
@@ -880,7 +883,7 @@ Kiosk/terminal marking and face enrollment run on public routes, served by their
 - Employee: `active`, `inactive` (la columna `employees.status` solo admite esos dos: `suspended` se eliminó del enum en `2026_06_08_193136_remove_suspended_from_employee_status`; la suspensión vive en `Contract.status = 'suspended'`)
 - Contract: `draft` → `active` → `suspended` / `expired` / `terminated` / `renewed` (distinto del de Employee — no confundir; "por vencer" no es un estado, ver Módulo de Contratos)
 - Payroll: `draft` → `processing` → `approved` → `paid`
-- Loans: `pending` → `approved` → `paid` / `rejected` / `cancelled`
+- Loans: `pending` → `approved` → `disbursed` → `paid` / `rejected` / `cancelled`
 - Advances: `pending` → `approved` → `disbursed` → `paid` / `rejected` / `cancelled`
 - DisbursementBatch: `pending` → `confirmed` / `partially_confirmed` / `cancelled`
 - Merchandise withdrawals: `pending` → `approved` → `paid` / `cancelled`
