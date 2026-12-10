@@ -197,7 +197,7 @@ class EditAbsence extends EditRecord
 
                     Placeholder::make('no_leaves_notice')
                         ->label('Sin permisos disponibles')
-                        ->content('No hay permisos aprobados que cubran esta fecha. Seleccioná "Crear permiso nuevo ahora" para generarlo en el acto.')
+                        ->content('No hay permisos aprobados que cubran esta fecha. Seleccionar «Crear permiso nuevo ahora» para generarlo en el acto.')
                         ->visible(fn (Get $get) => $get('justify_mode') === 'existing' && ! $get('has_approved_leaves')),
 
                     Select::make('employee_leave_id')
@@ -259,6 +259,14 @@ class EditAbsence extends EditRecord
                         ]);
 
                         $result = $leave->approve(Auth::id());
+                        if (filled($result['blocked'] ?? null)) {
+                            $leave->delete();
+                            Notification::make()->danger()->title('No se pudo crear el permiso')->body($result['blocked'])->send();
+                            $action->halt();
+
+                            return;
+                        }
+
                         $count = $result['justified_count'];
                         $dates = $result['justified_dates'] ?? [];
                         $typeLabel = EmployeeLeave::getTypeOptions()[$data['quick_leave_type']] ?? $data['quick_leave_type'];
@@ -283,7 +291,7 @@ class EditAbsence extends EditRecord
                         Notification::make()
                             ->warning()
                             ->title('Sin permiso seleccionado')
-                            ->body('No hay permisos aprobados para vincular. Seleccioná "Crear permiso nuevo ahora".')
+                            ->body('No hay permisos aprobados para vincular. Seleccionar «Crear permiso nuevo ahora».')
                             ->send();
                         $action->halt();
 

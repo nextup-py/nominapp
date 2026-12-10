@@ -59,15 +59,7 @@ class ViewEmployeeLeaves extends ViewRecord
                 ->modalSubmitActionLabel('Sí, aprobar')
                 ->visible(fn () => $this->record->status === 'pending' && auth()->user()->can('approve_employee_leave'))
                 ->action(function () {
-                    $result = $this->record->approve(Auth::id());
-
-                    $body = EmployeeLeaveResource::approvalBody($this->record, $result);
-
-                    Notification::make()
-                        ->success()
-                        ->title('Licencia aprobada')
-                        ->body($body)
-                        ->send();
+                    EmployeeLeaveResource::notifyApproval($this->record, $this->record->approve(Auth::id()));
 
                     $this->refreshFormData(['status']);
                 }),
@@ -78,15 +70,17 @@ class ViewEmployeeLeaves extends ViewRecord
                 ->color('danger')
                 ->requiresConfirmation()
                 ->modalHeading('Rechazar Licencia')
-                ->modalDescription('Se rechazará esta solicitud de licencia.')
+                ->modalDescription('Se rechazará esta solicitud de licencia. El motivo queda registrado.')
+                ->form([EmployeeLeaveResource::rejectReasonField()])
                 ->modalSubmitActionLabel('Sí, rechazar')
                 ->visible(fn () => $this->record->status === 'pending' && auth()->user()->can('reject_employee_leave'))
-                ->action(function () {
-                    $this->record->reject();
+                ->action(function (array $data) {
+                    $result = $this->record->reject(Auth::id(), $data['reason']);
 
                     Notification::make()
-                        ->warning()
-                        ->title('Licencia rechazada')
+                        ->{$result['success'] ? 'warning' : 'danger'}()
+                        ->title($result['success'] ? 'Licencia rechazada' : 'No se pudo rechazar')
+                        ->body($result['success'] ? null : $result['message'])
                         ->send();
 
                     $this->refreshFormData(['status']);

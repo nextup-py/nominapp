@@ -10,6 +10,18 @@ class CreateEmployeeLeaves extends CreateRecord
 {
     protected static string $resource = EmployeeLeaveResource::class;
 
+    /** Bloquea la creación si las fechas se pisan con otra licencia o con vacaciones aprobadas. */
+    protected function beforeCreate(): void
+    {
+        $notice = EmployeeLeaveResource::overlapNotice($this->data);
+
+        if ($notice !== null) {
+            Notification::make()->danger()->title('Las fechas se pisan con otra licencia')->body($notice)->persistent()->send();
+
+            $this->halt();
+        }
+    }
+
     protected function getCreatedNotification(): ?Notification
     {
         return Notification::make()

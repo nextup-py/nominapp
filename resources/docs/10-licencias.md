@@ -87,6 +87,8 @@ El descuento se registra como una deducción **fechada el día del permiso** y s
 
 > **El estado solo cambia con Aprobar o Rechazar.** En el formulario de edición el campo **Estado** se muestra (al crear no aparece: siempre nace Pendiente) pero no se puede modificar: antes se podía cambiar a «Aprobado» desde ahí, y eso no justificaba las ausencias del período (una licencia de maternidad quedó aprobada con 82 ausencias pendientes en **Por resolver**).
 
+> **Dos licencias no pueden pisarse.** Al registrar o editar una licencia, y otra vez al aprobarla, el sistema revisa que sus fechas no coincidan con otra licencia pendiente o aprobada del mismo empleado ni con unas **vacaciones aprobadas**. Si hay un choque, no se guarda ni se aprueba y el aviso indica con cuál se pisa. Dos permisos por horas del mismo día solo chocan si sus horas se cruzan. Las licencias rechazadas o anuladas no cuentan.
+
 ---
 
 ## Aprobar o rechazar un permiso
@@ -105,6 +107,8 @@ Los permisos se pueden gestionar desde tres lugares:
 1. Abrir el empleado en **Empleados**
 2. Ir a la pestaña **Licencias**
 3. En la fila del permiso → **Aprobar** o **Rechazar**
+
+**Rechazar exige un motivo.** El modal de **Rechazar** pide el motivo; queda guardado junto con quién rechazó y cuándo, y se ve en la sección **Rechazo** del detalle y en el historial de cambios. En el rechazo masivo del perfil del empleado el mismo motivo se aplica a todas las seleccionadas. Las licencias rechazadas antes de este cambio muestran «Sin registro».
 
 ### Información que muestra el modal de confirmación
 
