@@ -40,9 +40,15 @@ class Loan extends Model implements Auditable
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
+        'reject_reason',
+        'rejected_by_id',
+        'rejected_at',
     ];
 
     protected $fillable = [
+        'reject_reason',
+        'rejected_by_id',
+        'rejected_at',
         'cancel_reason',
         'cancelled_by_id',
         'cancelled_at',
@@ -64,6 +70,7 @@ class Loan extends Model implements Auditable
 
     protected $casts = [
         'cancelled_at' => 'datetime',
+        'rejected_at' => 'datetime',
         'amount' => 'decimal:2',
         'interest_rate' => 'decimal:2',
         'installment_amount' => 'decimal:2',
@@ -86,6 +93,12 @@ class Loan extends Model implements Auditable
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by_id');
+    }
+
+    /** Usuario que rechazó el préstamo. */
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by_id');
     }
 
     /** Usuario que otorgó/activó el préstamo. */
@@ -488,12 +501,13 @@ class Loan extends Model implements Auditable
     /**
      * Rechaza la solicitud de préstamo.
      *
-     * Solo aplica a préstamos en estado pendiente.
+     * Solo aplica a préstamos en estado pendiente y exige el motivo.
      *
-     * @param  string|null  $reason  Motivo del rechazo.
+     * @param  string|null  $reason  Motivo del rechazo (obligatorio).
+     * @param  int|null  $rejectedById  Usuario que rechaza.
      * @return array{success: bool, message: string}
      */
-    public function reject(?string $reason = null): array
+    public function reject(?string $reason = null, ?int $rejectedById = null): array
     {
         if (! $this->isPending()) {
             return [
@@ -502,14 +516,18 @@ class Loan extends Model implements Auditable
             ];
         }
 
-        $notes = $this->notes;
-        if ($reason) {
-            $notes = $notes ? "{$notes}\n\nRechazo: {$reason}" : "Rechazo: {$reason}";
+        if (blank($reason)) {
+            return [
+                'success' => false,
+                'message' => 'Debe indicar el motivo del rechazo.',
+            ];
         }
 
         $this->update([
             'status' => 'rejected',
-            'notes' => $notes,
+            'reject_reason' => trim($reason),
+            'rejected_by_id' => $rejectedById,
+            'rejected_at' => now(),
         ]);
 
         return [
@@ -533,6 +551,13 @@ class Loan extends Model implements Auditable
             return [
                 'success' => false,
                 'message' => 'Solo se pueden cancelar préstamos en estado Pendiente o Aprobado.',
+            ];
+        }
+
+        if ($this->disbursement_batch_id !== null) {
+            return [
+                'success' => false,
+                'message' => 'El préstamo pertenece a un lote de pago bancario. Retirarlo del lote antes de cancelarlo.',
             ];
         }
 
@@ -686,7 +711,6 @@ class Loan extends Model implements Auditable
         $annualRate = (float) $this->interest_rate;
         $monthlyRate = $annualRate > 0 ? ($annualRate / 100) / 12 : 0;
         $balance = $principal;
-        $dueDate = $startDate->copy();
 
         for ($i = 1; $i <= $n; $i++) {
             $interestAmount = round($balance * $monthlyRate, 2);
@@ -708,11 +732,9 @@ class Loan extends Model implements Auditable
                 'amount' => $installmentAmount,
                 'capital_amount' => $capitalAmount,
                 'interest_amount' => $interestAmount,
-                'due_date' => $dueDate->copy(),
+                'due_date' => $startDate->copy()->addMonthsNoOverflow($i - 1),
                 'status' => 'pending',
             ]);
-
-            $dueDate->addMonth();
         }
     }
 
@@ -831,6 +853,9 @@ class Loan extends Model implements Auditable
             'cancel_reason' => 'Motivo de cancelación',
             'cancelled_by_id' => 'Cancelado por',
             'cancelled_at' => 'Fecha de cancelación',
+            'reject_reason' => 'Motivo del rechazo',
+            'rejected_by_id' => 'Rechazado por',
+            'rejected_at' => 'Fecha de rechazo',
             'notes' => 'Notas',
         ];
 
@@ -861,9 +886,9 @@ class Loan extends Model implements Auditable
             'granted_at' => Carbon::parse($value)->format('d/m/Y H:i'),
             'disbursement_batch_id' => "Lote #{$value}",
             'notes' => Str::limit((string) $value, 120),
-            'cancelled_by_id' => User::find($value)?->name ?? "ID {$value}",
-            'cancelled_at' => Carbon::parse($value)->format('d/m/Y H:i'),
-            'cancel_reason' => Str::limit((string) $value, 120),
+            'cancelled_by_id', 'rejected_by_id' => User::find($value)?->name ?? "ID {$value}",
+            'cancelled_at', 'rejected_at' => Carbon::parse($value)->format('d/m/Y H:i'),
+            'cancel_reason', 'reject_reason' => Str::limit((string) $value, 120),
             default => (string) $value,
         };
     }

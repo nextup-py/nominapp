@@ -201,19 +201,41 @@ it('excluye cuotas ya pagadas', function () {
     expect(EmployeeDeduction::count())->toBe(0);
 });
 
-it('excluye cuotas con due_date fuera del período', function () {
+it('cobra las cuotas vencidas de períodos anteriores y excluye las posteriores', function () {
     seedLoanDeductions();
     $employee = makeLoanEmployee();
     $period = makeLoanPeriod(month: 3); // 2026-03-01 – 2026-03-31
     $loan = makeLoan($employee);
 
-    makeLoanInstallment($loan, 1, '2026-02-28'); // antes del período
-    makeLoanInstallment($loan, 2, '2026-04-01'); // después del período
+    $vencida = makeLoanInstallment($loan, 1, '2026-02-28'); // antes del período: nunca se cobró
+    $futura = makeLoanInstallment($loan, 2, '2026-04-01'); // después del período
 
     $result = app(LoanInstallmentCalculator::class)->calculate($employee, $period);
 
-    expect($result['installments'])->toBeEmpty();
-    expect(EmployeeDeduction::count())->toBe(0);
+    expect($result['installments'])->toHaveCount(1)
+        ->and($result['installments']->first()->id)->toBe($vencida->id);
+    expect($futura->fresh()->employee_deduction_id)->toBeNull();
+
+    // La deducción queda fechada dentro del período para que DeductionCalculator la tome
+    $deduction = EmployeeDeduction::first();
+    expect($deduction->start_date->toDateString())->toBe('2026-03-01')
+        ->and((float) $deduction->custom_amount)->toBe(500000.0)
+        ->and($deduction->notes)->toContain('vencida');
+});
+
+it('suma en una sola deducción la cuota vencida y la del período', function () {
+    seedLoanDeductions();
+    $employee = makeLoanEmployee();
+    $period = makeLoanPeriod(month: 3);
+    $loan = makeLoan($employee);
+
+    makeLoanInstallment($loan, 1, '2026-02-01');
+    makeLoanInstallment($loan, 2, '2026-03-01'); // vence el primer día del período: misma fila
+
+    app(LoanInstallmentCalculator::class)->calculate($employee, $period);
+
+    expect(EmployeeDeduction::count())->toBe(1)
+        ->and((float) EmployeeDeduction::first()->custom_amount)->toBe(1000000.0);
 });
 
 it('excluye cuotas de préstamos no aprobados (cancelled, paid, rejected)', function () {

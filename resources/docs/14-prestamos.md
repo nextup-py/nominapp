@@ -24,12 +24,12 @@ Aprobado  → Cancelado
 
 **Desde Pendiente:**
 - **Aprobar** — valida los límites configurados y genera el plan de cuotas. El préstamo queda en espera de la entrega del dinero.
-- **Rechazar** — rechaza la solicitud; se puede registrar un motivo opcional.
+- **Rechazar** — rechaza la solicitud. **El motivo es obligatorio** y el sistema guarda quién rechazó y cuándo (sección **Rechazo** del detalle y pestaña Historial). Los préstamos rechazados antes de este registro muestran «Sin registro».
 - **Cancelar** — cancela la solicitud sin efecto en la nómina.
 
 **Desde Aprobado:**
 - **Marcar Entregado** — confirma que el dinero llegó al empleado y pasa el préstamo a **Desembolsado**. A partir de este momento el sistema comienza a descontar las cuotas en cada nómina.
-- **Cancelar** — cancela el préstamo antes de entregar el dinero; las cuotas generadas se anulan. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Los préstamos cancelados antes de este registro muestran «Sin registro».
+- **Cancelar** — cancela el préstamo antes de entregar el dinero. Si ya está en un lote de pago bancario no se puede cancelar: primero hay que retirarlo del lote; las cuotas generadas se anulan. **El motivo es obligatorio** y el sistema guarda quién canceló y cuándo (sección **Cancelación** del detalle y pestaña Historial). Los préstamos cancelados antes de este registro muestran «Sin registro».
 
 **Desde Desembolsado:**
 - Sin acciones de mutación. El préstamo sigue su curso hasta ser saldado.
@@ -69,7 +69,11 @@ El valor por defecto se configura en **Ajustes → Nómina** (`Días hasta la pr
 
 Las cuotas se generan automáticamente al **aprobar** el préstamo. Sin embargo, el descuento en nómina solo ocurre una vez que el préstamo pasa al estado **Desembolsado** — un préstamo aprobado pero no desembolsado **no** genera deducción.
 
-Al generar la nómina de un período, el sistema incluye automáticamente las cuotas vencidas de cada empleado. No es necesario agregarlas manualmente.
+Al generar la nómina de un período, el sistema incluye automáticamente las cuotas pendientes que vencen hasta el último día del período, **incluidas las vencidas de períodos anteriores que nunca se descontaron** (por ejemplo, de meses en que no se generó nómina). Se descuentan juntas en esa nómina. No es necesario agregarlas manualmente.
+
+En el paso **Verificar** del generador de salarios aparecen dos avisos informativos: las cuotas vencidas de períodos anteriores que se cobrarán, y los empleados cuyas cuotas de la nómina superan el tope legal del salario. El sistema solo avisa: RR.HH. decide si corresponde ajustar algo antes de generar.
+
+Los vencimientos se calculan el mismo día de cada mes desde la primera cuota; si el mes no tiene ese día (por ejemplo, el 31), la cuota vence el último día del mes sin arrastrar el corrimiento a las siguientes.
 
 Para ver el detalle de cuotas, abrir el préstamo y revisar la sección **Cuotas**. Cada cuota muestra:
 

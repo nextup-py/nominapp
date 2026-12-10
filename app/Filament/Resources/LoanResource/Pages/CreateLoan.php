@@ -49,22 +49,6 @@ class CreateLoan extends CreateRecord
             $this->halt();
         }
 
-        // Advertir sobre deuda total si excede el límite
-        $currentDebt = Loan::getTotalActiveDebtForEmployee($data['employee_id']);
-        $newTotal = $currentDebt + $data['amount'];
-
-        if ($currentDebt > 0 && $newTotal > $maxAmount) {
-            Notification::make()
-                ->warning()
-                ->title('Advertencia de deuda')
-                ->body(
-                    'El empleado ya tiene una deuda activa de '.number_format($currentDebt, 0, ',', '.').
-                    ' Gs. Con este préstamo, la deuda total sería de '.number_format($newTotal, 0, ',', '.').' Gs.'
-                )
-                ->persistent()
-                ->send();
-        }
-
         return $data;
     }
 
