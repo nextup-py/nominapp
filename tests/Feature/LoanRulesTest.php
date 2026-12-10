@@ -4,6 +4,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Contract;
 use App\Models\Department;
+use App\Models\DisbursementBatch;
 use App\Models\Employee;
 use App\Models\Loan;
 use App\Models\LoanInstallment;
@@ -85,10 +86,19 @@ it('guarda motivo, responsable y fecha al rechazar', function () {
 });
 
 it('no permite cancelar un préstamo que pertenece a un lote bancario', function () {
-    $loan = loanRulesLoan(loanRulesContext()['employee'], 'approved');
-    $loan->forceFill(['disbursement_batch_id' => 999])->saveQuietly();
+    $employee = loanRulesContext()['employee'];
+    $user = User::factory()->create();
+    $loan = loanRulesLoan($employee, 'approved');
+    $batch = DisbursementBatch::create([
+        'type' => 'loan',
+        'company_id' => $employee->branch->company_id,
+        'fecha_credito' => today()->addDay(),
+        'status' => 'pending',
+        'created_by_id' => $user->id,
+    ]);
+    $loan->forceFill(['disbursement_batch_id' => $batch->id])->saveQuietly();
 
-    $result = $loan->fresh()->cancel('Error de carga', User::factory()->create()->id);
+    $result = $loan->fresh()->cancel('Error de carga', $user->id);
 
     expect($result['success'])->toBeFalse()
         ->and($result['message'])->toContain('lote');
