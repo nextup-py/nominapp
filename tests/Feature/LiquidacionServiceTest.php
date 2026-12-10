@@ -825,7 +825,7 @@ it('no se elimina una liquidación cerrada y al eliminar una abierta se borra su
 
     Storage::fake('public');
     Storage::disk('public')->put('liquidaciones/x.pdf', 'pdf');
-    $open = makeLiquidacion($employee, ['status' => 'calculated', 'pdf_path' => 'liquidaciones/x.pdf']);
+    $open = makeLiquidacion(makeLiqEmployee(startDate: Carbon::create(2023, 3, 15)), ['status' => 'calculated', 'pdf_path' => 'liquidaciones/x.pdf']);
     $open->delete();
 
     Storage::disk('public')->assertMissing('liquidaciones/x.pdf');
