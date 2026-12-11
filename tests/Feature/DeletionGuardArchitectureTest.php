@@ -36,7 +36,7 @@ dataset('guarded models', [
     'EmployeeLeave', 'Vacation', 'EmployeeChild', 'EmployeeBankAccount',
     'Company', 'Branch', 'Department', 'Position', 'CompanyBankAccount',
     'Schedule', 'ShiftTemplate', 'RotationPattern',
-    'Deduction', 'Perception', 'MerchandiseProduct',
+    'Deduction', 'Perception', 'MerchandiseProduct', 'Warning',
 ]);
 
 it('mantiene el hook deleting en los modelos protegidos', function (string $model) {

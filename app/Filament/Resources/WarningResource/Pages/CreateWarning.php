@@ -17,14 +17,14 @@ class CreateWarning extends CreateRecord
     protected static string $resource = WarningResource::class;
 
     /**
-     * Inyecta la fecha de hoy y el usuario logueado antes de crear el registro.
+     * Completa la fecha de emisión (hoy si no se eligió otra) y el usuario logueado antes de crear el registro.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $data['issued_at'] = now()->toDateString();
+        $data['issued_at'] = filled($data['issued_at'] ?? null) ? $data['issued_at'] : now()->toDateString();
         $data['issued_by_id'] = Auth::id();
 
         return $data;

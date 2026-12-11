@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\EmployeeResource\RelationManagers;
 
+use App\Filament\Actions\GuardedDeletion;
+use App\Filament\Actions\WarningActions;
 use App\Models\Warning;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -68,8 +70,7 @@ class WarningsRelationManager extends RelationManager
                             ->closeOnDateSelection()
                             ->required()
                             ->default(now())
-                            ->maxDate(now())
-                            ->visibleOn('edit'),
+                            ->maxDate(now()),
 
                         Select::make('issued_by_id')
                             ->label('Emitida por')
@@ -136,6 +137,12 @@ class WarningsRelationManager extends RelationManager
                     ->date('d/m/Y')
                     ->sortable(),
 
+                TextColumn::make('cancelled_at')
+                    ->label('Estado')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'Anulada' : 'Vigente')
+                    ->color(fn ($state) => $state ? 'gray' : 'success'),
+
                 TextColumn::make('issuedBy.name')
                     ->label('Emitida por')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -149,7 +156,7 @@ class WarningsRelationManager extends RelationManager
                 CreateAction::make()
                     ->mutateFormDataUsing(function (array $data): array {
                         $data['employee_id'] = $this->getOwnerRecord()->id;
-                        $data['issued_at'] = now()->toDateString();
+                        $data['issued_at'] = filled($data['issued_at'] ?? null) ? $data['issued_at'] : now()->toDateString();
                         $data['issued_by_id'] = Auth::id();
 
                         return $data;
@@ -176,7 +183,10 @@ class WarningsRelationManager extends RelationManager
                     EditAction::make()
                         ->label('Editar')
                         ->icon('heroicon-o-pencil-square')
-                        ->color('primary'),
+                        ->color('primary')
+                        ->visible(fn (Warning $record) => ! $record->isCancelled()),
+
+                    (new WarningActions(Action::class))->cancel(),
 
                     DeleteAction::make()
                         ->label('Eliminar')
@@ -184,11 +194,7 @@ class WarningsRelationManager extends RelationManager
                         ->color('danger')
                         ->modalHeading('¿Eliminar amonestación?')
                         ->modalSubmitActionLabel('Sí, eliminar')
-                        ->before(function (Warning $record) {
-                            if ($record->document_path) {
-                                Storage::disk('public')->delete($record->document_path);
-                            }
-                        }),
+                        ->visible(fn (Warning $record) => GuardedDeletion::canDelete($record)),
                 ])
                     ->icon('heroicon-o-ellipsis-vertical')
                     ->color('gray')
@@ -196,7 +202,9 @@ class WarningsRelationManager extends RelationManager
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->modalDescription('Solo se eliminan las que nunca tuvieron suspensión ni documento firmado; el resto se anula.')
+                        ->action(GuardedDeletion::bulk('amonestaciones')),
                 ]),
             ])
             ->emptyStateHeading('Sin amonestaciones')

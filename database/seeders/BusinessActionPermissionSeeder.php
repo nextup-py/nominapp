@@ -35,6 +35,9 @@ class BusinessActionPermissionSeeder extends Seeder
             'cancel' => 'Cancelar',
             'export' => 'Exportar',
         ],
+        'warning' => [
+            'cancel' => 'Anular',
+        ],
         'overtime_request' => [
             'approve' => 'Aprobar',
             'reject' => 'Rechazar',

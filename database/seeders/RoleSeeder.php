@@ -28,6 +28,7 @@ class RoleSeeder extends Seeder
                 'activate_contract', 'renew_contract', 'suspend_contract',
                 'reactivate_contract', 'terminate_contract',
                 'approve_overtime_request', 'reject_overtime_request', 'cancel_overtime_request',
+                'cancel_warning',
             ],
         ));
 

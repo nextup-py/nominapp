@@ -114,14 +114,13 @@ it('al editar a 0 días revierte la suspensión', function () {
         ->and($warning->fresh()->suspension_start_date)->toBeNull();
 });
 
-it('no permite eliminar desde la página de edición si ya hay nómina de esas fechas', function () {
+it('no ofrece eliminar desde la página de edición si la amonestación tiene suspensión', function () {
     $employee = makeSuspEmployee();
     $warning = makeSuspWarning($employee, 2);
     makeSuspPayroll($employee);
 
     Livewire::test(EditWarning::class, ['record' => $warning->getKey()])
-        ->callAction('delete')
-        ->assertNotified('No se puede eliminar');
+        ->assertActionHidden('delete');
 
     expect(Warning::count())->toBe(1)
         ->and(WarningSuspensionDay::count())->toBe(2);

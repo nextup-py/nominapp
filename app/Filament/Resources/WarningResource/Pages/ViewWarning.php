@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WarningResource\Pages;
 
+use App\Filament\Actions\WarningActions;
 use App\Filament\Resources\WarningResource;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -28,6 +29,8 @@ class ViewWarning extends ViewRecord
                 ->openUrlInNewTab(),
 
             EditAction::make()->label('Editar')->icon('heroicon-o-pencil-square')->color('primary'),
+
+            (new WarningActions(Action::class))->cancel(),
         ];
     }
 }

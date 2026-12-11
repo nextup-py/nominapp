@@ -202,6 +202,14 @@
 
     {{-- Título del documento --}}
     <div class="title">Amonestación Laboral</div>
+    @if ($warning->isCancelled())
+        <div class="subtitle" style="border: 1px solid #000; padding: 6px; margin-bottom: 12px;">
+            DOCUMENTO ANULADO el {{ $warning->cancelled_at->format('d/m/Y') }}
+            @if (filled($warning->cancel_reason))
+                — Motivo: {{ $warning->cancel_reason }}
+            @endif
+        </div>
+    @endif
     <div class="subtitle">
         Nro. {{ str_pad($warning->id, 6, '0', STR_PAD_LEFT) }} &mdash;
         {{ $warning->issued_at->format('d/m/Y') }}
