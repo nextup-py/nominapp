@@ -16,10 +16,10 @@ class DemoLeavesAndWarningsSeeder extends Seeder
 {
     public function run(): void
     {
-        $employees = DemoScenariosSeeder::employees(18, 8);
+        $employees = DemoScenariosSeeder::employees(18, 9);
         $userId = DemoScenariosSeeder::userId();
 
-        if ($employees->count() < 8) {
+        if ($employees->count() < 9) {
             $this->command?->warn('Faltan empleados con contrato para los casos de licencias y amonestaciones de la demo.');
 
             return;

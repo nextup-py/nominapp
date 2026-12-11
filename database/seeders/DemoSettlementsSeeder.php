@@ -24,7 +24,7 @@ class DemoSettlementsSeeder extends Seeder
         $year = (int) now()->year;
         $userId = DemoScenariosSeeder::userId();
 
-        foreach (DemoScenariosSeeder::employees(26, 3) as $index => $employee) {
+        foreach (DemoScenariosSeeder::employees(28, 3) as $index => $employee) {
             $monthly = (int) $employee->activeContract?->salary ?: 3000000;
 
             foreach (range(1, 6) as $month) {
