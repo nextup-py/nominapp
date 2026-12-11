@@ -53,7 +53,7 @@ class DemoBalancesSeeder extends Seeder
     private function bonus(int $employeeId): void
     {
         $perception = Perception::query()->firstOrCreate(
-            ['code' => 'BONO-CUOTAS-DEMO'],
+            ['code' => 'BONO-DEMO'],
             ['name' => 'Bono por objetivos en cuotas (demo)', 'type' => 'salary', 'calculation' => 'fixed', 'amount' => 400000, 'is_taxable' => true, 'affects_ips' => true, 'is_active' => true],
         );
 
