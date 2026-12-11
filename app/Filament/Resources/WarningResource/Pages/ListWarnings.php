@@ -35,7 +35,7 @@ class ListWarnings extends ListRecords
                 ->selectRaw('count(*) as total')
                 ->selectRaw('coalesce(sum(cancelled_at is null), 0) as active')
                 ->selectRaw('coalesce(sum(cancelled_at is null and suspension_days > 0), 0) as with_suspension')
-                ->selectRaw("coalesce(sum(cancelled_at is null and type in ({$required}) and (document_path is null or document_path = '')), 0) as unsigned")
+                ->selectRaw("coalesce(sum(cancelled_at is null and type in ({$required}) and (document_path is null or document_path = '')), 0) as without_document")
                 ->selectRaw('coalesce(sum(cancelled_at is not null), 0) as cancelled')
                 ->first();
 
@@ -43,7 +43,7 @@ class ListWarnings extends ListRecords
                 'total' => (int) $row->total,
                 'active' => (int) $row->active,
                 'with_suspension' => (int) $row->with_suspension,
-                'unsigned' => (int) $row->unsigned,
+                'unsigned' => (int) $row->without_document,
                 'cancelled' => (int) $row->cancelled,
             ];
         }
