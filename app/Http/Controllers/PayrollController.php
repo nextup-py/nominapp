@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Payroll;
 use App\Services\PayrollPDFGenerator;
+use App\Support\PrivateStorage;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PayrollController extends Controller
@@ -31,7 +31,7 @@ class PayrollController extends Controller
             ]);
         }
 
-        if (! $payroll->pdf_path || ! Storage::disk('public')->exists($payroll->pdf_path)) {
+        if (! PrivateStorage::exists($payroll->pdf_path)) {
             try {
                 $pdfPath = $this->pdfGenerator->generate($payroll);
                 $payroll->update(['pdf_path' => $pdfPath]);
@@ -40,7 +40,9 @@ class PayrollController extends Controller
             }
         }
 
-        $path = Storage::disk('public')->path($payroll->pdf_path);
+        $path = PrivateStorage::path($payroll->pdf_path);
+
+        abort_unless($path, 404, 'No se encontró el recibo PDF.');
 
         $filename = 'recibo_salario_'.$payroll->id.'_'.$payroll->employee->ci.'.pdf';
 
@@ -55,7 +57,9 @@ class PayrollController extends Controller
     /** Descarga un archivo temporal (PDF o ZIP) generado por bulk actions. */
     public function downloadTemp(string $filename): BinaryFileResponse
     {
-        $path = storage_path('app/public/temp/'.$filename);
+        abort_unless($filename === basename($filename), 404, 'Archivo no encontrado');
+
+        $path = storage_path('app/private/temp/'.$filename);
 
         if (! file_exists($path)) {
             abort(404, 'Archivo no encontrado');

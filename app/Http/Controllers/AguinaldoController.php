@@ -3,24 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Models\Aguinaldo;
-use Illuminate\Support\Facades\Storage;
+use App\Support\PrivateStorage;
 
 class AguinaldoController extends Controller
 {
     /**
      * Permite descargar el recibo de aguinaldo en formato PDF. Verifica que el archivo exista antes de intentar descargarlo, y retorna un error 404 si no se encuentra.
      *
-     * @param Aguinaldo $aguinaldo
      * @return void
      */
     public function download(Aguinaldo $aguinaldo)
     {
-        if (! $aguinaldo->pdf_path || ! Storage::disk('public')->exists($aguinaldo->pdf_path)) {
-            abort(404, 'El archivo PDF no existe.');
-        }
+        $path = PrivateStorage::path($aguinaldo->pdf_path);
 
-        return response()->file(Storage::disk('public')->path($aguinaldo->pdf_path), [
+        abort_unless($path, 404, 'El archivo PDF no existe.');
+
+        return response()->file($path, [
             'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
         ]);
     }
 }

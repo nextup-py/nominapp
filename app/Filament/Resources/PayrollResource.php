@@ -8,6 +8,7 @@ use App\Filament\Resources\PayrollResource\RelationManagers;
 use App\Models\Payroll;
 use App\Services\LowNetService;
 use App\Services\PayrollService;
+use App\Support\PrivateStorage;
 use Filament\Infolists\Components\Group;
 use Filament\Infolists\Components\Section as InfolistSection;
 use Filament\Infolists\Components\TextEntry;
@@ -25,7 +26,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Maatwebsite\Excel\Excel;
@@ -509,7 +509,7 @@ class PayrollResource extends Resource
                         ->action(function (Collection $records, Component $livewire) {
                             $records->load('employee');
                             $validRecords = $records->filter(
-                                fn (Payroll $r) => $r->pdf_path && Storage::disk('public')->exists($r->pdf_path)
+                                fn (Payroll $r) => PrivateStorage::exists($r->pdf_path)
                             );
 
                             if ($validRecords->isEmpty()) {
@@ -522,7 +522,7 @@ class PayrollResource extends Resource
                                 return;
                             }
 
-                            $tempDir = storage_path('app/public/temp');
+                            $tempDir = storage_path('app/private/temp');
                             if (! is_dir($tempDir)) {
                                 mkdir($tempDir, 0755, true);
                             }
@@ -539,7 +539,7 @@ class PayrollResource extends Resource
                             if ($validRecords->count() === 1) {
                                 $record = $validRecords->first();
                                 $filename = $uniqueId.'_recibo_'.$record->employee->ci.'.pdf';
-                                copy(Storage::disk('public')->path($record->pdf_path), $tempDir.'/'.$filename);
+                                copy(PrivateStorage::path($record->pdf_path), $tempDir.'/'.$filename);
                             } else {
                                 $filename = $uniqueId.'_recibos_'.now()->format('d_m_Y_H_i_s').'.zip';
                                 $zip = new \ZipArchive;
@@ -547,7 +547,7 @@ class PayrollResource extends Resource
                                 foreach ($validRecords as $record) {
                                     $zip->addFromString(
                                         'recibo_'.$record->employee->ci.'_'.$record->id.'.pdf',
-                                        Storage::disk('public')->get($record->pdf_path)
+                                        PrivateStorage::get($record->pdf_path)
                                     );
                                 }
                                 $zip->close();

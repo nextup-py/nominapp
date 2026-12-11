@@ -90,6 +90,8 @@ A nivel de aguinaldo individual, **Eliminar** solo está disponible para los **p
 | **Pendiente** | Calculado, aún sin pagar |
 | **Pagado** | Pago registrado |
 
+> El PDF del recibo de aguinaldo se guarda en un disco privado y solo se abre con sesión iniciada y permiso para ver aguinaldos.
+
 ---
 
 ## Tarjetas en el Escritorio

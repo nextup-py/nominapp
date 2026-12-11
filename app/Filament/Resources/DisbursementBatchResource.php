@@ -221,7 +221,7 @@ class DisbursementBatchResource extends Resource
                                 ->color(fn (?string $state) => $state ? 'primary' : 'gray')
                                 ->badge()
                                 ->url(fn (DisbursementBatch $record) => $record->file_path
-                                    ? asset('storage/'.$record->file_path)
+                                    ? route('disbursement-batches.file', $record)
                                     : null)
                                 ->openUrlInNewTab(),
 
@@ -232,7 +232,7 @@ class DisbursementBatchResource extends Resource
                                 ->color(fn (?string $state) => $state ? 'success' : 'gray')
                                 ->badge()
                                 ->url(fn (DisbursementBatch $record) => $record->bank_confirmation_path
-                                    ? asset('storage/'.$record->bank_confirmation_path)
+                                    ? route('disbursement-batches.confirmation', $record)
                                     : null)
                                 ->openUrlInNewTab(),
                         ])->columns(2),

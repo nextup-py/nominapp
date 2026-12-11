@@ -9,6 +9,7 @@ use App\Models\Aguinaldo;
 use App\Models\Loan;
 use App\Models\Payroll;
 use App\Services\DisbursementBatchFileService;
+use App\Support\PrivateStorage;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -154,7 +155,7 @@ class ViewDisbursementBatch extends ViewRecord
                 ->form([
                     FileUpload::make('bank_confirmation_path')
                         ->label('Comprobante bancario')
-                        ->disk('public')
+                        ->disk(PrivateStorage::PRIVATE)
                         ->directory('disbursement_batches/confirmations')
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                         ->maxSize(10240)

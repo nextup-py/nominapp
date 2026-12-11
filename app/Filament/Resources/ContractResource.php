@@ -16,6 +16,7 @@ use App\Models\Position;
 use App\Services\ContractService;
 use App\Settings\GeneralSettings;
 use App\Settings\PayrollSettings;
+use App\Support\PrivateStorage;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -46,7 +47,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class ContractResource extends Resource
 {
@@ -351,7 +351,7 @@ class ContractResource extends Resource
                     ->schema([
                         FileUpload::make('document_path')
                             ->label('Contrato Firmado (PDF)')
-                            ->disk('public')
+                            ->disk(PrivateStorage::PRIVATE)
                             ->directory('contracts')
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(10240) // 10 MB
@@ -803,7 +803,7 @@ class ContractResource extends Resource
                         ->form([
                             FileUpload::make('document_path')
                                 ->label('Contrato Firmado (PDF)')
-                                ->disk('public')
+                                ->disk(PrivateStorage::PRIVATE)
                                 ->directory('contracts')
                                 ->acceptedFileTypes(['application/pdf'])
                                 ->maxSize(10240)
@@ -816,9 +816,7 @@ class ContractResource extends Resource
                             : 'Suba el contrato escaneado con las firmas correspondientes.')
                         ->modalSubmitActionLabel('Subir documento')
                         ->action(function (Contract $record, array $data) {
-                            if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                                Storage::disk('public')->delete($record->document_path);
-                            }
+                            PrivateStorage::delete($record->document_path);
 
                             $record->update(['document_path' => $data['document_path']]);
 
@@ -835,7 +833,7 @@ class ContractResource extends Resource
                         ->color('gray')
                         ->visible(fn (Contract $record) => (bool) $record->document_path)
                         ->action(fn (Contract $record) => response()->download(
-                            Storage::disk('public')->path($record->document_path),
+                            PrivateStorage::path($record->document_path) ?? abort(404, 'El archivo no existe.'),
                             'contrato_firmado_'.($record->employee?->ci ?? 'sin_ci').'_'.$record->start_date->format('Y_m_d').'.pdf'
                         )),
 

@@ -155,7 +155,7 @@ En lotes de tipo Planilla o Aguinaldo también aparece un acceso directo (**Ver 
 ## Detalle del lote
 
 La vista de detalle muestra, además de los datos generales (empresa, tipo, fecha de acreditación, estado, cantidad de ítems y monto total):
-- El **archivo TXT** generado y el **comprobante bancario** adjuntado (si existen), con enlace de descarga
+- El **archivo TXT** generado y el **comprobante bancario** adjuntado (si existen), con enlace de descarga (ambos archivos se guardan en un disco privado y solo se abren con sesión iniciada y permiso para ver lotes)
 - Pestañas con el listado de los ítems incluidos (adelantos, recibos, préstamos o aguinaldos según el tipo)
 - Pestaña de **Auditoría** con el historial de cambios de estado
 

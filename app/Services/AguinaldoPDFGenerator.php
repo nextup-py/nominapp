@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Aguinaldo;
+use App\Support\PrivateStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class AguinaldoPDFGenerator
@@ -32,10 +32,10 @@ class AguinaldoPDFGenerator
         $fileName = 'aguinaldos/aguinaldo_'.$aguinaldo->period->year.'_'.$aguinaldo->id.'-'.Str::slug($employee->full_name).'.pdf';
 
         if ($aguinaldo->pdf_path && $aguinaldo->pdf_path !== $fileName) {
-            Storage::disk('public')->delete($aguinaldo->pdf_path);
+            PrivateStorage::delete($aguinaldo->pdf_path);
         }
 
-        Storage::disk('public')->put($fileName, $pdf->output());
+        PrivateStorage::put($fileName, $pdf->output());
 
         return $fileName;
     }

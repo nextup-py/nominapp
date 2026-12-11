@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Models\Payroll;
+use App\Support\PrivateStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPDF;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PayrollPDFGenerator
@@ -13,7 +13,7 @@ class PayrollPDFGenerator
     /**
      * Genera el PDF de impresión (A4 landscape, 2 copias) y lo guarda en disco.
      *
-     * @return string Ruta relativa en el disco 'public'
+     * @return string Ruta relativa en el disco privado
      */
     public function generate(Payroll $payroll): string
     {
@@ -22,7 +22,7 @@ class PayrollPDFGenerator
         $employeeName = Str::slug($payroll->employee->first_name.' '.$payroll->employee->last_name, '_');
         $fileName = 'payrolls/recibo_'.$payroll->id.'-'.$employeeName.'.pdf';
 
-        Storage::disk('public')->put($fileName, $pdf->output());
+        PrivateStorage::put($fileName, $pdf->output());
 
         return $fileName;
     }

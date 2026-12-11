@@ -12,7 +12,6 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Página de vista de detalle de un contrato laboral.
@@ -60,7 +59,7 @@ class ViewContract extends ViewRecord
                 ->form([
                     FileUpload::make('document_path')
                         ->label('Contrato Firmado (PDF)')
-                        ->disk('public')
+                        ->disk(PrivateStorage::PRIVATE)
                         ->directory('contracts')
                         ->acceptedFileTypes(['application/pdf'])
                         ->maxSize(10240)
@@ -73,9 +72,7 @@ class ViewContract extends ViewRecord
                     : 'Suba el contrato escaneado con las firmas correspondientes.')
                 ->modalSubmitActionLabel('Subir documento')
                 ->action(function (array $data) {
-                    if ($this->record->document_path && Storage::disk('public')->exists($this->record->document_path)) {
-                        Storage::disk('public')->delete($this->record->document_path);
-                    }
+                    PrivateStorage::delete($this->record->document_path);
 
                     $this->record->update(['document_path' => $data['document_path']]);
 
@@ -92,7 +89,7 @@ class ViewContract extends ViewRecord
                 ->color('gray')
                 ->visible(fn () => (bool) $this->record->document_path)
                 ->action(fn () => response()->download(
-                    Storage::disk('public')->path($this->record->document_path),
+                    PrivateStorage::path($this->record->document_path) ?? abort(404, 'El archivo no existe.'),
                     "contrato_firmado_{$this->record->employee->ci}_{$this->record->start_date->format('Y_m_d')}.pdf"
                 )),
 

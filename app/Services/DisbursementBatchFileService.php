@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\CompanyBankAccount;
 use App\Models\DisbursementBatch;
+use App\Support\PrivateStorage;
 use DomainException;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Genera el archivo TXT de acreditación bancaria (formato Itaú) de un lote y registra su ruta. Lo usan la
@@ -57,12 +57,12 @@ class DisbursementBatchFileService
         ], $items, stampDate: false, amountField: $amountField);
 
         if ($batch->file_path) {
-            Storage::disk('public')->delete($batch->file_path);
+            PrivateStorage::delete($batch->file_path);
         }
 
         $filename = 'TRANSFER_'.$batch->id.'_'.now()->format('Y_m_d_H_i_s').'.txt';
         $path = 'disbursement_batches/'.$filename;
-        Storage::disk('public')->put($path, $content);
+        PrivateStorage::put($path, $content);
         $batch->update(['file_path' => $path]);
 
         return ['content' => $content, 'filename' => $filename];

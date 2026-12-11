@@ -209,6 +209,8 @@ Desde la vista de un recibo o desde la tabla de la planilla (botón **PDF** en l
 
 También es posible descargar los PDFs de varios recibos a la vez seleccionándolos en la tabla y usando la acción bulk **Descargar PDFs**. Si se selecciona un solo recibo se descarga el PDF directamente; si son varios, se genera un archivo ZIP.
 
+> Los PDF de los recibos contienen salarios y descuentos: se guardan en un disco privado y solo se abren con sesión iniciada y permiso para ver recibos; no tienen una dirección pública. Los recibos generados antes de este cambio se movieron al disco privado al actualizar el sistema.
+
 ---
 
 ## Percepciones y Deducciones
