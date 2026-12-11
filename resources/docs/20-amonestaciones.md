@@ -119,6 +119,20 @@ El listado permite filtrar por:
 - **Empleado**
 - **Rango de fechas** de emisión
 
+## Reporte «Amonestaciones»
+
+Ir a **Reportes → Amonestaciones** para ver las amonestaciones emitidas en un período. Lo ve quien puede ver Amonestaciones. Abre en el año en curso y muestra:
+
+- **Totales:** amonestaciones, empleados, reincidentes, amonestaciones con suspensión y días de suspensión.
+- **Por tipo** y **Por motivo:** cantidad y días de suspensión de cada uno.
+- **Por empleado:** cantidad de verbales, escritas y graves, días de suspensión, la fecha de la última y si es reincidente. Al abrir el nombre se ve cada amonestación, con enlace a su ficha.
+
+**Reincidente** es quien tiene 2 o más amonestaciones vigentes en los 12 meses que terminan en la fecha «hasta» del reporte (hoy si está vacía), sin importar los demás filtros.
+
+Los filtros son: fechas de emisión, tipo, motivo, empresa (solo con más de una activa), sucursal y búsqueda por nombre o CI, más tres casillas: **Solo reincidentes**, **Solo con suspensión** e **Incluir anuladas**. Las anuladas no cuentan para los totales ni para la reincidencia: con la casilla se muestran tachadas dentro del detalle.
+
+**Exportar a Excel** respeta los filtros y trae las hojas **Por empleado**, **Amonestaciones**, **Por tipo** y **Por motivo**.
+
 ## Exportar a Excel
 
 Hay dos formas de exportar:

@@ -47,6 +47,7 @@ class ReportsIndex extends Page
                 ['page' => SalaryReport::class, 'description' => 'Salarios y remuneración por empleado y cargo.'],
                 ['page' => ConceptReport::class, 'description' => 'Percepciones y deducciones por concepto y por empleado: lo estimado frente a lo pagado en recibos.'],
                 ['page' => LiquidacionReport::class, 'description' => 'Bajas liquidadas por período, estado y tipo, con haberes, descuentos, neto y días sin cerrar.'],
+                ['page' => WarningReport::class, 'description' => 'Amonestaciones por período, tipo y motivo, con reincidentes y días de suspensión.'],
                 ['page' => DeductionBalanceReport::class, 'description' => 'Embargos, seguros y cooperativas con total, descontado y saldo pendiente.'],
             ],
             'Asistencia' => [
