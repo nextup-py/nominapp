@@ -11,6 +11,7 @@ use App\Models\EmployeeBankAccount;
 use App\Models\Position;
 use App\Settings\GeneralSettings;
 use App\Settings\PayrollSettings;
+use App\Support\PrivateStorage;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
@@ -32,7 +33,6 @@ use Filament\Tables\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Storage;
 
 /** Gestiona los contratos del empleado desde su vista de detalle. */
 class ContractsRelationManager extends RelationManager
@@ -468,7 +468,7 @@ class ContractsRelationManager extends RelationManager
                     ->form([
                         FileUpload::make('document_path')
                             ->label('Contrato Firmado (PDF)')
-                            ->disk('public')
+                            ->disk(PrivateStorage::PRIVATE)
                             ->directory('contracts')
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(10240)
@@ -477,9 +477,7 @@ class ContractsRelationManager extends RelationManager
                     ])
                     ->modalHeading(fn (Contract $record) => $record->document_path ? 'Reemplazar Documento Firmado' : 'Subir Contrato Firmado')
                     ->action(function (Contract $record, array $data) {
-                        if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                            Storage::disk('public')->delete($record->document_path);
-                        }
+                        PrivateStorage::delete($record->document_path);
 
                         $record->update(['document_path' => $data['document_path']]);
 
@@ -496,7 +494,7 @@ class ContractsRelationManager extends RelationManager
                     ->color('gray')
                     ->visible(fn (Contract $record) => (bool) $record->document_path)
                     ->action(function (Contract $record) {
-                        $path = Storage::disk('public')->path($record->document_path);
+                        $path = PrivateStorage::path($record->document_path) ?? abort(404, 'El archivo no existe.');
 
                         return response()->download(
                             $path,
@@ -550,9 +548,7 @@ class ContractsRelationManager extends RelationManager
                         ->modalHeading('¿Eliminar contrato?')
                         ->modalSubmitActionLabel('Sí, eliminar')
                         ->before(function (Contract $record) {
-                            if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                                Storage::disk('public')->delete($record->document_path);
-                            }
+                            PrivateStorage::delete($record->document_path);
                         }),
                 ])
                     ->icon('heroicon-o-ellipsis-vertical')

@@ -6,20 +6,20 @@ use App\Models\Advance;
 use App\Models\Deduction;
 use App\Models\Employee;
 use App\Models\EmployeeDeduction;
-use App\Models\LoanInstallment;
-use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\EmployeeDeductionApplication;
 use App\Models\EmployeePerception;
 use App\Models\EmployeePerceptionApplication;
+use App\Models\LoanInstallment;
+use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
 use App\Models\Vacation;
+use App\Support\PrivateStorage;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PayrollService
@@ -812,8 +812,8 @@ class PayrollService
             $pdfPath = $this->payrollPDFGenerator->generate($payroll);
             $payroll->update(['pdf_path' => $pdfPath]);
 
-            if ($previousPdfPath && $previousPdfPath !== $pdfPath && Storage::disk('public')->exists($previousPdfPath)) {
-                Storage::disk('public')->delete($previousPdfPath);
+            if ($previousPdfPath && $previousPdfPath !== $pdfPath) {
+                PrivateStorage::delete($previousPdfPath);
             }
         } catch (\Throwable $e) {
             Log::warning('PDF no generado tras crear/regenerar nómina', [

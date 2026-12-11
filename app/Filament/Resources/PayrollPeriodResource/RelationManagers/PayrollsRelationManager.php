@@ -12,6 +12,7 @@ use App\Models\Position;
 use App\Services\PayrollPDFGenerator;
 use App\Services\PayrollService;
 use App\Settings\PayrollSettings;
+use App\Support\PrivateStorage;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
@@ -40,7 +41,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
@@ -620,9 +620,7 @@ class PayrollsRelationManager extends RelationManager
                             $record->gross_salary += $amount;
                             $record->net_salary += $amount;
 
-                            if ($record->pdf_path && Storage::disk('public')->exists($record->pdf_path)) {
-                                Storage::disk('public')->delete($record->pdf_path);
-                            }
+                            PrivateStorage::delete($record->pdf_path);
                             $record->pdf_path = null;
                             $record->save();
 
@@ -824,9 +822,7 @@ class PayrollsRelationManager extends RelationManager
                             $record->gross_salary += $diff;
                             $record->net_salary += $diff;
 
-                            if ($record->pdf_path && Storage::disk('public')->exists($record->pdf_path)) {
-                                Storage::disk('public')->delete($record->pdf_path);
-                            }
+                            PrivateStorage::delete($record->pdf_path);
                             $record->pdf_path = null;
                             $record->save();
 
@@ -872,9 +868,7 @@ class PayrollsRelationManager extends RelationManager
                             $record->gross_salary -= $totalPerceptions;
                             $record->net_salary = $record->gross_salary - $record->total_deductions;
 
-                            if ($record->pdf_path && Storage::disk('public')->exists($record->pdf_path)) {
-                                Storage::disk('public')->delete($record->pdf_path);
-                            }
+                            PrivateStorage::delete($record->pdf_path);
                             $record->pdf_path = null;
                             $record->save();
 
@@ -1075,7 +1069,7 @@ class PayrollsRelationManager extends RelationManager
                             $mode = $data['mode'];
                             $generator = app(PayrollPDFGenerator::class);
 
-                            $tempDir = storage_path('app/public/temp');
+                            $tempDir = storage_path('app/private/temp');
                             if (! is_dir($tempDir)) {
                                 mkdir($tempDir, 0755, true);
                             }
@@ -1090,13 +1084,13 @@ class PayrollsRelationManager extends RelationManager
                             foreach ($records as $record) {
                                 try {
                                     if ($mode === 'print') {
-                                        if (! $record->pdf_path || ! Storage::disk('public')->exists($record->pdf_path)) {
+                                        if (! PrivateStorage::exists($record->pdf_path)) {
                                             $pdfPath = $generator->generate($record);
                                             $record->update(['pdf_path' => $pdfPath]);
                                             $record->pdf_path = $pdfPath;
                                         }
-                                        if ($record->pdf_path && Storage::disk('public')->exists($record->pdf_path)) {
-                                            $pdfs[] = ['ci' => $record->employee->ci, 'id' => $record->id, 'content' => Storage::disk('public')->get($record->pdf_path)];
+                                        if (PrivateStorage::exists($record->pdf_path)) {
+                                            $pdfs[] = ['ci' => $record->employee->ci, 'id' => $record->id, 'content' => PrivateStorage::get($record->pdf_path)];
                                         }
                                     } else {
                                         $pdfs[] = ['ci' => $record->employee->ci, 'id' => $record->id, 'content' => $generator->generateContent($record, 'employee')];

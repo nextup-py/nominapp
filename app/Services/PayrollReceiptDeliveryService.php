@@ -6,9 +6,9 @@ use App\Mail\PayrollReceiptMail;
 use App\Models\Payroll;
 use App\Models\PayrollPeriod;
 use App\Settings\PayrollSettings;
+use App\Support\PrivateStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -233,12 +233,10 @@ class PayrollReceiptDeliveryService
         }
 
         $generator = app(PayrollPDFGenerator::class);
-        $disk = Storage::disk('public');
 
         foreach ($payrolls as $payroll) {
-            $content = $payroll->pdf_path && $disk->exists($payroll->pdf_path)
-                ? $disk->get($payroll->pdf_path)
-                : $generator->generateContent($payroll, 'print');
+            $content = PrivateStorage::get($payroll->pdf_path)
+                ?? $generator->generateContent($payroll, 'print');
 
             $name = 'recibo_'.$payroll->employee->ci.'_'.Str::slug($payroll->employee->full_name, '_').'.pdf';
             $zip->addFromString($name, $content);

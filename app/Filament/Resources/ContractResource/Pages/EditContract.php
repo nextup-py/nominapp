@@ -7,6 +7,7 @@ use App\Filament\Resources\ContractResource;
 use App\Models\Contract;
 use App\Models\EmployeeBankAccount;
 use App\Services\ContractService;
+use App\Support\PrivateStorage;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -15,7 +16,6 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\Storage;
 
 class EditContract extends EditRecord
 {
@@ -55,7 +55,7 @@ class EditContract extends EditRecord
                 ->form([
                     FileUpload::make('document_path')
                         ->label('Contrato Firmado (PDF)')
-                        ->disk('public')
+                        ->disk(PrivateStorage::PRIVATE)
                         ->directory('contracts')
                         ->acceptedFileTypes(['application/pdf'])
                         ->maxSize(10240)
@@ -67,9 +67,7 @@ class EditContract extends EditRecord
                     ? 'El documento actual será reemplazado por el nuevo archivo.'
                     : 'Suba el contrato escaneado con las firmas correspondientes.')
                 ->action(function (Contract $record, array $data) {
-                    if ($record->document_path && Storage::disk('public')->exists($record->document_path)) {
-                        Storage::disk('public')->delete($record->document_path);
-                    }
+                    PrivateStorage::delete($record->document_path);
 
                     $record->update(['document_path' => $data['document_path']]);
 
@@ -86,7 +84,7 @@ class EditContract extends EditRecord
                 ->color('gray')
                 ->visible(fn (Contract $record) => (bool) $record->document_path)
                 ->action(fn (Contract $record) => response()->download(
-                    Storage::disk('public')->path($record->document_path),
+                    PrivateStorage::path($record->document_path) ?? abort(404, 'El archivo no existe.'),
                     "contrato_firmado_{$record->employee->ci}_{$record->start_date->format('Y_m_d')}.pdf"
                 )),
 

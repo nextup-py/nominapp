@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DisbursementBatch;
 use App\Services\DisbursementBatchFileService;
+use App\Support\PrivateStorage;
 use DomainException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,6 +25,32 @@ class DisbursementBatchController extends Controller
         return response($file['content'], 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$file['filename'].'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
+    }
+
+    /** Archivo TXT ya generado del lote (disco privado; 404 si falta). */
+    public function file(DisbursementBatch $disbursementBatch): Response
+    {
+        return $this->serve($disbursementBatch->file_path, 'attachment');
+    }
+
+    /** Comprobante bancario adjuntado al confirmar el lote (disco privado; 404 si falta). */
+    public function confirmation(DisbursementBatch $disbursementBatch): Response
+    {
+        return $this->serve($disbursementBatch->bank_confirmation_path, 'inline');
+    }
+
+    /** Sirve un archivo privado del lote sin caché. */
+    private function serve(?string $path, string $disposition): Response
+    {
+        $absolute = PrivateStorage::path($path);
+
+        abort_unless($absolute, 404, 'El archivo no existe.');
+
+        return response()->file($absolute, [
+            'Content-Disposition' => $disposition.'; filename="'.basename($absolute).'"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
             'Pragma' => 'no-cache',
         ]);
