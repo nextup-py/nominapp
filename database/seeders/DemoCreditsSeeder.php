@@ -39,7 +39,7 @@ class DemoCreditsSeeder extends Seeder
             return;
         }
 
-        $first = today()->subMonths(3)->startOfMonth()->addDays(9);
+        $first = today()->subMonthsNoOverflow(3)->addDay();
         $loan = Loan::create([
             'employee_id' => $employeeId, 'amount' => 3000000, 'interest_rate' => 0, 'installments_count' => 6,
             'installment_amount' => 500000, 'first_installment_days' => 30, 'outstanding_balance' => 2500000,
