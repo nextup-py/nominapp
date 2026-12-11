@@ -107,6 +107,9 @@ class DemoSeeder extends Seeder
 
             // Un usuario por rol para mostrar permisos (el admin ya se creó al inicio)
             DemoUsersSeeder::class,
+
+            // Casos que muestran lo construido desde entonces (créditos, licencias, amonestaciones, liquidaciones...)
+            DemoScenariosSeeder::class,
         ]);
 
         $this->command->newLine();
