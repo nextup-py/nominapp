@@ -2,13 +2,22 @@
 
 use App\Models\Advance;
 use App\Models\AguinaldoManualEarning;
+use App\Models\BankRejection;
+use App\Models\CashPaymentSheet;
+use App\Models\Deduction;
 use App\Models\Employee;
+use App\Models\EmployeeDeduction;
 use App\Models\EmployeeLeave;
+use App\Models\EmployeePerception;
+use App\Models\Holiday;
 use App\Models\Loan;
 use App\Models\MerchandiseProduct;
 use App\Models\MerchandiseWithdrawal;
+use App\Models\OvertimeRequest;
+use App\Models\SpecialDay;
 use App\Models\User;
 use App\Models\Warning;
+use App\Services\DeductionBalanceService;
 use App\Services\LoanBalanceService;
 use App\Services\PayrollReadinessService;
 use Database\Seeders\BranchSeeder;
@@ -73,11 +82,43 @@ it('es idempotente: correrlo dos veces no duplica nada', function () {
     $this->seed(DemoScenariosSeeder::class);
     $counts = fn () => [
         Loan::count(), Advance::count(), MerchandiseWithdrawal::count(), EmployeeLeave::count(), Warning::count(),
-        AguinaldoManualEarning::count(), Employee::count(), MerchandiseProduct::count(),
+        AguinaldoManualEarning::count(), Employee::count(), MerchandiseProduct::count(), SpecialDay::count(), Holiday::count(),
+        OvertimeRequest::count(), BankRejection::count(), CashPaymentSheet::count(), EmployeeDeduction::count(), EmployeePerception::count(),
+        Deduction::count(),
     ];
     $before = $counts();
 
     $this->seed(DemoScenariosSeeder::class);
 
     expect($counts())->toBe($before);
+});
+
+it('siembra un día especial, un feriado de solo algunas sucursales y pedidos de horas extra', function () {
+    $this->seed(DemoScenariosSeeder::class);
+
+    $holiday = Holiday::query()->where('name', 'Aniversario de la sucursal (demo)')->first();
+
+    expect(SpecialDay::query()->where('notes', DemoScenariosSeeder::MARK)->count())->toBe(1)
+        ->and($holiday)->not->toBeNull()
+        ->and($holiday->branch_ids)->not->toBeEmpty()
+        ->and(OvertimeRequest::query()->where('notes', DemoScenariosSeeder::MARK)->pluck('status')->sort()->values()->all())
+        ->toBe([OvertimeRequest::STATUS_APPROVED, OvertimeRequest::STATUS_PENDING_BOSS, OvertimeRequest::STATUS_PENDING_HR]);
+});
+
+it('siembra rechazos del banco sin resolver y una planilla de efectivo pendiente', function () {
+    $this->seed(DemoScenariosSeeder::class);
+
+    expect(BankRejection::query()->whereNull('resolution')->count())->toBe(2)
+        ->and(CashPaymentSheet::query()->where('notes', DemoScenariosSeeder::MARK)->where('status', CashPaymentSheet::STATUS_PENDING)->count())->toBe(1);
+});
+
+it('siembra un embargo con saldo y un bono en cuotas', function () {
+    $this->seed(DemoScenariosSeeder::class);
+
+    $assignment = EmployeeDeduction::query()->where('notes', DemoScenariosSeeder::MARK)->whereNotNull('total_amount')->first();
+
+    expect($assignment)->not->toBeNull()
+        ->and((float) $assignment->total_amount)->toBe(3000000.0)
+        ->and(EmployeePerception::query()->where('notes', DemoScenariosSeeder::MARK)->whereNotNull('total_amount')->count())->toBe(1)
+        ->and(count(DeductionBalanceService::rows()))->toBeGreaterThanOrEqual(1);
 });
