@@ -46,7 +46,7 @@ class DemoPaymentsSeeder extends Seeder
             'confirmed_by_id' => $userId, 'confirmed_at' => now()->subDay(),
         ]);
 
-        foreach ([[$first, 'Cuenta inexistente en el banco'], [$second, 'Cuenta cerrada']] as [$employee, $reason]) {
+        foreach ([[$first, 'cuenta_inexistente'], [$second, 'cuenta_bloqueada']] as [$employee, $reason]) {
             $advance = Advance::create([
                 'employee_id' => $employee->id, 'amount' => 700000, 'status' => 'approved', 'payment_method' => 'transfer',
                 'approved_by_id' => $userId, 'approved_at' => today()->subDays(3), 'bank_rejection_reason' => $reason, 'notes' => $mark,
@@ -54,7 +54,7 @@ class DemoPaymentsSeeder extends Seeder
 
             BankRejection::create([
                 'disbursement_batch_id' => $batch->id, 'rejectable_type' => $advance->getMorphClass(), 'rejectable_id' => $advance->id,
-                'employee_id' => $employee->id, 'amount' => 700000, 'reason' => $reason,
+                'employee_id' => $employee->id, 'amount' => 700000, 'reason' => Advance::getBankRejectionReasonOptions()[$reason],
             ]);
         }
     }
