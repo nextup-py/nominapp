@@ -163,6 +163,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Amonestaciones
     Route::get('/amonestaciones/{warning}/pdf', [WarningController::class, 'show'])->middleware('can:view,warning')->name('warnings.pdf');
+    Route::get('/amonestaciones/{warning}/firmado', [WarningController::class, 'signed'])->middleware('can:view,warning')->name('warnings.signed');
 
     // Préstamos y adelantos (rutas estáticas deben ir ANTES de las dinámicas con {advance})
     Route::get('/prestamos/{loan}/pdf', [LoanController::class, 'show'])->middleware('can:view,loan')->name('loans.pdf');

@@ -23,7 +23,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 /** Gestiona las amonestaciones del empleado desde su vista de detalle. */
 class WarningsRelationManager extends RelationManager
@@ -103,8 +102,8 @@ class WarningsRelationManager extends RelationManager
                     ->schema([
                         FileUpload::make('document_path')
                             ->label('PDF firmado')
-                            ->disk('public')
-                            ->directory('warnings')
+                            ->disk(Warning::SIGNED_DISK)
+                            ->directory(Warning::SIGNED_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(5120)
                             ->columnSpanFull(),
@@ -170,16 +169,15 @@ class WarningsRelationManager extends RelationManager
                     ->url(fn (Warning $record) => route('warnings.pdf', $record))
                     ->openUrlInNewTab(),
 
-                Action::make('download_signed')
-                    ->label('Firmado')
-                    ->icon('heroicon-o-paper-clip')
-                    ->color('success')
-                    ->visible(fn (Warning $record) => filled($record->document_path))
-                    ->action(fn (Warning $record) => response()->download(
-                        Storage::disk('public')->path($record->document_path)
-                    )),
-
                 ActionGroup::make([
+                    Action::make('download_signed')
+                        ->label('Documento firmado')
+                        ->icon('heroicon-o-paper-clip')
+                        ->color('success')
+                        ->visible(fn (Warning $record) => filled($record->document_path))
+                        ->url(fn (Warning $record) => route('warnings.signed', $record))
+                        ->openUrlInNewTab(),
+
                     EditAction::make()
                         ->label('Editar')
                         ->icon('heroicon-o-pencil-square')

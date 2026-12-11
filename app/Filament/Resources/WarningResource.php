@@ -28,6 +28,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Actions\BulkActionGroup;
 use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\ImageColumn;
@@ -38,7 +39,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
 use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
@@ -204,8 +204,8 @@ class WarningResource extends Resource
                         FileUpload::make('document_path')
                             ->label('PDF firmado')
                             ->helperText('Solo PDF, máximo 5 MB.')
-                            ->disk('public')
-                            ->directory('warnings')
+                            ->disk(Warning::SIGNED_DISK)
+                            ->directory(Warning::SIGNED_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(5120)
                             ->columnSpanFull(),
@@ -279,6 +279,20 @@ class WarningResource extends Resource
                         TextEntry::make('description')
                             ->label('Descripción del hecho')
                             ->columnSpanFull(),
+                    ]),
+
+                InfolistSection::make('Documento firmado')
+                    ->icon('heroicon-o-paper-clip')
+                    ->collapsible()
+                    ->visible(fn (Warning $record) => filled($record->document_path))
+                    ->schema([
+                        TextEntry::make('document_path')
+                            ->label('Archivo')
+                            ->formatStateUsing(fn () => 'Abrir documento firmado')
+                            ->url(fn (Warning $record) => route('warnings.signed', $record))
+                            ->openUrlInNewTab()
+                            ->color('success')
+                            ->icon('heroicon-o-paper-clip'),
                     ]),
 
                 InfolistSection::make('Anulación')
@@ -476,16 +490,20 @@ class WarningResource extends Resource
                     ->url(fn (Warning $record) => route('warnings.pdf', $record))
                     ->openUrlInNewTab(),
 
-                Action::make('download_signed')
-                    ->label('Firmado')
-                    ->icon('heroicon-o-paper-clip')
-                    ->color('success')
-                    ->visible(fn (Warning $record) => filled($record->document_path))
-                    ->action(fn (Warning $record) => response()->download(
-                        Storage::disk('public')->path($record->document_path)
-                    )),
+                ActionGroup::make([
+                    Action::make('download_signed')
+                        ->label('Documento firmado')
+                        ->icon('heroicon-o-paper-clip')
+                        ->color('success')
+                        ->visible(fn (Warning $record) => filled($record->document_path))
+                        ->url(fn (Warning $record) => route('warnings.signed', $record))
+                        ->openUrlInNewTab(),
 
-                (new WarningActions(Action::class))->cancel(),
+                    (new WarningActions(Action::class))->cancel(),
+                ])
+                    ->icon('heroicon-o-ellipsis-vertical')
+                    ->color('gray')
+                    ->tooltip('Más acciones'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
