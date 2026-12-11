@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Warning;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Genera el documento PDF de una amonestación laboral. */
 class WarningController extends Controller
@@ -32,5 +34,24 @@ class WarningController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream("amonestacion_{$warning->id}_{$warning->employee->ci}.pdf");
+    }
+
+    /**
+     * Abre el documento firmado (disco privado, sin caché). Si aún está en el disco público lo sirve igual,
+     * autenticado; da 404 si falta el archivo.
+     */
+    public function signed(Warning $warning): Response
+    {
+        $path = $warning->document_path;
+        $disk = collect([Warning::SIGNED_DISK, 'public'])
+            ->map(fn (string $name) => Storage::disk($name))
+            ->first(fn ($candidate) => $path && $candidate->exists($path));
+
+        abort_unless($disk, 404);
+
+        return response()->file($disk->path($path), [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
     }
 }

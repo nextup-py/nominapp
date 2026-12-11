@@ -13,7 +13,7 @@ use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Facades\Excel;
 
-/** Página de listado de amonestaciones con tabs por tipo. */
+/** Página de listado de amonestaciones con pestañas por estado. */
 class ListWarnings extends ListRecords
 {
     protected static string $resource = WarningResource::class;
@@ -22,22 +22,29 @@ class ListWarnings extends ListRecords
     protected ?array $warningCounts = null;
 
     /**
-     * Obtiene conteos por tipo para los badges de tabs (cacheado para evitar N+1).
+     * Obtiene los conteos de las pestañas en una sola consulta (cacheado para evitar N+1).
      *
-     * @return array<string, mixed>
+     * @return array<string, int>
      */
     protected function getWarningCounts(): array
     {
         if ($this->warningCounts === null) {
-            $counts = Warning::query()
-                ->selectRaw('type, count(*) as total')
-                ->groupBy('type')
-                ->pluck('total', 'type')
-                ->toArray();
+            $required = "'".implode("','", Warning::SIGNATURE_REQUIRED_TYPES)."'";
+
+            $row = Warning::query()
+                ->selectRaw('count(*) as total')
+                ->selectRaw('coalesce(sum(cancelled_at is null), 0) as active')
+                ->selectRaw('coalesce(sum(cancelled_at is null and suspension_days > 0), 0) as with_suspension')
+                ->selectRaw("coalesce(sum(cancelled_at is null and type in ({$required}) and (document_path is null or document_path = '')), 0) as unsigned")
+                ->selectRaw('coalesce(sum(cancelled_at is not null), 0) as cancelled')
+                ->first();
 
             $this->warningCounts = [
-                'total' => array_sum($counts),
-                'by_type' => $counts,
+                'total' => (int) $row->total,
+                'active' => (int) $row->active,
+                'with_suspension' => (int) $row->with_suspension,
+                'unsigned' => (int) $row->unsigned,
+                'cancelled' => (int) $row->cancelled,
             ];
         }
 
@@ -80,33 +87,36 @@ class ListWarnings extends ListRecords
     }
 
     /**
-     * Define las pestañas de filtrado por tipo.
+     * Define las pestañas por estado (el tipo se filtra desde los filtros de la tabla).
      *
      * @return array<string, Tab>
      */
     public function getTabs(): array
     {
         $counts = $this->getWarningCounts();
-        $byType = $counts['by_type'];
 
         return [
-            'all' => Tab::make('Todas')
-                ->badge($counts['total']),
+            'active' => Tab::make('Vigentes')
+                ->modifyQueryUsing(fn (Builder $query) => $query->active())
+                ->badge($counts['active']),
 
-            'verbal' => Tab::make('Verbales')
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('type', 'verbal'))
-                ->badge($byType['verbal'] ?? 0)
+            'with_suspension' => Tab::make('Con suspensión')
+                ->modifyQueryUsing(fn (Builder $query) => $query->withSuspension())
+                ->badge($counts['with_suspension'])
                 ->badgeColor('warning'),
 
-            'written' => Tab::make('Escritas')
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('type', 'written'))
-                ->badge($byType['written'] ?? 0)
+            'unsigned' => Tab::make('Sin documento firmado')
+                ->modifyQueryUsing(fn (Builder $query) => $query->missingSignedDocument())
+                ->badge($counts['unsigned'])
                 ->badgeColor('danger'),
 
-            'severe' => Tab::make('Graves')
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('type', 'severe'))
-                ->badge($byType['severe'] ?? 0)
-                ->badgeColor('danger'),
+            'cancelled' => Tab::make('Anuladas')
+                ->modifyQueryUsing(fn (Builder $query) => $query->cancelled())
+                ->badge($counts['cancelled'])
+                ->badgeColor('gray'),
+
+            'all' => Tab::make('Todas')
+                ->badge($counts['total']),
         ];
     }
 
@@ -115,6 +125,6 @@ class ListWarnings extends ListRecords
      */
     public function getDefaultActiveTab(): string|int|null
     {
-        return 'all';
+        return 'active';
     }
 }

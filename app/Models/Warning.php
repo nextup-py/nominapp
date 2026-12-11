@@ -86,6 +86,39 @@ class Warning extends Model implements Auditable
     }
 
     // =========================================================================
+    // DOCUMENTO FIRMADO
+    // =========================================================================
+
+    /** Disco privado donde se guarda el documento firmado. */
+    public const SIGNED_DISK = 'local';
+
+    /** Carpeta del documento firmado dentro del disco. */
+    public const SIGNED_DIRECTORY = 'warnings';
+
+    /** Tipos que requieren documento firmado (la verbal no lo exige). */
+    public const SIGNATURE_REQUIRED_TYPES = ['written', 'severe'];
+
+    /** Vigentes (no anuladas) con suspensión disciplinaria. */
+    public function scopeWithSuspension(Builder $query): Builder
+    {
+        return $query->active()->where('suspension_days', '>', 0);
+    }
+
+    /** Vigentes escritas o graves que todavía no tienen el documento firmado adjunto. */
+    public function scopeMissingSignedDocument(Builder $query): Builder
+    {
+        return $query->active()
+            ->whereIn('type', self::SIGNATURE_REQUIRED_TYPES)
+            ->where(fn (Builder $q) => $q->whereNull('document_path')->orWhere('document_path', ''));
+    }
+
+    /** Solo las anuladas. */
+    public function scopeCancelled(Builder $query): Builder
+    {
+        return $query->whereNotNull('cancelled_at');
+    }
+
+    // =========================================================================
     // RELACIONES
     // =========================================================================
 

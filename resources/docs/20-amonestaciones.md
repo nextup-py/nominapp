@@ -92,13 +92,29 @@ Una vez que el empleado firme el documento impreso, se puede adjuntar el escanea
 El título de la edición muestra el nombre del empleado (**Editar amonestación: …**) y, si el empleado pasó a inactivo después de emitirla, sigue apareciendo en el campo **Empleado**.
 4. Guardar
 
-> El botón **Firmado** aparece en la tabla solo cuando hay un PDF adjunto, y permite descargarlo directamente.
+> El archivo se guarda en un almacenamiento privado: solo se abre desde el sistema, con sesión iniciada y permiso para ver la amonestación. La opción **Documento firmado** aparece en el menú de tres puntos de cada fila, en **Más acciones** de la ficha y en una sección propia del detalle, solo cuando hay un PDF adjunto. Si el archivo ya no existe en el servidor, el sistema no lo abre.
+
+## Pestañas del listado
+
+El listado abre en **Vigentes** y cada pestaña muestra su cantidad:
+
+| Pestaña | Qué muestra |
+|---------|-------------|
+| **Vigentes** | Las amonestaciones no anuladas |
+| **Con suspensión** | Las vigentes con suspensión disciplinaria |
+| **Sin documento firmado** | Las vigentes escritas o graves sin el PDF firmado (la verbal no lo exige) |
+| **Anuladas** | Las anuladas, que no aparecen en las demás pestañas salvo en **Todas** |
+| **Todas** | Todo, anuladas incluidas |
+
+## Acciones del listado y de la ficha
+
+En la ficha, **Editar** queda a la vista y **Descargar PDF**, **Documento firmado** y **Anular** (en rojo, al final) están en **Más acciones**. En cada fila del listado, el menú de tres puntos agrupa **Documento firmado** y **Anular**.
 
 ## Filtros y búsqueda
 
 El listado permite filtrar por:
 
-- **Tipo** (Verbal, Escrita, Grave) — también mediante las pestañas superiores
+- **Tipo** (Verbal, Escrita, Grave)
 - **Motivo**
 - **Empleado**
 - **Rango de fechas** de emisión
