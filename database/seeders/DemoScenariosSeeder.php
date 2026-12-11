@@ -27,6 +27,9 @@ class DemoScenariosSeeder extends Seeder
             DemoLeavesAndWarningsSeeder::class,
             DemoSettlementsSeeder::class,
             DemoPayrollReadinessSeeder::class,
+            DemoCalendarSeeder::class,
+            DemoPaymentsSeeder::class,
+            DemoBalancesSeeder::class,
         ]);
     }
 
