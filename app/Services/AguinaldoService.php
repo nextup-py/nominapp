@@ -182,6 +182,7 @@ class AguinaldoService
             ->where('branches.company_id', $period->company_id)
             ->whereYear('payroll_periods.start_date', $period->year)
             ->whereMonth('payroll_periods.start_date', '<=', $upToMonth)
+            ->where('payrolls.status', '!=', 'draft')
             ->groupBy(
                 'employees.id',
                 'employees.ci',

@@ -6,7 +6,6 @@ use App\Imports\MerchandiseRowsReader;
 use App\Models\AguinaldoManualEarning;
 use App\Models\AguinaldoPeriod;
 use App\Models\Employee;
-use App\Models\Payroll;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -33,9 +32,7 @@ class AguinaldoEarningsImportService
             ->get()
             ->keyBy(fn (Employee $e) => trim((string) $e->ci));
 
-        $withPayroll = Payroll::query()
-            ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
-            ->whereYear('payroll_periods.start_date', $period->year)
+        $withPayroll = AguinaldoEarningsService::countedPayrolls($period->year)
             ->selectRaw('payrolls.employee_id, MONTH(payroll_periods.start_date) as month')
             ->distinct()
             ->get()

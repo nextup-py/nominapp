@@ -6,6 +6,7 @@ use App\Models\AguinaldoManualEarning;
 use App\Models\AguinaldoPeriod;
 use App\Models\Employee;
 use App\Models\Payroll;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -19,16 +20,30 @@ class AguinaldoEarningsService
     public const MONTH_NAMES = [1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril', 5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto', 9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'];
 
     /**
-     * Nóminas del empleado en el año (por inicio del período) y montos cargados de los meses sin nómina.
+     * Nóminas que cuentan para el aguinaldo del año: por inicio del período y sin las que siguen en borrador, cuyo
+     * neto todavía puede cambiar. Única definición del filtro: la usan el cálculo, la provisión y el aviso de quién
+     * no tiene datos. Un mes con solo nóminas en borrador cuenta como mes sin nómina (toma el monto cargado, si hay).
+     *
+     * @return Builder<Payroll>
+     */
+    public static function countedPayrolls(int $year): Builder
+    {
+        return Payroll::query()
+            ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
+            ->whereYear('payroll_periods.start_date', $year)
+            ->where('payrolls.status', '!=', 'draft');
+    }
+
+    /**
+     * Nóminas del empleado en el año (por inicio del período, sin borradores) y montos cargados de los meses sin nómina.
      *
      * @return array{payrolls: Collection<int, Payroll>, manual: Collection<int, AguinaldoManualEarning>}
      */
     public function forEmployee(Employee $employee, int $year): array
     {
-        $payrolls = Payroll::with(['period', 'items'])
-            ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
+        $payrolls = static::countedPayrolls($year)
+            ->with(['period', 'items'])
             ->where('payrolls.employee_id', $employee->id)
-            ->whereYear('payroll_periods.start_date', $year)
             ->orderBy('payroll_periods.start_date')
             ->select('payrolls.*')
             ->get();
@@ -53,9 +68,7 @@ class AguinaldoEarningsService
      */
     public function employeeIdsWithEarnings(int $year): array
     {
-        $withPayroll = Payroll::query()
-            ->join('payroll_periods', 'payrolls.payroll_period_id', '=', 'payroll_periods.id')
-            ->whereYear('payroll_periods.start_date', $year)
+        $withPayroll = static::countedPayrolls($year)
             ->distinct()
             ->pluck('payrolls.employee_id');
 
