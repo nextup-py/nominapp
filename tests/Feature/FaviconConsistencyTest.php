@@ -13,14 +13,15 @@ it('el favicon.ico de la raíz es el mismo que el de icons/ (el navegador lo pid
 
 it('toda vista HTML completa declara el favicon de marca', function () {
     $sinFavicon = collect(File::allFiles(resource_path('views')))
-        ->map(fn (SplFileInfo $file) => $file->getPathname())
+        // Barras normalizadas: en Windows la ruta trae «\» y los filtros de abajo no coincidían.
+        ->map(fn (SplFileInfo $file) => str_replace('\\', '/', $file->getPathname()))
         // Los PDF los renderiza DomPDF: no hay pestaña de navegador que muestre un favicon.
         ->reject(fn (string $path) => str_contains($path, '/views/pdf/')
             || str_contains($path, '/views/vendor/')
             || str_ends_with($path, 'org-chart/pdf.blade.php'))
         ->filter(fn (string $path) => str_contains(file_get_contents($path), '<html'))
         ->reject(fn (string $path) => str_contains(file_get_contents($path), 'favicon-links'))
-        ->map(fn (string $path) => str_replace(resource_path('views/'), '', $path))
+        ->map(fn (string $path) => str_replace(str_replace('\\', '/', resource_path('views/')), '', $path))
         ->values()
         ->all();
 
