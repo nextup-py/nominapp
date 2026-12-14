@@ -90,7 +90,11 @@ Después de crear el retiro, ir a la pestaña de productos para cargar los ítem
 
 ## Cuotas y descuento en nómina
 
-Al generar la nómina de un período, el sistema incluye automáticamente las cuotas vencidas del período como deducción. No es necesario agregarlas manualmente.
+Al generar la nómina de un período, el sistema incluye automáticamente como deducción las cuotas pendientes que vencen hasta el último día del período, **incluidas las vencidas de períodos anteriores que nunca se descontaron** (por ejemplo, de meses en que no se generó nómina). Se descuentan juntas en esa nómina. No es necesario agregarlas manualmente.
+
+En el paso **Verificar** del generador de salarios aparece un aviso informativo con las cuotas de mercadería vencidas de períodos anteriores que se cobrarán. El sistema solo avisa: RR.HH. decide si corresponde ajustar algo antes de generar.
+
+> Si se elimina un recibo en borrador, sus cuotas vuelven a quedar pendientes y el saldo del retiro se restaura.
 
 Para ver el detalle de cuotas, abrir el retiro y revisar la pestaña de cuotas (solo lectura). Cada cuota muestra:
 - Número de cuota (ej: "Cuota 3/12")

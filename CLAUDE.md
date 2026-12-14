@@ -156,7 +156,7 @@ Los pasos 4, 5 y 6 deben correr **antes** que el paso 7 porque crean los `Employ
 
 **Idempotencia:** Llamar a `calculate()` dos veces en el mismo período no duplica `EmployeeDeduction`. Si la cuota ya tiene `employee_deduction_id`, actualiza el registro existente.
 
-**Limpieza al eliminar nómina:** `Payroll::booted()` revierte las cuotas a `pending` y elimina los `EmployeeDeduction` asociados al período.
+**Limpieza al eliminar nómina (reversión de cuotas al borrar un recibo, dic. 2026):** `Payroll::booted()` identifica las cuotas de préstamos y de mercadería **por `payroll_id`** (incluye las vencidas de períodos anteriores cobradas en ese recibo); solo las cuotas sin `payroll_id`, anteriores a que se guardara, se reconocen por vencimiento dentro del período. Las vuelve a `pending`, recalcula `outstanding_balance` desde las pendientes, devuelve a `disbursed` un préstamo (o a `approved` un retiro) que había quedado `paid` y elimina sus `EmployeeDeduction`. **Bug corregido:** antes filtraba préstamos `approved` (las cuotas se cobran de préstamos `disbursed`), así que borrar un recibo nunca revertía las cuotas de préstamos; y al revertir por rango de fechas podía devolver a pendiente una cuota que había descontado **otro** recibo. Test: `OverdueInstallmentsTest`.
 
 **UI — acciones disponibles según estado:**
 - `pending`: Aprobar, Rechazar, Cancelar, Editar. Sin DeleteAction en ViewRecord.
@@ -246,13 +246,13 @@ Compra a crédito de productos del catálogo del empleador, con descuento autom�
 **Ciclo de vida:** `pending` → `approve()` → `approved` → auto-`paid` (cuando todas las cuotas están pagadas). Desde `pending`: `reject()` → `rejected`. Desde `approved`: `cancel()` → `cancelled` (solo si `paid_installments_count === 0`).
 
 **Integración con nómina — pipeline de deducción:**
-`MerchandiseInstallmentCalculator.calculate()` se ejecuta antes que `DeductionCalculator` en `PayrollService`. Por cada cuota con `due_date` dentro del período y estado `pending`, crea un `EmployeeDeduction` puntual usando el código `MER001`. `DeductionCalculator` luego las procesa de forma uniforme.
+`MerchandiseInstallmentCalculator.calculate()` se ejecuta antes que `DeductionCalculator` en `PayrollService`. Por cada cuota `pending` de un retiro `approved` con `due_date` **hasta el fin del período** (dic. 2026: antes solo las del período, y una cuota vencida en un período sin nómina no se cobraba nunca), crea un `EmployeeDeduction` puntual usando el código `MER001`, con la misma regla que préstamos: las vencidas de períodos anteriores van en la fila del primer día del período con la nota «N vencida(s) de períodos anteriores». `DeductionCalculator` luego las procesa de forma uniforme. `PayrollPreflightService` suma el aviso informativo `overdue_merchandise_installments` (no está en `RESOLVE_FIRST`).
 
 **Dependencia crítica:** El registro `MER001` debe existir en la tabla `deductions`. Sembrado por `ProductionSeeder` y `DeductionSeeder`. Sin él, las cuotas se omiten con un warning en el log.
 
 **Idempotencia:** Llamar a `calculate()` dos veces en el mismo período no duplica `EmployeeDeduction`. Si la cuota ya tiene `employee_deduction_id`, actualiza el registro existente.
 
-**Limpieza al eliminar nómina:** `Payroll::booted()` revierte las cuotas a `pending` y elimina los `EmployeeDeduction` asociados al período.
+**Limpieza al eliminar nómina:** `Payroll::booted()` revierte a `pending` las cuotas descontadas por ese recibo, restaura `outstanding_balance`, devuelve a `approved` un retiro que había quedado `paid` y elimina sus `EmployeeDeduction` (ver «Reversión de cuotas al borrar un recibo» en el módulo de préstamos).
 
 **Generación de cuotas:** Al aprobar (`approve()`), el modelo genera las cuotas con `due_date` desde la primera (fecha exacta o `approved_at` + `first_installment_days`) y la separación elegida del retiro (`installment_interval`, mensual de fábrica; ver «Vencimiento y separación de cuotas elegibles»).
 
