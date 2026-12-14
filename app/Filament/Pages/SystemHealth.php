@@ -9,8 +9,10 @@ use Filament\Pages\Page;
 use Illuminate\Support\Collection;
 
 /**
- * «Salud del sistema» (solo Super Admin): estado del programador, la cola, el correo, el disco y los logs, más los
- * errores más repetidos de la última semana agrupados y explicados en lenguaje simple. Solo consulta.
+ * «Salud del sistema» (permiso `view_system_health`: el Super Admin y el rol sugerido Soporte TI): estado del
+ * programador, la cola, el correo, el disco y los logs, más los errores más repetidos de la última semana agrupados y
+ * explicados en lenguaje simple. Solo consulta. Los avisos de errores nuevos siguen yendo solo a los Super Admin
+ * (`SystemHealthService::recipients()`).
  */
 class SystemHealth extends Page
 {
