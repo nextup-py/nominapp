@@ -75,6 +75,8 @@ Al generar la nómina de un período, el sistema incluye automáticamente las cu
 
 En el paso **Verificar** del generador de salarios aparecen dos avisos informativos: las cuotas vencidas de períodos anteriores que se cobrarán, y los empleados cuyas cuotas de la nómina superan el tope legal del salario. El sistema solo avisa: RR.HH. decide si corresponde ajustar algo antes de generar.
 
+> Si se elimina un recibo en borrador, sus cuotas vuelven a quedar pendientes y el saldo del préstamo se restaura (un préstamo que había quedado **Pagado** vuelve a **Desembolsado**).
+
 Los vencimientos se calculan el mismo día de cada mes desde la primera cuota; si el mes no tiene ese día (por ejemplo, el 31), la cuota vence el último día del mes sin arrastrar el corrimiento a las siguientes.
 
 Para ver el detalle de cuotas, abrir el préstamo y revisar la sección **Cuotas**. Cada cuota muestra:

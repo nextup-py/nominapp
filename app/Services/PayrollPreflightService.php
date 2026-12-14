@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\EmployeePerception;
 use App\Models\Loan;
 use App\Models\LoanInstallment;
+use App\Models\MerchandiseWithdrawalInstallment;
 use App\Models\PayrollPeriod;
 use App\Settings\PayrollSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,6 +66,7 @@ class PayrollPreflightService
             ['key' => 'absences_with_marks', 'label' => 'ausencias pendientes en días que tienen marcaciones (revisarlas antes de descontar)', 'count' => $this->pendingAbsencesWithMarks($period)],
             ['key' => 'long_absence_runs', 'label' => 'empleados con '.self::LONG_ABSENCE_RUN.' o más ausencias pendientes en el período (¿licencia o vacaciones sin cargar?)', 'count' => $this->employeesWithManyPendingAbsences($period)],
             ['key' => 'overdue_loan_installments', 'label' => 'cuotas de préstamos vencidas de períodos anteriores que se cobrarán en esta nómina', 'count' => $this->overdueLoanInstallments($period)],
+            ['key' => 'overdue_merchandise_installments', 'label' => 'cuotas de retiros de mercadería vencidas de períodos anteriores que se cobrarán en esta nómina', 'count' => $this->overdueMerchandiseInstallments($period)],
             ['key' => 'loan_cap_exceeded', 'label' => 'empleados cuyas cuotas de préstamos de esta nómina superan el tope legal del salario', 'count' => $this->employeesOverLoanCap($period)],
             ['key' => 'pending_mark_failures', 'label' => 'fallos de marcación del período sin resolver', 'count' => $this->pendingMarkFailures($period)],
         ];
@@ -259,6 +261,20 @@ class PayrollPreflightService
             ->where('status', 'pending')
             ->whereDate('due_date', '<', $period->start_date)
             ->whereHas('loan', fn (Builder $q) => $q->where('status', 'disbursed')
+                ->whereIn('employee_id', $this->payrollEmployees($period)->select('employees.id')))
+            ->count();
+    }
+
+    /**
+     * Cuotas pendientes de retiros de mercadería aprobados, de empleados de la nómina, que vencieron antes del período:
+     * el cálculo las cobra junto con las del período (misma regla que préstamos).
+     */
+    private function overdueMerchandiseInstallments(PayrollPeriod $period): int
+    {
+        return MerchandiseWithdrawalInstallment::query()
+            ->where('status', 'pending')
+            ->whereDate('due_date', '<', $period->start_date)
+            ->whereHas('withdrawal', fn (Builder $q) => $q->where('status', 'approved')
                 ->whereIn('employee_id', $this->payrollEmployees($period)->select('employees.id')))
             ->count();
     }

@@ -17,6 +17,10 @@ use Illuminate\Support\Facades\Log;
  * Por cada cuota encontrada crea (o actualiza) un registro en `employee_deductions`
  * usando el código MER001, de modo que DeductionCalculator las procese junto al
  * resto de deducciones del empleado.
+ *
+ * Cobra también las cuotas pendientes con vencimiento anterior al período (por ejemplo, de meses sin nómina
+ * generada), con la misma regla que LoanInstallmentCalculator: sin eso quedaban sin cobrar para siempre y el
+ * retiro nunca llegaba a Pagado.
  */
 class MerchandiseInstallmentCalculator
 {
@@ -26,7 +30,7 @@ class MerchandiseInstallmentCalculator
     private ?int $merchandiseDeductionId = null;
 
     /**
-     * Identifica cuotas de retiros vencidas en el período, crea sus EmployeeDeduction
+     * Identifica cuotas de retiros que vencen hasta el fin del período (incluidas las atrasadas), crea sus EmployeeDeduction
      * y retorna la colección de instancias para trazabilidad posterior.
      *
      * @return array{installments: Collection}
@@ -51,17 +55,24 @@ class MerchandiseInstallmentCalculator
                 ->where('employee_id', $employee->id)
                 ->where('status', 'approved'))
             ->where('status', 'pending')
-            ->whereBetween('due_date', [$period->start_date, $period->end_date])
+            ->whereDate('due_date', '<=', $period->end_date)
             ->with('withdrawal')
             ->orderBy('due_date')
             ->lockForUpdate()
             ->get();
 
         // Una sola deducción por día: varias cuotas con el mismo vencimiento comparten fila (restricción única).
-        foreach ($installments->groupBy(fn ($installment) => $installment->due_date->toDateString()) as $date => $group) {
+        // Las vencidas de períodos anteriores (nunca cobradas) se cobran en este período y van en la fila del primer día.
+        $periodStart = $period->start_date->toDateString();
+
+        foreach ($installments->groupBy(fn ($installment) => max($installment->due_date->toDateString(), $periodStart)) as $date => $group) {
+            $overdue = $group->filter(fn ($installment) => $installment->due_date->toDateString() < $periodStart)->count();
             $notes = $group->count() === 1
                 ? "Mercadería - Cuota {$group->first()->installment_number}/{$group->first()->withdrawal->installments_count}"
                 : "Mercadería - {$group->count()} cuotas";
+            if ($overdue > 0) {
+                $notes .= " ({$overdue} vencida(s) de períodos anteriores)";
+            }
 
             $employeeDeduction = $this->syncDayDeduction(
                 $employee->id, $deductionId, $date, (float) $group->sum(fn ($installment) => (float) $installment->amount), $notes
