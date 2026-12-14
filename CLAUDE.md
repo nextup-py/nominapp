@@ -45,7 +45,7 @@ php artisan audits:purge                      # purge audit history older than t
 
 ## Stack
 
-- **Backend:** Laravel 12, PHP 8.2+
+- **Backend:** Laravel 12, PHP 8.3+ (`composer.json` fija `config.platform.php` en `8.3.0`: Composer resuelve para 8.3 aunque la PC tenga un PHP más nuevo, así no entra Symfony 8, que pide 8.4; `spatie/laravel-permission` 8.x y `openspout` ya exigían 8.3)
 - **Admin panel:** Filament 3.3 (all CRUD at `/admin`)
 - **Frontend:** Blade + Vite + Tailwind CSS v4 + Vue (only for attendance/facial pages)
 - **Testing:** Pest
@@ -1856,7 +1856,7 @@ El `lockForUpdate()` serializa las transacciones concurrentes sobre esa fila —
 
 ### Deployment a producción — Cliente Macro (Sedacosmetica)
 
-**Servidor propio del cliente Macro (Sedacosmetica):** `sedvouco@bh7104` — CentOS, cPanel, PHP 8.2 via `/opt/cpanel/ea-php82/root/usr/bin/php`, Node 16 (sin RAM suficiente para Vite build). Esta sección aplica únicamente a la instalación de Macro; ver la sección siguiente para Bar777 (infraestructura de TechForge, mecanismo distinto).
+**Servidor propio del cliente Macro (Sedacosmetica):** `sedvouco@bh7104` — CentOS, cPanel, **requiere PHP 8.3 o superior** (`/opt/cpanel/ea-php83/root/usr/bin/php`; el `ea-php82` anterior ya no alcanza: `PHP_BIN` de `~/deploy-nominapp.conf` y el cron deben apuntar al mismo binario 8.3, y `deploy.sh verificar` lo comprueba), Node 16 (sin RAM suficiente para Vite build). Esta sección aplica únicamente a la instalación de Macro; ver la sección siguiente para Bar777 (infraestructura de TechForge, mecanismo distinto).
 
 **Limitación Node 16:** Vite 6 + Rollup requieren Node ≥18 y ~512MB RAM para compilar. El servidor falla con `RangeError: WebAssembly.instantiate(): Out of memory`. **Solución permanente: buildear en local y subir assets via rsync.**
 
@@ -1887,7 +1887,7 @@ rsync -avz --delete public/build/ sedvouco@bh7104:/ruta/nominapp/public/build/
 
 **Scheduler configurado** (`crontab -l`):
 ```
-* * * * * cd /ruta/nominapp && /opt/cpanel/ea-php82/root/usr/bin/php artisan schedule:run >> storage/logs/cron.log 2>&1
+* * * * * cd /ruta/nominapp && /opt/cpanel/ea-php83/root/usr/bin/php artisan schedule:run >> storage/logs/cron.log 2>&1
 ```
 Tareas activas: `app:calculate-attendance` (23:00 diario), `attendance:check-missing` (cada 15min, 6am-8pm, lun-sáb), `face:expire-enrollments` (cada hora), `contracts:expire` (00:05 diario), `contracts:notify-expiring` (08:00 diario), `audits:purge` (03:00 diario).
 
