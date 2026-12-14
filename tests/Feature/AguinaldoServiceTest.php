@@ -331,6 +331,91 @@ afterEach(function () {
     Mockery::close();
 });
 
+// ─── Nóminas en borrador ─────────────────────────────────────────────────────
+
+it('ignora nóminas en borrador al generar el aguinaldo', function () {
+    $company = makeAguCompany();
+    $period = makeAguPeriod($company, 2025);
+    $employee = makeAguEmployee($company);
+
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 5), 2_400_000);
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 6), 9_999_999)->update(['status' => 'draft']);
+
+    makeAguService()->generateForPeriod($period);
+
+    $aguinaldo = Aguinaldo::first();
+    expect((int) $aguinaldo->months_worked)->toBe(1)
+        ->and((float) $aguinaldo->total_earned)->toBe(2_400_000.0)
+        ->and(AguinaldoItem::count())->toBe(1);
+});
+
+it('no genera aguinaldo ni lo cuenta como con datos si todas las nóminas del año están en borrador', function () {
+    $company = makeAguCompany();
+    $period = makeAguPeriod($company, 2025);
+    $employee = makeAguEmployee($company);
+
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 6), 2_550_000)->update(['status' => 'draft']);
+
+    expect(makeAguService()->generateForPeriod($period))->toBe(0)
+        ->and(app(AguinaldoEarningsService::class)->withoutEarnings($period)->pluck('id')->all())->toContain($employee->id);
+});
+
+it('un mes con solo nóminas en borrador toma el monto cargado', function () {
+    $company = makeAguCompany();
+    $period = makeAguPeriod($company, 2025);
+    $employee = makeAguEmployee($company);
+
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 6), 9_999_999)->update(['status' => 'draft']);
+    AguinaldoManualEarning::create(['employee_id' => $employee->id, 'year' => 2025, 'month' => 6, 'amount' => 1_200_000]);
+
+    makeAguService()->generateForPeriod($period);
+
+    expect((float) Aguinaldo::first()->total_earned)->toBe(1_200_000.0);
+});
+
+it('la carga de devengado no omite un mes que solo tiene nóminas en borrador', function () {
+    $company = makeAguCompany();
+    $period = makeAguPeriod($company, 2025);
+    $employee = makeAguEmployee($company);
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 1), 2_000_000)->update(['status' => 'draft']);
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 2), 2_000_000);
+
+    $path = aguEarningsFile([
+        [$employee->ci, 'X', 1_000_000, 1_500_000, '', '', '', '', '', '', '', '', '', ''],
+    ]);
+
+    $rows = app(AguinaldoEarningsImportService::class)->preview($path, $period);
+
+    expect($rows[0]['months'])->toBe([1 => 1_000_000.0])
+        ->and($rows[0]['skipped'])->toBe([2]);
+});
+
+it('ignora nóminas en borrador al regenerar y en la provisión', function () {
+    $company = makeAguCompany();
+    $aguPeriod = makeAguPeriod($company, 2025);
+    $employee = makeAguEmployee($company);
+
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 5), 2_400_000);
+    makePayroll($employee, makeAguinaldoPayPeriod(2025, 6), 9_999_999)->update(['status' => 'draft']);
+
+    $aguinaldo = Aguinaldo::create([
+        'aguinaldo_period_id' => $aguPeriod->id,
+        'employee_id' => $employee->id,
+        'total_earned' => 0,
+        'months_worked' => 0,
+        'aguinaldo_amount' => 0,
+        'status' => 'pending',
+        'generated_at' => now(),
+    ]);
+
+    makeAguService()->regenerateForEmployee($aguinaldo);
+    expect((float) $aguinaldo->fresh()->total_earned)->toBe(2_400_000.0);
+
+    $row = makeAguService()->provisionQuery($aguPeriod, 12)->first();
+    expect((int) $row->months_worked)->toBe(1)
+        ->and((float) $row->total_earned)->toBe(2_400_000.0);
+});
+
 // ─── Devengado cargado (meses sin nómina) ───────────────────────────────────
 
 function aguEarningsFile(array $rows): string

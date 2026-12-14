@@ -400,9 +400,9 @@ Salario del mes 13, pagadero en diciembre. Se gestiona por `AguinaldoPeriod` (un
 
 **Ciclo de vida de cada `Aguinaldo`:** `pending` → `paid` (vía `markAsPaid()`)
 
-**Generación:** `AguinaldoService::generateForPeriod()` recorre los empleados activos o suspendidos de la empresa, suma los salarios de las nóminas pagadas en el año del período (`paid`) y calcula el proporcional. Se puede regenerar para un empleado individual con `regenerateForEmployee()`.
+**Generación:** `AguinaldoService::generateForPeriod()` recorre los empleados activos de la empresa (y los inactivos con devengado en el año), suma `base_salary + ips_perceptions` de las nóminas del año del período (por `payroll_periods.start_date`) **sin las que siguen en `draft`** (cuentan `approved`, `disbursed` y `paid`) y divide entre 12. El filtro vive una sola vez en `AguinaldoEarningsService::countedPayrolls()` (cálculo, regeneración y aviso de empleados sin datos); un mes con solo borradores cuenta como mes sin nómina y toma el monto cargado. Se puede regenerar para un empleado individual con `regenerateForEmployee()`. Antes (hasta dic. 2026) sumaba también los borradores, aunque esta guía decía «pagadas».
 
-**Provisión mensual:** `AguinaldoService::provisionQuery()` retorna una query agregada para mostrar el monto acumulado hasta el mes indicado — útil para reportes contables.
+**Provisión mensual:** `AguinaldoService::provisionQuery()` retorna una query agregada para mostrar el monto acumulado hasta el mes indicado (mismo criterio: sin nóminas `draft`) — útil para reportes contables.
 
 ### Aguinaldo: meses sin nómina en el sistema (dic. 2026)
 
