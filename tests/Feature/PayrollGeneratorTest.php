@@ -830,6 +830,21 @@ it('descarga el ZIP y el PDF único solo con recibos aprobados en adelante', fun
     $this->get(route('payroll-receipts.pdf', $period))->assertOk()->assertHeader('content-type', 'application/pdf');
 });
 
+it('al armar el ZIP y el PDF único deja los límites del proceso como estaban', function () {
+    $period = genPeriod(genCompany(), 'processing');
+    genPayroll($period, 'approved');
+    $memory = ini_get('memory_limit');
+
+    // En consola no hay límite de tiempo: si quedara en 300 s, cortaría todo lo que corre después en el proceso.
+    set_time_limit(0);
+    $service = app(PayrollReceiptDeliveryService::class);
+    @unlink($service->zip($period));
+    $service->mergedPdf($period);
+
+    expect((int) ini_get('max_execution_time'))->toBe(0)
+        ->and(ini_get('memory_limit'))->toBe($memory);
+});
+
 it('no descarga los recibos sin permiso para ver planillas', function () {
     $period = genPeriod(genCompany(), 'processing');
     genPayroll($period, 'approved');

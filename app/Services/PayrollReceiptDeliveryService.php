@@ -224,27 +224,28 @@ class PayrollReceiptDeliveryService
             throw new RuntimeException('No hay recibos aprobados para entregar.');
         }
 
-        @set_time_limit(300);
-        $path = tempnam(sys_get_temp_dir(), 'recibos_');
-        $zip = new ZipArchive;
+        return $this->withExtendedLimits(function () use ($payrolls): string {
+            $path = tempnam(sys_get_temp_dir(), 'recibos_');
+            $zip = new ZipArchive;
 
-        if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
-            throw new RuntimeException('No se pudo crear el archivo ZIP.');
-        }
+            if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('No se pudo crear el archivo ZIP.');
+            }
 
-        $generator = app(PayrollPDFGenerator::class);
+            $generator = app(PayrollPDFGenerator::class);
 
-        foreach ($payrolls as $payroll) {
-            $content = PrivateStorage::get($payroll->pdf_path)
-                ?? $generator->generateContent($payroll, 'print');
+            foreach ($payrolls as $payroll) {
+                $content = PrivateStorage::get($payroll->pdf_path)
+                    ?? $generator->generateContent($payroll, 'print');
 
-            $name = 'recibo_'.$payroll->employee->ci.'_'.Str::slug($payroll->employee->full_name, '_').'.pdf';
-            $zip->addFromString($name, $content);
-        }
+                $name = 'recibo_'.$payroll->employee->ci.'_'.Str::slug($payroll->employee->full_name, '_').'.pdf';
+                $zip->addFromString($name, $content);
+            }
 
-        $zip->close();
+            $zip->close();
 
-        return $path;
+            return $path;
+        });
     }
 
     /**
@@ -260,10 +261,47 @@ class PayrollReceiptDeliveryService
             throw new RuntimeException('No hay recibos aprobados para entregar.');
         }
 
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        return $this->withExtendedLimits(
+            fn (): string => app(PayrollPDFGenerator::class)->generateMergedContent($payrolls, 'print'),
+            memory: '512M',
+        );
+    }
 
-        return app(PayrollPDFGenerator::class)->generateMergedContent($payrolls, 'print');
+    /**
+     * Corre una tarea pesada (cientos de PDF) con más tiempo y memoria, y al terminar deja los límites como estaban.
+     *
+     * Sin restaurarlos, `set_time_limit()` reiniciaba el reloj del proceso en 300 s: en consola (sin límite) eso cortaba
+     * todo lo que corría después en el mismo proceso, por ejemplo la suite de tests.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $task
+     * @return T
+     */
+    private function withExtendedLimits(callable $task, ?string $memory = null): mixed
+    {
+        $previousTime = (int) ini_get('max_execution_time');
+        $previousMemory = ini_get('memory_limit');
+
+        if ($previousTime !== 0) {
+            @set_time_limit(max(300, $previousTime));
+        }
+
+        if ($memory !== null) {
+            @ini_set('memory_limit', $memory);
+        }
+
+        try {
+            return $task();
+        } finally {
+            if ($previousTime !== 0) {
+                @set_time_limit($previousTime);
+            }
+
+            if ($memory !== null && $previousMemory !== false) {
+                @ini_set('memory_limit', $previousMemory);
+            }
+        }
     }
 
     /** Guarda el resultado del envío en el recibo y lo devuelve. */
