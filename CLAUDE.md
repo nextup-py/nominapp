@@ -45,7 +45,7 @@ php artisan audits:purge                      # purge audit history older than t
 
 ## Stack
 
-- **Backend:** Laravel 12, PHP 8.3+ (`composer.json` fija `config.platform.php` en `8.3.0`: Composer resuelve para 8.3 aunque la PC tenga un PHP más nuevo, así no entra Symfony 8, que pide 8.4; `spatie/laravel-permission` 8.x y `openspout` ya exigían 8.3)
+- **Backend:** Laravel 12, PHP 8.3+ (el «PHP 8.4» del bloque de Boost es el de la PC de desarrollo; `composer.json` fija `config.platform.php` en `8.3.0`: Composer resuelve para 8.3 aunque la PC tenga un PHP más nuevo, así no entra Symfony 8, que pide 8.4; `spatie/laravel-permission` 8.x y `openspout` ya exigían 8.3)
 - **Admin panel:** Filament 3.3 (all CRUD at `/admin`)
 - **Frontend:** Blade + Vite + Tailwind CSS v4 + Vue (only for attendance/facial pages)
 - **Testing:** Pest
@@ -124,16 +124,17 @@ Kiosk/terminal marking and face enrollment run on public routes, served by their
 ### Status Enums
 - Employee: `active`, `inactive` (la columna `employees.status` solo admite esos dos: `suspended` se eliminó del enum en `2026_06_08_193136_remove_suspended_from_employee_status`; la suspensión vive en `Contract.status = 'suspended'`)
 - Contract: `draft` → `active` → `suspended` / `expired` / `terminated` / `renewed` (distinto del de Employee — no confundir; "por vencer" no es un estado, ver Módulo de Contratos)
-- Payroll: `draft` → `processing` → `approved` → `paid`
+- Payroll (recibo): `draft` → `approved` → `disbursed` (acreditado por banco) → `paid`; en efectivo `approved` → `paid`
+- PayrollPeriod (planilla): `draft` → `processing` → `closed`
 - Loans: `pending` → `approved` → `disbursed` → `paid` / `rejected` / `cancelled`
 - Advances: `pending` → `approved` → `disbursed` → `paid` / `rejected` / `cancelled`
 - DisbursementBatch: `pending` → `confirmed` / `partially_confirmed` / `cancelled`
-- Merchandise withdrawals: `pending` → `approved` → `paid` / `cancelled`
-- EmployeeLeave: `pending` → `approved` / `rejected`
+- Merchandise withdrawals: `pending` → `approved` → `paid`; `pending` → `rejected`; `approved` → `cancelled` (sin cuotas descontadas)
+- EmployeeLeave: `pending` → `approved` / `rejected`; `approved` → `cancelled` («Anulada», `cancel()`)
 - Liquidación: `draft` → `calculated` → `closed`
 - Aguinaldo (item): `pending` → `paid`
 - AguinaldoPeriod: `draft` → `processing` → `closed`
-- Warnings: sin ciclo de vida (registro documental permanente)
+- Warnings: sin columna de estado (registro documental permanente); se **anula** con `cancel()` (`cancelled_at`, `scopeActive()`/`scopeCancelled()`)
 - EmployeeDevice: sin columna de estado real — `status` es un accessor virtual (`active`/`unlinked`) derivado de `unlinked_at IS NULL`
 
 ### Key Config Files

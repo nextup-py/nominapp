@@ -14,7 +14,7 @@ Las acciones Filament corren via Livewire (AJAX) y **no pueden retornar respuest
 
 **PDFs on-demand vs almacenados:**
 - On-demand (ej. legajo): `response()` directo, sin `Storage::put()` — no hay necesidad de persistirlo
-- Almacenados (ej. recibo de nómina): `Storage::disk('public')->put($fileName, $pdf->output())` y se guarda la ruta en BD para re-descargar después
+- Almacenados (ej. recibo de nómina): `PrivateStorage::put($fileName, $pdf->output())` (disco privado `local`) y se guarda la ruta en BD para re-descargar después por una ruta autenticada; nunca `Storage::disk('public')` (ver «Archivos de nómina y contratos en el disco privado» en `nomina.md`)
 
 **`inline` vs `attachment` en Content-Disposition:**
 - Usar `inline` cuando la action tiene `->openUrlInNewTab()` — el navegador renderiza el PDF en la pestaña

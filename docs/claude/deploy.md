@@ -6,9 +6,9 @@ Detalle movido desde `CLAUDE.md` (sin cambios de contenido). `CLAUDE.md` indica 
 
 **Servidor propio del cliente Macro (Sedacosmetica):** `sedvouco@bh7104` — CentOS, cPanel, **requiere PHP 8.3 o superior** (`/opt/cpanel/ea-php83/root/usr/bin/php`; el `ea-php82` anterior ya no alcanza: `PHP_BIN` de `~/deploy-nominapp.conf` y el cron deben apuntar al mismo binario 8.3, y `deploy.sh verificar` lo comprueba), Node 16 (sin RAM suficiente para Vite build). Esta sección aplica únicamente a la instalación de Macro; ver la sección siguiente para Bar777 (infraestructura de TechForge, mecanismo distinto).
 
-**Limitación Node 16:** Vite 6 + Rollup requieren Node ≥18 y ~512MB RAM para compilar. El servidor falla con `RangeError: WebAssembly.instantiate(): Out of memory`. **Solución permanente: buildear en local y subir assets via rsync.**
+**Limitación Node 16:** Vite 6 + Rollup requieren Node ≥18 y ~512MB RAM para compilar. El servidor falla con `RangeError: WebAssembly.instantiate(): Out of memory`. **Solución permanente: buildear en la PC con `Preparar-Build.ps1 -SinSubir` y subir `build.tar.gz` a mano por el Administrador de archivos de cPanel** (no hay SSH desde fuera del hosting).
 
-**Deploy manual (sin automatización posible):** el hosting de Macro (cPanel, recursos limitados) no permite disparar el deploy automáticamente. El antiguo mecanismo vía webhook (`public/deploy.php`, disparado por GitHub Actions en push a `main`) fue removido del repo (commit `0b1cd93`). **En Macro no hay acceso SSH desde fuera del hosting (confirmado dic. 2026): todo se hace desde la terminal web y el Administrador de archivos de cPanel.** Eso significa que el build se arma en la PC con `Preparar-Build.ps1 -Servidor <usuario@dominio> -SinSubir` (el `-Servidor` es obligatorio aunque no se use), se sube `build.tar.gz` a mano a la carpeta personal del usuario y se corre `~/deploy-nominapp.sh verificar` y `actualizar` en la terminal de cPanel; nunca indicar `scp` ni `rsync` para Macro. Hoy el deploy se hace a mano, ejecutando en orden los mismos pasos que antes corría el webhook:
+**Deploy manual (sin automatización posible):** el hosting de Macro (cPanel, recursos limitados) no permite disparar el deploy automáticamente. El antiguo mecanismo vía webhook (`public/deploy.php`, disparado por GitHub Actions en push a `main`) fue removido del repo (commit `0b1cd93`). **En Macro no hay acceso SSH desde fuera del hosting (confirmado dic. 2026): todo se hace desde la terminal web y el Administrador de archivos de cPanel.** Eso significa que el build se arma en la PC con `Preparar-Build.ps1 -Servidor <usuario@dominio> -SinSubir` (el `-Servidor` es obligatorio aunque no se use), se sube `build.tar.gz` a mano a la carpeta personal del usuario y se corre `~/deploy-nominapp.sh verificar` y `actualizar` en la terminal de cPanel; nunca indicar `scp` ni `rsync` para Macro. `deploy.sh actualizar` ejecuta en orden los mismos pasos que antes corría el webhook (más la publicación de assets de Livewire y Filament):
 1. `artisan down`
 2. `git pull origin main`
 3. `composer install --no-dev --optimize-autoloader`
@@ -17,16 +17,12 @@ Detalle movido desde `CLAUDE.md` (sin cambios de contenido). `CLAUDE.md` indica 
 6. `artisan queue:restart`
 7. `artisan up`
 
-Al ser manual, no hay log ni rollback automático — si un paso falla, hay que diagnosticarlo y ejecutar `artisan up` a mano para restaurar el sitio antes de reintentar.
+Si un paso falla, `deploy.sh` vuelve solo al commit anterior cuando la base todavía no cambió, y deja el sitio en mantenimiento si falló después de migrar: ahí hay que diagnosticar y usar `deploy.sh restaurar [--db]` (ver «Script de deploy para servidores cPanel»).
 
 **Antes de deployar manualmente a Macro verificar:**
 - El motor por defecto del servidor es **MyISAM**: poner `DB_ENGINE=InnoDB` en el `.env` **antes** de migrar (`config/database.php` lo lee; vacío o sin definir deja el del servidor). Sin eso la primera migración falla con «Specified key was too long» y deja la tabla a medias. No hace falta cron de cola (nada usa `ShouldQueue`): solo el del programador
 - Si hay nuevas variables de entorno (`.env`), agregarlas al servidor antes de correr el deploy
-- Si hay cambios en assets frontend (Blade, JS, CSS), buildear en local y subir via rsync antes del deploy:
-```bash
-npm run build
-rsync -avz --delete public/build/ sedvouco@bh7104:/ruta/nominapp/public/build/
-```
+- Si hay cambios en assets frontend (Blade, JS, CSS), armar el build en la PC con Preparar-Build.ps1 -Servidor <usuario@dominio> -SinSubir y subir uild.tar.gz a la carpeta personal del usuario por el Administrador de archivos antes de correr ctualizar.
 
 **Script de deploy para servidores cPanel (`scripts/cpanel/`):** `deploy.sh` (servidor; modos `verificar`, `actualizar`, `restaurar [--db]`, `logs` (rota `storage/logs/cron.log` por encima de `LOG_MAX_MB`; `actualizar` también lo hace y `verificar` avisa de `cron.log` grande, `LOG_LEVEL=debug` y `APP_DEBUG=true` en producción); se copia a un temporal antes de ejecutarse porque `git pull` puede reemplazarlo; lee `~/deploy-nominapp.conf`, fuera del repo; recupera solo el sitio si falla antes de migrar y lo deja en mantenimiento si falla después) y `Preparar-Build.ps1` (PC; arma `build.tar.gz` con `public/build/commit.txt` y lo sube por `scp`; va en ASCII). Guía: `docs/deploy-cpanel.md`. Mantenerlos en ASCII y sin nombres de clientes ni hosts. `verificar` también comprueba que `PHP_BIN` cumpla lo que exigen `vendor/composer/platform_check.php` y el `composer.json` de `origin/<rama>` (`check_php_requirements()`): antes un `PHP_BIN` viejo pasaba la verificación y `artisan down` fallaba recién al actualizar. La lista de commits pendientes usa `git log -15` (con `pipefail`, `| head -15` abortaba con código 141 si había más de 15). Un test (`CpanelDeployScriptsTest`) también exige que `composer.lock` coincida con `composer.json`.
 
@@ -37,7 +33,7 @@ rsync -avz --delete public/build/ sedvouco@bh7104:/ruta/nominapp/public/build/
 ```
 * * * * * cd /ruta/nominapp && /opt/cpanel/ea-php83/root/usr/bin/php artisan schedule:run >> storage/logs/cron.log 2>&1
 ```
-Tareas activas: `app:calculate-attendance` (23:00 diario), `attendance:check-missing` (cada 15min, 6am-8pm, lun-sáb), `face:expire-enrollments` (cada hora), `contracts:expire` (00:05 diario), `contracts:notify-expiring` (08:00 diario), `audits:purge` (03:00 diario).
+Tareas activas: las define `routes/console.php` (unas 40, dic. 2026; `php artisan schedule:list` las muestra con su horario). Antes figuraban acá solo 6 y la lista quedó vieja: no repetirla, consultar el archivo.
 
 ### Deployment a Bar777 (VPS TechForge — CloudPanel)
 
