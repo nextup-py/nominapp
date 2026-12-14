@@ -173,7 +173,9 @@ El detalle de cada módulo y de las convenciones vive en `docs/claude/`. **No se
 | Empresas, sucursales (país, zona horaria, feriados por sucursal), departamentos y cargos, organigrama | `docs/claude/organizacion.md` |
 | Jornadas, segundo turno, tolerancias, horas extra (permiso, pedido previo, motivo), cierre automático, Monitor en vivo, Mi equipo, ficha mensual, marcaciones, fallos de marcación, ausencias, días especiales | `docs/claude/asistencia.md` |
 | Horarios, asignación de horarios, turnos, patrones de rotación, planificador | `docs/claude/horarios.md` |
-| Terminal: marcación offline (IndexedDB, cola, sync), vinculación (código, enlace, ventana), dispositivos, monitoreo y alertas, confiabilidad, comandos remotos, pantalla y JS del terminal, PIN | `docs/claude/terminales.md` |
+| Terminal: offline, cola y sync, cámara, Wake Lock, carteles, privacidad, JS del terminal | `docs/claude/terminales-app.md` |
+| Terminal: vinculación, enlace de setup, ventana, dispositivos, PIN, throttle | `docs/claude/terminales-vinculacion.md` |
+| Terminal: latido, alertas, confiabilidad, comandos remotos, batería, equipo móvil | `docs/claude/terminales-monitoreo.md` |
 | Marcación desde el celular (`/marcar`): permiso, ubicación, historial de dispositivos | `docs/claude/marcacion-celular.md` |
 | Roles y permisos, policies, usuarios, perfil, menú del panel, búsqueda global, salud del sistema y logs, seeders y demo | `docs/claude/panel-y-permisos.md` |
 | Notificaciones de campanita, preferencias por usuario, resumen diario, correo configurable, deduplicación | `docs/claude/notificaciones.md` |
