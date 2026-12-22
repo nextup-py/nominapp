@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PrivateStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Cache;
@@ -38,6 +39,28 @@ class FaceEnrollment extends Model
         'samples_count' => 'integer',
     ];
 
+    /**
+     * Al eliminarse (solo o en masa) se borra también la foto del disco, en el privado o en el público — salvo que
+     * otra fila siga usando la misma ruta: `EmployeeFaceController` arma la ruta solo con `employee_id` y el mes
+     * (`emp_<id>.jpg`), así que dos capturas de admin del mismo empleado en el mismo mes comparten archivo.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (FaceEnrollment $record): void {
+            if (blank($record->snapshot_path)) {
+                return;
+            }
+
+            $stillReferenced = static::where('snapshot_path', $record->snapshot_path)
+                ->where('id', '!=', $record->id)
+                ->exists();
+
+            if (! $stillReferenced) {
+                PrivateStorage::delete($record->snapshot_path);
+            }
+        });
+    }
+
     // =========================================================================
     // RELACIONES
     // =========================================================================
@@ -49,12 +72,12 @@ class FaceEnrollment extends Model
 
     public function generatedBy(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\User::class, 'generated_by_id');
+        return $this->belongsTo(User::class, 'generated_by_id');
     }
 
     public function reviewedBy(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\User::class, 'reviewed_by_id');
+        return $this->belongsTo(User::class, 'reviewed_by_id');
     }
 
     // =========================================================================

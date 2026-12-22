@@ -7,12 +7,13 @@ use App\Models\PrivacyConsent;
 use App\Models\User;
 use App\Notifications\FaceEnrollmentPendingApprovalNotification;
 use App\Rules\FaceDescriptor;
+use App\Support\PrivateStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class FaceEnrollmentController extends Controller
 {
@@ -165,7 +166,7 @@ class FaceEnrollmentController extends Controller
     }
 
     /**
-     * Decodifica un base64 de imagen y lo guarda en storage público.
+     * Decodifica un base64 de imagen y lo guarda en el disco privado.
      * Retorna la ruta relativa o null si falla.
      */
     private function saveSnapshotFromBase64(string $base64, int $enrollmentId): ?string
@@ -179,7 +180,7 @@ class FaceEnrollmentController extends Controller
             }
 
             $path = sprintf('face-snapshots/%s/%d.jpg', now()->format('Y/m'), $enrollmentId);
-            Storage::disk('public')->put($path, $imageData);
+            PrivateStorage::put($path, $imageData);
 
             return $path;
         } catch (\Throwable $e) {
@@ -190,5 +191,21 @@ class FaceEnrollmentController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * Muestra la foto de la captura desde el disco privado, sin dejarla en caché.
+     * Si todavía figura en el disco público (migración sin completar) la sirve igual, pero autenticada.
+     */
+    public function snapshot(FaceEnrollment $faceEnrollment): Response
+    {
+        $path = PrivateStorage::path($faceEnrollment->snapshot_path);
+
+        abort_unless($path, 404);
+
+        return response()->file($path, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ]);
     }
 }

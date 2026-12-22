@@ -89,7 +89,9 @@ class FaceEnrollmentResource extends Resource
 
                 ImageColumn::make('snapshot_path')
                     ->label('Foto')
-                    ->disk('public')
+                    ->getStateUsing(fn (FaceEnrollment $record): ?string => $record->snapshot_path
+                        ? route('face-enrollments.snapshot', $record)
+                        : null)
                     ->height(56)
                     ->width(48)
                     ->defaultImageUrl(null)
@@ -400,6 +402,7 @@ class FaceEnrollmentResource extends Resource
                                 ->except([
                                     'created_at',
                                     'updated_at',
+                                    'snapshot_path',
                                 ])
                                 ->withFilename(fn () => 'registros_faciales_'.now()->format('d_m_Y_H_i_s')),
                         ]),
@@ -491,7 +494,7 @@ class FaceEnrollmentResource extends Resource
             ->exports([
                 ExcelExport::make()
                     ->fromTable()
-                    ->except(['created_at'])
+                    ->except(['created_at', 'snapshot_path'])
                     ->withFilename(fn () => 'registros_faciales_'.now()->format('d_m_Y_H_i_s')),
             ]);
     }

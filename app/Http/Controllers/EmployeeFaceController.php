@@ -5,19 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\FaceEnrollment;
 use App\Rules\FaceDescriptor;
+use App\Support\PrivateStorage;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class EmployeeFaceController extends Controller
 {
     /**
      * Muestra la vista de captura de rostro para un empleado.
      *
-     * @return \Illuminate\View\View
+     * @return View
      */
     public function show(Employee $employee)
     {
@@ -27,7 +29,7 @@ class EmployeeFaceController extends Controller
     /**
      * Almacena el descriptor facial del empleado.
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * @throws ValidationException
      */
@@ -150,7 +152,7 @@ class EmployeeFaceController extends Controller
             }
 
             $path = sprintf('face-snapshots/%s/emp_%d.jpg', now()->format('Y/m'), $employeeId);
-            Storage::disk('public')->put($path, $imageData);
+            PrivateStorage::put($path, $imageData);
 
             return $path;
         } catch (\Throwable $e) {

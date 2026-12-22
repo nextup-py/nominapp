@@ -125,6 +125,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/capture-face', [EmployeeFaceController::class, 'store'])->name('capture.store');
     });
 
+    // Foto de un registro facial (disco privado, sin URL pública)
+    Route::get('/registros-faciales/{faceEnrollment}/foto', [FaceEnrollmentController::class, 'snapshot'])
+        ->middleware('can:view,faceEnrollment')
+        ->name('face-enrollments.snapshot');
+
     // Exportación de asistencias
     Route::get('/asistencias/{attendance_day}/export', [AttendanceExportController::class, 'export'])
         ->middleware('can:view,attendance_day')
