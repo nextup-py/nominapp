@@ -65,6 +65,7 @@ class ImportAguinaldoEarnings extends Page implements HasForms
                     ->label('Archivo Excel (.xlsx)')
                     ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'])
                     ->disk('local')
+                    ->visibility('private')
                     ->directory('imports/aguinaldo-earnings')
                     ->maxSize(5120)
                     ->required()

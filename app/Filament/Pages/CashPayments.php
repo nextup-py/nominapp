@@ -215,6 +215,7 @@ class CashPayments extends Page implements HasTable
                         FileUpload::make('signed')
                             ->label('Planilla firmada (PDF o foto)')
                             ->disk('local')
+                            ->visibility('private')
                             ->directory('cash-sheets')
                             ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
                             ->maxSize(10240)

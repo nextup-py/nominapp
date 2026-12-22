@@ -75,6 +75,7 @@ class ListEmployees extends ListRecords
                             ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'])
                             ->required()
                             ->disk('local')
+                            ->visibility('private')
                             ->directory('imports/employees')
                             ->maxSize(5120),
                     ])

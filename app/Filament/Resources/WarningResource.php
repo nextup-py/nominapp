@@ -205,6 +205,7 @@ class WarningResource extends Resource
                             ->label('PDF firmado')
                             ->helperText('Solo PDF, máximo 5 MB.')
                             ->disk(Warning::SIGNED_DISK)
+                            ->visibility('private')
                             ->directory(Warning::SIGNED_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(5120)

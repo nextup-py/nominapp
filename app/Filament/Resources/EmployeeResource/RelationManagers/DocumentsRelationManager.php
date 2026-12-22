@@ -88,6 +88,7 @@ class DocumentsRelationManager extends RelationManager
                     ->label('Archivo')
                     ->helperText('Formatos permitidos: PDF, imágenes (JPEG, PNG, GIF) y documentos de Office (Word, Excel, PowerPoint). Tamaño máximo: 10 MB. Los archivos nuevos son privados: solo se descargan con permiso.')
                     ->disk(fn (?Document $record): string => $record?->disk ?: Document::PRIVATE_DISK)
+                    ->visibility('private')
                     ->directory('documents')
                     ->acceptedFileTypes(Document::getAcceptedFileTypes())
                     ->maxSize(10240) // 10 MB

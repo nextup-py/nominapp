@@ -56,6 +56,7 @@ class EditContract extends EditRecord
                     FileUpload::make('document_path')
                         ->label('Contrato Firmado (PDF)')
                         ->disk(PrivateStorage::PRIVATE)
+                        ->visibility('private')
                         ->directory('contracts')
                         ->acceptedFileTypes(['application/pdf'])
                         ->maxSize(10240)

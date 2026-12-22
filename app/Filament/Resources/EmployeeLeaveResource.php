@@ -222,6 +222,7 @@ class EmployeeLeaveResource extends Resource
                                 ? 'Comprobante médico obligatorio. PDF o imagen, máximo 5 MB.'
                                 : 'Opcional. PDF o imagen, máximo 5 MB.')
                             ->disk(EmployeeLeave::DOCUMENT_DISK)
+                            ->visibility('private')
                             ->directory(EmployeeLeave::DOCUMENT_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf', 'image/*'])
                             ->maxSize(5120)
