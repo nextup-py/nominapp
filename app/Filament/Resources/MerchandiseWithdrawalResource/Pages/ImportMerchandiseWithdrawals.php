@@ -62,6 +62,7 @@ class ImportMerchandiseWithdrawals extends Page implements HasForms
                     ->label('Archivo Excel (.xlsx)')
                     ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'])
                     ->disk('local')
+                    ->visibility('private')
                     ->directory('imports/merchandise')
                     ->maxSize(5120)
                     ->required()

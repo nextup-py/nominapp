@@ -152,6 +152,7 @@ class LeavesRelationManager extends RelationManager
                     ->label('Documento comprobante')
                     ->helperText('Subir un certificado médico, solicitud u otro documento. Formatos: PDF o imágenes. Máximo 10 MB')
                     ->disk(EmployeeLeave::DOCUMENT_DISK)
+                    ->visibility('private')
                     ->directory(EmployeeLeave::DOCUMENT_DIRECTORY)
                     ->nullable()
                     ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/gif'])

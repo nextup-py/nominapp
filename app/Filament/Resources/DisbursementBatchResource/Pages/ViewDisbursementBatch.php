@@ -156,6 +156,7 @@ class ViewDisbursementBatch extends ViewRecord
                     FileUpload::make('bank_confirmation_path')
                         ->label('Comprobante bancario')
                         ->disk(PrivateStorage::PRIVATE)
+                        ->visibility('private')
                         ->directory('disbursement_batches/confirmations')
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                         ->maxSize(10240)

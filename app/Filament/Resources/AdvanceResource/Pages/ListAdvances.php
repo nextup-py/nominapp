@@ -282,6 +282,7 @@ class ListAdvances extends ListRecords
                             ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'])
                             ->required()
                             ->disk('local')
+                            ->visibility('private')
                             ->directory('imports/advances')
                             ->maxSize(5120),
                     ])

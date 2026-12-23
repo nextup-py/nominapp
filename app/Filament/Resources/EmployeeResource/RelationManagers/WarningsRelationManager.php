@@ -103,6 +103,7 @@ class WarningsRelationManager extends RelationManager
                         FileUpload::make('document_path')
                             ->label('PDF firmado')
                             ->disk(Warning::SIGNED_DISK)
+                            ->visibility('private')
                             ->directory(Warning::SIGNED_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf'])
                             ->maxSize(5120)

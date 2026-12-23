@@ -611,6 +611,7 @@ class AdvanceResource extends Resource
                         FileUpload::make('transfer_receipt_path')
                             ->label('Comprobante')
                             ->disk(Advance::RECEIPT_DISK)
+                            ->visibility('private')
                             ->directory(Advance::RECEIPT_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(5120)

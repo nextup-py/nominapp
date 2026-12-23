@@ -606,6 +606,7 @@ class LoanResource extends Resource
                         FileUpload::make('disbursement_receipt_path')
                             ->label('Comprobante de entrega')
                             ->disk(Loan::RECEIPT_DISK)
+                            ->visibility('private')
                             ->directory(Loan::RECEIPT_DIRECTORY)
                             ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(5120)
